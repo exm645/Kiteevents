@@ -1,0 +1,230 @@
+import { useMemo, useState } from 'react';
+import { Ticket, ArrowRight, RefreshCw } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { formatEventDate, formatEventTime, formatINR } from '../lib/domain';
+import type { BookingRecord } from '../types';
+
+interface MyTicketsViewProps {
+  user: User | null;
+  authReady: boolean;
+  signingIn: boolean;
+  bookings: BookingRecord[];
+  loading: boolean;
+  onSignIn: () => void;
+  onRefresh: () => void;
+  onBrowseProgram: () => void;
+  onOpenPass: (booking: BookingRecord) => void;
+}
+
+export function MyTicketsView({
+  user,
+  authReady,
+  signingIn,
+  bookings,
+  loading,
+  onSignIn,
+  onRefresh,
+  onBrowseProgram,
+  onOpenPass,
+}: MyTicketsViewProps) {
+  const [filter, setFilter] = useState<'all' | 'upcoming' | 'past'>('all');
+
+  const filteredBookings = useMemo(() => {
+    const now = Date.now();
+    return bookings.filter((b) => {
+      if (filter === 'all') return true;
+      const startMs = new Date(b.eventStartAt).getTime();
+      const isUpcoming = b.status === 'confirmed' && (Number.isNaN(startMs) || startMs >= now);
+      return filter === 'upcoming' ? isUpcoming : !isUpcoming;
+    });
+  }, [bookings, filter]);
+
+  if (!authReady) {
+    return (
+      <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
+        <div className="h-48 bg-[#121216] animate-pulse border border-[#F4EFE6]/10" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <section className="max-w-[1440px] mx-auto px-5 md:px-10 py-20 md:py-28">
+        <div className="max-w-xl mx-auto border border-[#F4EFE6]/12 bg-[#121216] p-8 md:p-12 text-center">
+          <Ticket className="w-8 h-8 text-[#D4AF6A] mx-auto mb-5" aria-hidden="true" />
+          <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.16em] mb-3">
+            Patron Pass Wallet
+          </p>
+          <h1 className="font-display text-3xl md:text-4xl text-[#F4EFE6] mb-3">
+            Sign in to access your tickets
+          </h1>
+          <p className="text-sm text-[#A39E93] leading-relaxed mb-8">
+            Your confirmed reservations, QR entry passes, and booking receipts are stored
+            privately in your Vespera cloud account across every device.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <button
+              type="button"
+              onClick={onSignIn}
+              disabled={signingIn}
+              className="bg-[#D4AF6A] text-[#0B0B0D] px-7 py-3 text-sm font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {signingIn ? 'Signing In…' : 'Sign In with Google'}
+            </button>
+            <button
+              type="button"
+              onClick={onBrowseProgram}
+              className="text-sm text-[#A39E93] hover:text-[#F4EFE6] border-b border-[#F4EFE6]/20 pb-0.5 transition-colors cursor-pointer"
+            >
+              Browse Program
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="max-w-[1440px] mx-auto px-5 md:px-10 py-10 md:py-16">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pb-8 border-b border-[#F4EFE6]/10 mb-10">
+        <div>
+          <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.14em] mb-2">
+            Patron Pass Wallet
+          </p>
+          <h1 className="font-display text-4xl md:text-5xl font-medium text-[#F4EFE6]">
+            My Tickets
+          </h1>
+          <p className="text-sm text-[#A39E93] mt-2">
+            Signed in as {user.email}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3 flex-wrap">
+          <div
+            role="tablist"
+            aria-label="Filter bookings"
+            className="inline-flex bg-[#121216] border border-[#F4EFE6]/10 p-1"
+          >
+            {(['all', 'upcoming', 'past'] as const).map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={filter === tab}
+                onClick={() => setFilter(tab)}
+                className={`px-3.5 py-1.5 text-xs font-medium capitalize whitespace-nowrap transition-colors cursor-pointer ${
+                  filter === tab
+                    ? 'bg-[#D4AF6A] text-[#0B0B0D]'
+                    : 'text-[#A39E93] hover:text-[#F4EFE6]'
+                }`}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={onRefresh}
+            aria-label="Refresh tickets"
+            className="inline-flex items-center gap-2 border border-[#F4EFE6]/15 px-3.5 py-2 text-xs text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="space-y-4">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-28 bg-[#121216] border border-[#F4EFE6]/5 animate-pulse" />
+          ))}
+        </div>
+      ) : filteredBookings.length === 0 ? (
+        <div className="py-16 px-6 text-center border border-[#F4EFE6]/10 bg-[#121216]">
+          <h2 className="font-display text-2xl text-[#F4EFE6] mb-2">
+            {bookings.length === 0 ? 'No reservations yet' : 'No passes match this filter'}
+          </h2>
+          <p className="text-sm text-[#A39E93] mb-6 max-w-md mx-auto">
+            {bookings.length === 0
+              ? 'When you reserve seats for a concert, gala, or cultural showcase, your digital QR passes will appear here.'
+              : 'Switch to All to review your full booking history.'}
+          </p>
+          <button
+            type="button"
+            onClick={bookings.length === 0 ? onBrowseProgram : () => setFilter('all')}
+            className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold hover:bg-[#E2C48A] transition-colors cursor-pointer"
+          >
+            {bookings.length === 0 ? 'Explore Upcoming Evenings' : 'Show All Passes'}
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        <div className="divide-y divide-[#F4EFE6]/10 border-y border-[#F4EFE6]/10">
+          {filteredBookings.map((booking) => {
+            const statusText =
+              booking.status === 'checked_in'
+                ? 'Checked In'
+                : booking.status === 'cancelled'
+                  ? 'Cancelled'
+                  : 'Confirmed';
+            const statusColor =
+              booking.status === 'checked_in'
+                ? 'text-[#7FB08E]'
+                : booking.status === 'cancelled'
+                  ? 'text-[#D16B6B]'
+                  : 'text-[#D4AF6A]';
+            return (
+              <article
+                key={booking.id}
+                className="py-6 px-2 grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 items-center hover:bg-[#121216]/70 transition-colors"
+              >
+                <div className="md:col-span-2">
+                  <p className="font-mono text-xs text-[#F4EFE6] tabular-nums">
+                    {booking.bookingCode}
+                  </p>
+                  <p className={`text-xs mt-1 font-medium ${statusColor}`}>{statusText}</p>
+                </div>
+
+                <div className="md:col-span-5 min-w-0">
+                  <h2 className="font-display text-2xl text-[#F4EFE6] leading-snug truncate">
+                    {booking.eventTitle}
+                  </h2>
+                  <p className="text-xs text-[#A39E93] mt-1 truncate">
+                    <span className="font-mono tabular-nums">
+                      {formatEventDate(booking.eventStartAt)}
+                      {formatEventTime(booking.eventStartAt) ? ` · ${formatEventTime(booking.eventStartAt)}` : ''}
+                    </span>
+                    <span aria-hidden="true"> · </span>
+                    <span>
+                      {booking.eventVenue}, {booking.eventCity}
+                    </span>
+                  </p>
+                </div>
+
+                <div className="md:col-span-3 text-xs text-[#A39E93]">
+                  <p className="text-[#F4EFE6] font-medium">
+                    {booking.tierName} · {booking.quantity} seat{booking.quantity > 1 ? 's' : ''}
+                  </p>
+                  <p className="font-mono tabular-nums mt-0.5">{formatINR(booking.totalAmount)}</p>
+                </div>
+
+                <div className="md:col-span-2 md:text-right">
+                  <button
+                    type="button"
+                    onClick={() => onOpenPass(booking)}
+                    className="inline-flex items-center gap-1.5 border border-[#D4AF6A]/60 text-[#D4AF6A] px-4 py-2 text-xs font-medium hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    Open Pass
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

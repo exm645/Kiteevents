@@ -1,0 +1,445 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private user account profile containing PII isolated from public views.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User full display name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Private user email address.",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional profile photo URL.",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["member"],
+          "description": "Immutable baseline account role; organizer authority is ownership-scoped."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account record was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Curated concert, gala, or cultural showcase listed on Vespera.",
+      "type": "object",
+      "properties": {
+        "organizerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the event organizer.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "organizerName": {
+          "type": "string",
+          "description": "Display name of the presenting house or organizer.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "description": "Event headline title.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Short curatorial subtitle.",
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "enum": ["concert", "gala", "cultural"],
+          "description": "Event category."
+        },
+        "city": {
+          "type": "string",
+          "description": "Host city name.",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "venue": {
+          "type": "string",
+          "description": "Auditorium, hall, or venue name.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "dressCode": {
+          "type": "string",
+          "description": "Recommended attire for guests.",
+          "maxLength": 80
+        },
+        "startAt": {
+          "type": "string",
+          "description": "ISO date-time string for event start.",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "doorsAt": {
+          "type": "string",
+          "description": "Doors opening time label.",
+          "maxLength": 40
+        },
+        "durationLabel": {
+          "type": "string",
+          "description": "Approximate runtime label.",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published", "archived"],
+          "description": "Publication visibility state."
+        },
+        "artworkKey": {
+          "type": "string",
+          "enum": ["symphony", "candlelight", "gala", "sitar", "opera", "atrium", "poster"],
+          "description": "Artwork slot key mapped to generated assets or editorial poster."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether highlighted as a marquee feature."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Concise event synopsis.",
+          "minLength": 10,
+          "maxLength": 1200
+        },
+        "programNotes": {
+          "type": "string",
+          "description": "Extended editorial program notes.",
+          "maxLength": 2400
+        },
+        "highlights": {
+          "type": "array",
+          "description": "Bounded list of up to 8 evening highlights."
+        },
+        "minPrice": {
+          "type": "number",
+          "description": "Lowest ticket tier price in INR."
+        },
+        "totalCapacity": {
+          "type": "integer",
+          "description": "Aggregate capacity across tiers."
+        },
+        "totalSold": {
+          "type": "integer",
+          "description": "Aggregate confirmed tickets sold."
+        },
+        "lastBookingId": {
+          "type": "string",
+          "description": "Document ID of the booking that last atomically updated totalSold.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-update timestamp."
+        }
+      },
+      "required": [
+        "organizerId",
+        "organizerName",
+        "title",
+        "subtitle",
+        "category",
+        "city",
+        "venue",
+        "dressCode",
+        "startAt",
+        "doorsAt",
+        "durationLabel",
+        "status",
+        "artworkKey",
+        "featured",
+        "summary",
+        "programNotes",
+        "highlights",
+        "minPrice",
+        "totalCapacity",
+        "totalSold",
+        "lastBookingId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TicketTier": {
+      "title": "TicketTier",
+      "description": "Seating tier inventory record nested under an event.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "description": "Parent event document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Tier title such as Patron Box or Orchestra.",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "description": "Seat placement and included hospitality.",
+          "maxLength": 240
+        },
+        "price": {
+          "type": "integer",
+          "description": "Ticket unit price in INR."
+        },
+        "capacity": {
+          "type": "integer",
+          "description": "Total seats allocated to this tier."
+        },
+        "soldCount": {
+          "type": "integer",
+          "description": "Confirmed tickets sold in this tier."
+        },
+        "maxPerOrder": {
+          "type": "integer",
+          "description": "Maximum seats allowed per reservation (1-10)."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display ordering index."
+        },
+        "lastBookingId": {
+          "type": "string",
+          "description": "Document ID of the booking that last atomically adjusted soldCount.",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "eventId",
+        "name",
+        "description",
+        "price",
+        "capacity",
+        "soldCount",
+        "maxPerOrder",
+        "sortOrder",
+        "lastBookingId"
+      ]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Confirmed ticket reservation containing attendee PII restricted to attendee and event organizer.",
+      "type": "object",
+      "properties": {
+        "bookingCode": {
+          "type": "string",
+          "description": "Human-readable pass code formatted VSP-XXXX-XXXX.",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^VSP-[A-Z0-9]{4}-[A-Z0-9]{4}$"
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "eventVenue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "eventCity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "eventStartAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "organizerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "attendeeUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "attendeeName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "attendeeEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "tierId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tierName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Number of reserved tickets (1-10)."
+        },
+        "unitPrice": {
+          "type": "integer",
+          "description": "Snapshot price per ticket in INR."
+        },
+        "subtotal": {
+          "type": "integer",
+          "description": "quantity * unitPrice in INR."
+        },
+        "serviceFee": {
+          "type": "integer",
+          "description": "Rounded 4% box office service fee in INR."
+        },
+        "taxAmount": {
+          "type": "integer",
+          "description": "Rounded 18% GST on subtotal + serviceFee in INR."
+        },
+        "totalAmount": {
+          "type": "integer",
+          "description": "subtotal + serviceFee + taxAmount in INR."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["confirmed", "checked_in", "cancelled"],
+          "description": "Lifecycle state of the reservation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "checkedInAt": {
+          "type": "string",
+          "description": "Timestamp when checked in, or null before check-in."
+        }
+      },
+      "required": [
+        "bookingCode",
+        "eventId",
+        "eventTitle",
+        "eventVenue",
+        "eventCity",
+        "eventStartAt",
+        "organizerId",
+        "attendeeUid",
+        "attendeeName",
+        "attendeeEmail",
+        "tierId",
+        "tierName",
+        "quantity",
+        "unitPrice",
+        "subtotal",
+        "serviceFee",
+        "taxAmount",
+        "totalAmount",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "checkedInAt"
+      ]
+    },
+    "MetaSeed": {
+      "title": "MetaSeed",
+      "description": "Sentinel marker ensuring one-time sample program seeding.",
+      "type": "object",
+      "properties": {
+        "seededBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seededAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "version": {
+          "type": "integer"
+        }
+      },
+      "required": ["seededBy", "seededAt", "version"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private authenticated user profiles."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Published public events and organizer-managed drafts."
+    },
+    "/events/{eventId}/tiers/{tierId}": {
+      "schema": { "$ref": "#/entities/TicketTier" },
+      "description": "Per-event seating tiers with transactional seat inventory."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Private attendee reservations scoped to attendee and event organizer."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/MetaSeed" },
+      "description": "One-time seed sentinel documents."
+    }
+  }
+}

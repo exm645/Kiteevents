@@ -1,0 +1,6 @@
+{
+  "name": "Vespera",
+  "description": "Curated concerts, black-tie galas, and cultural showcases with tiered ticket booking, digital passes, and an organizer console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

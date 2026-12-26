@@ -1,0 +1,575 @@
+import { useState } from 'react';
+import { Plus, Trash2, X } from 'lucide-react';
+import { ARTWORK_OPTIONS } from '../lib/artwork';
+import { BLUEPRINT_LIMITS, validateEventDraft } from '../lib/domain';
+import type {
+  ArtworkKey,
+  EventCategory,
+  EventDraftInput,
+  EventRecord,
+  EventStatus,
+  TicketTier,
+} from '../types';
+
+interface EventEditorModalProps {
+  existingEvent?: EventRecord | null;
+  existingTiers?: TicketTier[];
+  defaultOrganizerName: string;
+  onClose: () => void;
+  onSave: (draft: EventDraftInput, existingEventId?: string, existingTiers?: TicketTier[]) => Promise<void>;
+}
+
+function toLocalDatetimeValue(iso?: string): string {
+  if (!iso) {
+    const future = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+    future.setHours(19, 30, 0, 0);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${future.getFullYear()}-${pad(future.getMonth() + 1)}-${pad(future.getDate())}T${pad(future.getHours())}:${pad(future.getMinutes())}`;
+  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function EventEditorModal({
+  existingEvent,
+  existingTiers,
+  defaultOrganizerName,
+  onClose,
+  onSave,
+}: EventEditorModalProps) {
+  const [draft, setDraft] = useState<EventDraftInput>(() => {
+    if (existingEvent) {
+      return {
+        title: existingEvent.title,
+        subtitle: existingEvent.subtitle,
+        organizerName: existingEvent.organizerName,
+        category: existingEvent.category,
+        city: existingEvent.city,
+        venue: existingEvent.venue,
+        dressCode: existingEvent.dressCode,
+        startAt: toLocalDatetimeValue(existingEvent.startAt),
+        doorsAt: existingEvent.doorsAt,
+        durationLabel: existingEvent.durationLabel,
+        status: existingEvent.status,
+        artworkKey: existingEvent.artworkKey,
+        featured: existingEvent.featured,
+        summary: existingEvent.summary,
+        programNotes: existingEvent.programNotes,
+        highlightsText: existingEvent.highlights.join('\n'),
+        tiers:
+          existingTiers && existingTiers.length > 0
+            ? existingTiers.map((t) => ({
+                id: t.id,
+                name: t.name,
+                description: t.description,
+                price: String(t.price),
+                capacity: String(t.capacity),
+                maxPerOrder: String(t.maxPerOrder),
+                soldCount: t.soldCount,
+              }))
+            : [
+                {
+                  name: 'General Admission',
+                  description: 'Standard hall seating.',
+                  price: '2500',
+                  capacity: '100',
+                  maxPerOrder: '6',
+                },
+              ],
+      };
+    }
+    return {
+      title: '',
+      subtitle: '',
+      organizerName: defaultOrganizerName,
+      category: 'concert',
+      city: 'Mumbai',
+      venue: '',
+      dressCode: 'Evening smart',
+      startAt: toLocalDatetimeValue(),
+      doorsAt: '6:30 PM',
+      durationLabel: '2 hours',
+      status: 'published',
+      artworkKey: 'candlelight',
+      featured: false,
+      summary: '',
+      programNotes: '',
+      highlightsText: '',
+      tiers: [
+        {
+          name: 'Patron Box',
+          description: 'Priority elevated seating with reception access.',
+          price: '8500',
+          capacity: '30',
+          maxPerOrder: '4',
+        },
+        {
+          name: 'Orchestra Stalls',
+          description: 'Center main-hall seating.',
+          price: '3500',
+          capacity: '120',
+          maxPerOrder: '6',
+        },
+      ],
+    };
+  });
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  const addTier = () => {
+    if (draft.tiers.length >= BLUEPRINT_LIMITS.MAX_TIERS) return;
+    setDraft((prev) => ({
+      ...prev,
+      tiers: [
+        ...prev.tiers,
+        { name: '', description: '', price: '2500', capacity: '50', maxPerOrder: '6' },
+      ],
+    }));
+  };
+
+  const removeTier = (index: number) => {
+    const target = draft.tiers[index];
+    if (draft.tiers.length <= 1 || (target.soldCount ?? 0) > 0) return;
+    setDraft((prev) => ({
+      ...prev,
+      tiers: prev.tiers.filter((_, idx) => idx !== index),
+    }));
+  };
+
+  const updateTier = (index: number, field: 'name' | 'description' | 'price' | 'capacity' | 'maxPerOrder', value: string) => {
+    setDraft((prev) => ({
+      ...prev,
+      tiers: prev.tiers.map((tier, idx) => (idx === index ? { ...tier, [field]: value } : tier)),
+    }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaveError('');
+    const validation = validateEventDraft(draft);
+    setErrors(validation);
+    if (Object.keys(validation).length > 0) return;
+    setSaving(true);
+    try {
+      await onSave(draft, existingEvent?.id, existingTiers);
+      onClose();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Unable to save event.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="event-editor-title"
+    >
+      <div className="w-full max-w-3xl bg-[#121216] border border-[#F4EFE6]/15 my-6 shadow-2xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#F4EFE6]/10 sticky top-0 bg-[#121216] z-10">
+          <div>
+            <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.14em]">
+              {existingEvent ? 'Edit Event' : 'New Listing'}
+            </p>
+            <h2 id="event-editor-title" className="font-display text-2xl text-[#F4EFE6]">
+              {existingEvent ? existingEvent.title : 'Create Curated Event'}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close event editor"
+            className="p-1.5 text-[#A39E93] hover:text-[#F4EFE6] cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} noValidate className="p-6 space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="md:col-span-2">
+              <label htmlFor="ev-title" className="block text-xs text-[#A39E93] mb-1">
+                Event Title
+              </label>
+              <input
+                id="ev-title"
+                type="text"
+                value={draft.title}
+                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                placeholder="e.g. Autumn Chamber Recital"
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              />
+              {errors.title && <p className="text-xs text-[#D16B6B] mt-1">{errors.title}</p>}
+            </div>
+
+            <div className="md:col-span-2">
+              <label htmlFor="ev-subtitle" className="block text-xs text-[#A39E93] mb-1">
+                Editorial Subtitle
+              </label>
+              <input
+                id="ev-subtitle"
+                type="text"
+                value={draft.subtitle}
+                onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })}
+                placeholder="One-line curatorial subtitle"
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="ev-org" className="block text-xs text-[#A39E93] mb-1">
+                Presenting House / Organizer
+              </label>
+              <input
+                id="ev-org"
+                type="text"
+                value={draft.organizerName}
+                onChange={(e) => setDraft({ ...draft, organizerName: e.target.value })}
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              />
+              {errors.organizerName && (
+                <p className="text-xs text-[#D16B6B] mt-1">{errors.organizerName}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="ev-cat" className="block text-xs text-[#A39E93] mb-1">
+                Category
+              </label>
+              <select
+                id="ev-cat"
+                value={draft.category}
+                onChange={(e) => setDraft({ ...draft, category: e.target.value as EventCategory })}
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              >
+                <option value="concert">Concert</option>
+                <option value="gala">Gala</option>
+                <option value="cultural">Cultural Showcase</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="ev-city" className="block text-xs text-[#A39E93] mb-1">
+                City
+              </label>
+              <input
+                id="ev-city"
+                type="text"
+                value={draft.city}
+                onChange={(e) => setDraft({ ...draft, city: e.target.value })}
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              />
+              {errors.city && <p className="text-xs text-[#D16B6B] mt-1">{errors.city}</p>}
+            </div>
+
+            <div>
+              <label htmlFor="ev-venue" className="block text-xs text-[#A39E93] mb-1">
+                Venue / Hall
+              </label>
+              <input
+                id="ev-venue"
+                type="text"
+                value={draft.venue}
+                onChange={(e) => setDraft({ ...draft, venue: e.target.value })}
+                placeholder="e.g. Grand Opera Pavilion"
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              />
+              {errors.venue && <p className="text-xs text-[#D16B6B] mt-1">{errors.venue}</p>}
+            </div>
+
+            <div>
+              <label htmlFor="ev-start" className="block text-xs text-[#A39E93] mb-1">
+                Date &amp; Curtain Time
+              </label>
+              <input
+                id="ev-start"
+                type="datetime-local"
+                value={draft.startAt}
+                onChange={(e) => setDraft({ ...draft, startAt: e.target.value })}
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] font-mono focus:border-[#D4AF6A]"
+              />
+              {errors.startAt && <p className="text-xs text-[#D16B6B] mt-1">{errors.startAt}</p>}
+            </div>
+
+            <div>
+              <label htmlFor="ev-doors" className="block text-xs text-[#A39E93] mb-1">
+                Doors Open
+              </label>
+              <input
+                id="ev-doors"
+                type="text"
+                value={draft.doorsAt}
+                onChange={(e) => setDraft({ ...draft, doorsAt: e.target.value })}
+                placeholder="e.g. 6:30 PM"
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="ev-dress" className="block text-xs text-[#A39E93] mb-1">
+                Dress Code
+              </label>
+              <input
+                id="ev-dress"
+                type="text"
+                value={draft.dressCode}
+                onChange={(e) => setDraft({ ...draft, dressCode: e.target.value })}
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="ev-duration" className="block text-xs text-[#A39E93] mb-1">
+                Runtime
+              </label>
+              <input
+                id="ev-duration"
+                type="text"
+                value={draft.durationLabel}
+                onChange={(e) => setDraft({ ...draft, durationLabel: e.target.value })}
+                placeholder="e.g. 2h 15m"
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="ev-status" className="block text-xs text-[#A39E93] mb-1">
+                Publication Status
+              </label>
+              <select
+                id="ev-status"
+                value={draft.status}
+                onChange={(e) => setDraft({ ...draft, status: e.target.value as EventStatus })}
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              >
+                <option value="published">Published (Live for Booking)</option>
+                <option value="draft">Draft (Hidden)</option>
+                <option value="archived">Archived</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="ev-art" className="block text-xs text-[#A39E93] mb-1">
+                Stage Artwork
+              </label>
+              <select
+                id="ev-art"
+                value={draft.artworkKey}
+                onChange={(e) => setDraft({ ...draft, artworkKey: e.target.value as ArtworkKey })}
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              >
+                {ARTWORK_OPTIONS.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-2 flex items-center gap-2 pt-1">
+              <input
+                id="ev-featured"
+                type="checkbox"
+                checked={draft.featured}
+                onChange={(e) => setDraft({ ...draft, featured: e.target.checked })}
+                className="accent-[#D4AF6A] w-4 h-4 cursor-pointer"
+              />
+              <label htmlFor="ev-featured" className="text-xs text-[#D5CFC3] cursor-pointer">
+                Feature on the main marquee hero
+              </label>
+            </div>
+
+            <div className="md:col-span-2">
+              <label htmlFor="ev-summary" className="block text-xs text-[#A39E93] mb-1">
+                Synopsis
+              </label>
+              <textarea
+                id="ev-summary"
+                rows={3}
+                value={draft.summary}
+                onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
+                placeholder="Describe the repertoire, ensemble, and evening atmosphere…"
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              />
+              {errors.summary && <p className="text-xs text-[#D16B6B] mt-1">{errors.summary}</p>}
+            </div>
+
+            <div className="md:col-span-2">
+              <label htmlFor="ev-notes" className="block text-xs text-[#A39E93] mb-1">
+                Program Notes (Optional)
+              </label>
+              <textarea
+                id="ev-notes"
+                rows={2}
+                value={draft.programNotes}
+                onChange={(e) => setDraft({ ...draft, programNotes: e.target.value })}
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              />
+            </div>
+
+            <div className="md:col-span-2">
+              <label htmlFor="ev-highlights" className="block text-xs text-[#A39E93] mb-1">
+                Highlights (One per line, max 8)
+              </label>
+              <textarea
+                id="ev-highlights"
+                rows={3}
+                value={draft.highlightsText}
+                onChange={(e) => setDraft({ ...draft, highlightsText: e.target.value })}
+                placeholder={'Opening foyer reception\nFull orchestral performance\nPrinted archival libretto'}
+                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+              />
+            </div>
+          </div>
+
+          {/* Ticket Tiers */}
+          <div className="pt-5 border-t border-[#F4EFE6]/10 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-xl text-[#F4EFE6]">Seating Tiers</h3>
+                <p className="text-xs text-[#6E6A61]">Configure 1 to 4 pricing tiers with capacities.</p>
+              </div>
+              {draft.tiers.length < BLUEPRINT_LIMITS.MAX_TIERS && (
+                <button
+                  type="button"
+                  onClick={addTier}
+                  className="inline-flex items-center gap-1.5 border border-[#D4AF6A]/60 text-[#D4AF6A] px-3 py-1.5 text-xs font-medium hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  Add Tier
+                </button>
+              )}
+            </div>
+            {errors.tiers && <p className="text-xs text-[#D16B6B]">{errors.tiers}</p>}
+
+            <div className="space-y-3">
+              {draft.tiers.map((tier, idx) => (
+                <div
+                  key={tier.id || `new-${idx}`}
+                  className="p-4 border border-[#F4EFE6]/10 bg-[#0B0B0D]/60 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs text-[#D4AF6A]">
+                      Tier 0{idx + 1}
+                      {typeof tier.soldCount === 'number' && tier.soldCount > 0
+                        ? ` · ${tier.soldCount} sold`
+                        : ''}
+                    </span>
+                    {draft.tiers.length > 1 && (tier.soldCount ?? 0) === 0 && (
+                      <button
+                        type="button"
+                        onClick={() => removeTier(idx)}
+                        aria-label={`Remove tier ${idx + 1}`}
+                        className="text-[#A39E93] hover:text-[#D16B6B] transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-5">
+                      <label className="block text-[11px] text-[#6E6A61] mb-1">Name</label>
+                      <input
+                        type="text"
+                        value={tier.name}
+                        onChange={(e) => updateTier(idx, 'name', e.target.value)}
+                        placeholder="Orchestra Stalls"
+                        className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-xs text-[#F4EFE6]"
+                      />
+                      {errors[`tier_${idx}_name`] && (
+                        <p className="text-[11px] text-[#D16B6B] mt-1">{errors[`tier_${idx}_name`]}</p>
+                      )}
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[11px] text-[#6E6A61] mb-1">Price (INR)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={tier.price}
+                        onChange={(e) => updateTier(idx, 'price', e.target.value)}
+                        className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-xs font-mono text-[#F4EFE6]"
+                      />
+                      {errors[`tier_${idx}_price`] && (
+                        <p className="text-[11px] text-[#D16B6B] mt-1">{errors[`tier_${idx}_price`]}</p>
+                      )}
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] text-[#6E6A61] mb-1">Capacity</label>
+                      <input
+                        type="number"
+                        min={Math.max(1, tier.soldCount ?? 0)}
+                        step={1}
+                        value={tier.capacity}
+                        onChange={(e) => updateTier(idx, 'capacity', e.target.value)}
+                        className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-xs font-mono text-[#F4EFE6]"
+                      />
+                      {errors[`tier_${idx}_capacity`] && (
+                        <p className="text-[11px] text-[#D16B6B] mt-1">{errors[`tier_${idx}_capacity`]}</p>
+                      )}
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] text-[#6E6A61] mb-1">Max/Order</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        step={1}
+                        value={tier.maxPerOrder}
+                        onChange={(e) => updateTier(idx, 'maxPerOrder', e.target.value)}
+                        className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-xs font-mono text-[#F4EFE6]"
+                      />
+                      {errors[`tier_${idx}_max`] && (
+                        <p className="text-[11px] text-[#D16B6B] mt-1">{errors[`tier_${idx}_max`]}</p>
+                      )}
+                    </div>
+                    <div className="sm:col-span-12">
+                      <label className="block text-[11px] text-[#6E6A61] mb-1">Tier Note</label>
+                      <input
+                        type="text"
+                        value={tier.description}
+                        onChange={(e) => updateTier(idx, 'description', e.target.value)}
+                        placeholder="Seat view and hospitality included"
+                        className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-xs text-[#F4EFE6]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {saveError && (
+            <p role="alert" className="text-xs text-[#D16B6B] bg-[#D16B6B]/10 border border-[#D16B6B]/30 px-3.5 py-2.5">
+              {saveError}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#F4EFE6]/10">
+            <button
+              type="button"
+              onClick={onClose}
+              className="border border-[#F4EFE6]/20 px-5 py-2.5 text-xs font-medium text-[#F4EFE6] hover:border-[#F4EFE6]/40 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {saving ? 'Saving…' : existingEvent ? 'Save Changes' : 'Publish Listing'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
