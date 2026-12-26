@@ -5,7 +5,11 @@ import path from 'path';
 import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
+  const rawBase = process.env.GITHUB_PAGES_BASE?.trim();
+  const base = rawBase ? `${rawBase.replace(/\/+$/, '')}/` : '/';
+
   return {
+    base,
     plugins: [
       react(),
       tailwindcss(),
