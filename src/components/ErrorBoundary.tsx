@@ -4,12 +4,13 @@ import { RotateCcw } from 'lucide-react';
 interface State {
   hasError: boolean;
   message: string;
+  copied: boolean;
 }
 
 export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State> {
-  state: State = { hasError: false, message: '' };
+  state: State = { hasError: false, message: '', copied: false };
 
-  static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error): Partial<State> {
     return {
       hasError: true,
       message: error.message || 'An unexpected interface error occurred.',
@@ -21,8 +22,18 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   }
 
   handleReset = () => {
-    this.setState({ hasError: false, message: '' });
+    this.setState({ hasError: false, message: '', copied: false });
     window.location.reload();
+  };
+
+  handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(this.state.message);
+      this.setState({ copied: true });
+      window.setTimeout(() => this.setState({ copied: false }), 2000);
+    } catch {
+      this.setState({ copied: false });
+    }
   };
 
   render() {
@@ -37,16 +48,25 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
               Something interrupted this view
             </h1>
             <p className="text-sm text-[#A39E93] leading-relaxed mb-6 break-words">
-              {this.state.message.slice(0, 220)}
+              {this.state.message.slice(0, 260)}
             </p>
-            <button
-              type="button"
-              onClick={this.handleReset}
-              className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-sm font-medium hover:bg-[#E2C48A] transition-colors whitespace-nowrap"
-            >
-              <RotateCcw className="w-4 h-4" aria-hidden="true" />
-              Reload Vespera
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={this.handleReset}
+                className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-sm font-medium hover:bg-[#E2C48A] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                Reload Vespera
+              </button>
+              <button
+                type="button"
+                onClick={this.handleCopy}
+                className="border border-[#F4EFE6]/20 text-[#F4EFE6] px-5 py-2.5 text-sm hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors whitespace-nowrap cursor-pointer"
+              >
+                {this.state.copied ? 'Copied' : 'Copy Error'}
+              </button>
+            </div>
           </div>
         </main>
       );

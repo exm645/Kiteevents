@@ -19,6 +19,7 @@ import {
   formatINR,
   formatShortDate,
 } from '../lib/domain';
+import { parseFriendlyError } from '../lib/firestoreError';
 import type { BookingRecord, EventDraftInput, EventRecord, TicketTier } from '../types';
 import { EventEditorModal } from './EventEditorModal';
 
@@ -67,6 +68,7 @@ export function OrganizerConsoleView({
   const [guestEventFilter, setGuestEventFilter] = useState('all');
   const [checkInInput, setCheckInInput] = useState('');
   const [checkInMsg, setCheckInMsg] = useState('');
+  const [eventsError, setEventsError] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const metrics = useMemo(() => computeOrganizerMetrics(events, bookings), [events, bookings]);
@@ -89,10 +91,15 @@ export function OrganizerConsoleView({
   };
 
   const handleOpenEdit = async (event: EventRecord) => {
-    const tiers = await onFetchEventTiers(event.id);
-    setEditingEvent(event);
-    setEditingTiers(tiers);
-    setEditorOpen(true);
+    setEventsError('');
+    try {
+      const tiers = await onFetchEventTiers(event.id);
+      setEditingEvent(event);
+      setEditingTiers(tiers);
+      setEditorOpen(true);
+    } catch (err) {
+      setEventsError(parseFriendlyError(err, 'Unable to load seating tiers for editing.'));
+    }
   };
 
   const handleQuickCheckIn = async (e: React.FormEvent) => {
@@ -392,6 +399,14 @@ export function OrganizerConsoleView({
             </div>
           ) : tab === 'events' ? (
             <div className="space-y-4">
+              {eventsError && (
+                <div
+                  role="alert"
+                  className="text-xs text-[#D16B6B] bg-[#D16B6B]/10 border border-[#D16B6B]/30 px-4 py-3"
+                >
+                  {eventsError}
+                </div>
+              )}
               {events.length === 0 ? (
                 <div className="border border-[#F4EFE6]/10 bg-[#121216] p-10 text-center">
                   <p className="text-sm text-[#A39E93] mb-4">No events created under your account yet.</p>

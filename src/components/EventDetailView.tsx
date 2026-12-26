@@ -11,6 +11,7 @@ import {
   getTierAvailability,
   validateBookingForm,
 } from '../lib/domain';
+import { parseFriendlyError } from '../lib/firestoreError';
 import type { EventRecord, TicketTier } from '../types';
 
 interface EventDetailViewProps {
@@ -112,7 +113,7 @@ export function EventDetailView({
         attendeeEmail: attendeeEmail.trim(),
       });
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Unable to complete reservation.');
+      setSubmitError(parseFriendlyError(err, 'Unable to complete reservation.'));
     }
   };
 
@@ -200,7 +201,7 @@ export function EventDetailView({
             )}
           </div>
 
-          {event.highlights.length > 0 && (
+          {Array.isArray(event.highlights) && event.highlights.length > 0 && (
             <div className="pt-4 border-t border-[#F4EFE6]/10 max-w-prose">
               <h2 className="font-display text-2xl text-[#F4EFE6] mb-4">Evening Highlights</h2>
               <ul className="space-y-3">

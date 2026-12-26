@@ -28,7 +28,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       setToasts((prev) => [...prev.slice(-2), { id, message, tone }]);
       window.setTimeout(() => {
         dismiss(id);
-      }, 4500);
+      }, tone === 'error' ? 9000 : 4500);
     },
     [dismiss]
   );

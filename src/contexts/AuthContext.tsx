@@ -20,15 +20,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     void testConnection();
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setAuthReady(true);
-      if (currentUser) {
-        void syncUserProfile(currentUser).catch((err) => {
-          console.error('Failed to sync profile:', err);
-        });
+    const unsubscribe = onAuthStateChanged(
+      auth,
+      (currentUser) => {
+        setUser(currentUser);
+        setAuthReady(true);
+        if (currentUser) {
+          void syncUserProfile(currentUser).catch((err) => {
+            console.warn('Profile sync deferred:', err);
+          });
+        }
+      },
+      (err) => {
+        console.error('Auth listener error:', err);
+        setAuthReady(true);
       }
-    });
+    );
     return unsubscribe;
   }, []);
 
@@ -36,7 +43,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSigningIn(true);
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      await syncUserProfile(result.user);
+      try {
+        await syncUserProfile(result.user);
+      } catch (syncErr) {
+        console.warn('Signed in, but profile sync failed:', syncErr);
+      }
       return result.user;
     } finally {
       setSigningIn(false);

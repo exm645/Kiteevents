@@ -32,6 +32,8 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
       await onCancel(booking);
       setConfirmCancel(false);
       onClose();
+    } catch {
+      setConfirmCancel(false);
     } finally {
       setCancelling(false);
     }

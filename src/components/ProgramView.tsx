@@ -150,7 +150,7 @@ export function ProgramView({
         <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-[#A39E93]">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="font-mono text-[#F4EFE6] tabular-nums">
-              {events.length} Curated Evenings
+              {events.length} Curated {events.length === 1 ? 'Evening' : 'Evenings'}
             </span>
             <span aria-hidden="true">·</span>
             <span>{cities.length > 0 ? cities.join(', ') : 'Mumbai, New Delhi, Bengaluru'}</span>

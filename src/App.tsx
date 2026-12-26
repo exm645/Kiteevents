@@ -63,6 +63,7 @@ function VesperaApp() {
   const [organizerLoading, setOrganizerLoading] = useState(false);
   const [programAlreadySeeded, setProgramAlreadySeeded] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [signInError, setSignInError] = useState('');
 
   const isPreviewCatalog = cloudEvents.length === 0;
   const visibleEvents = isPreviewCatalog ? previewBundle.events : cloudEvents;
@@ -176,19 +177,26 @@ function VesperaApp() {
   }, []);
 
   const handleSignIn = useCallback(async () => {
+    setSignInError('');
     try {
       const signedUser = await signInWithGoogle();
       if (signedUser) {
         notify(`Welcome, ${signedUser.displayName?.split(' ')[0] || 'Guest'}.`, 'success');
       }
     } catch (err) {
-      notify(parseFriendlyError(err, 'Google Sign-In did not complete.'), 'error');
+      const message = parseFriendlyError(err, 'Google Sign-In did not complete.');
+      setSignInError(message);
+      notify(message, 'error');
     }
   }, [signInWithGoogle, notify]);
 
   const handleSignOut = useCallback(async () => {
-    await logout();
-    notify('Signed out of Vespera.', 'info');
+    try {
+      await logout();
+      notify('Signed out of Vespera.', 'info');
+    } catch (err) {
+      notify(parseFriendlyError(err, 'Could not sign out cleanly. Please refresh the page.'), 'error');
+    }
   }, [logout, notify]);
 
   const handleSelectEvent = useCallback((event: EventRecord) => {
@@ -314,6 +322,24 @@ function VesperaApp() {
         onSignIn={handleSignIn}
         onSignOut={handleSignOut}
       />
+
+      {signInError && (
+        <div
+          role="alert"
+          className="bg-[#1A1315] border-b border-[#D16B6B]/40 text-[#F4EFE6]"
+        >
+          <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-3 flex items-start justify-between gap-4 text-xs sm:text-sm">
+            <p className="text-[#F4C4C4] leading-relaxed">{signInError}</p>
+            <button
+              type="button"
+              onClick={() => setSignInError('')}
+              className="text-[#A39E93] hover:text-[#F4EFE6] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1">
         {activeView === 'program' && (

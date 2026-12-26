@@ -124,12 +124,13 @@ export function getTierAvailability(tier: TicketTier): {
 }
 
 export function filterAndSortEvents(events: EventRecord[], filters: EventFilters): EventRecord[] {
-  const q = filters.search.trim().toLowerCase();
+  const q = (filters.search || '').trim().toLowerCase();
   const filtered = events.filter((ev) => {
+    if (!ev) return false;
     if (filters.category !== 'all' && ev.category !== filters.category) return false;
-    if (filters.city !== 'all' && ev.city.toLowerCase() !== filters.city.toLowerCase()) return false;
+    if (filters.city !== 'all' && (ev.city || '').toLowerCase() !== filters.city.toLowerCase()) return false;
     if (q) {
-      const hay = `${ev.title} ${ev.subtitle} ${ev.venue} ${ev.city} ${ev.organizerName} ${ev.category}`.toLowerCase();
+      const hay = `${ev.title || ''} ${ev.subtitle || ''} ${ev.venue || ''} ${ev.city || ''} ${ev.organizerName || ''} ${ev.category || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -137,9 +138,11 @@ export function filterAndSortEvents(events: EventRecord[], filters: EventFilters
 
   const sorted = [...filtered];
   sorted.sort((a, b) => {
-    if (filters.sort === 'price_asc') return a.minPrice - b.minPrice;
-    if (filters.sort === 'price_desc') return b.minPrice - a.minPrice;
-    return new Date(a.startAt).getTime() - new Date(b.startAt).getTime();
+    if (filters.sort === 'price_asc') return (a.minPrice || 0) - (b.minPrice || 0);
+    if (filters.sort === 'price_desc') return (b.minPrice || 0) - (a.minPrice || 0);
+    const ta = new Date(a.startAt).getTime();
+    const tb = new Date(b.startAt).getTime();
+    return (Number.isNaN(ta) ? 0 : ta) - (Number.isNaN(tb) ? 0 : tb);
   });
   return sorted;
 }
@@ -147,7 +150,8 @@ export function filterAndSortEvents(events: EventRecord[], filters: EventFilters
 export function extractUniqueCities(events: EventRecord[]): string[] {
   const set = new Set<string>();
   for (const ev of events) {
-    if (ev.city.trim()) set.add(ev.city.trim());
+    const city = typeof ev?.city === 'string' ? ev.city.trim() : '';
+    if (city) set.add(city);
   }
   return Array.from(set).sort((a, b) => a.localeCompare(b));
 }

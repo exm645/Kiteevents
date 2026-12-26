@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { ARTWORK_OPTIONS } from '../lib/artwork';
 import { BLUEPRINT_LIMITS, validateEventDraft } from '../lib/domain';
+import { parseFriendlyError } from '../lib/firestoreError';
 import type {
   ArtworkKey,
   EventCategory,
@@ -57,7 +58,7 @@ export function EventEditorModal({
         featured: existingEvent.featured,
         summary: existingEvent.summary,
         programNotes: existingEvent.programNotes,
-        highlightsText: existingEvent.highlights.join('\n'),
+        highlightsText: Array.isArray(existingEvent.highlights) ? existingEvent.highlights.join('\n') : '',
         tiers:
           existingTiers && existingTiers.length > 0
             ? existingTiers.map((t) => ({
@@ -158,7 +159,7 @@ export function EventEditorModal({
       await onSave(draft, existingEvent?.id, existingTiers);
       onClose();
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Unable to save event.');
+      setSaveError(parseFriendlyError(err, 'Unable to save event.'));
     } finally {
       setSaving(false);
     }
