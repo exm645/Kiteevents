@@ -12,6 +12,7 @@ interface AuthContextValue {
   signingIn: boolean;
   isAdmin: boolean;
   isStaff: boolean;
+  isDeactivated: boolean;
   role: AccountRole;
   staffRecord: StaffRecord | null;
   userProfile: UserProfileRecord | null;
@@ -26,7 +27,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [accessLoading, setAccessLoading] = useState(false);
+  const [accessLoading, setAccessLoading] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [staffRecord, setStaffRecord] = useState<StaffRecord | null>(null);
@@ -61,33 +62,45 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    let active = true;
     const unsubscribe = onAuthStateChanged(
       auth,
       (currentUser) => {
+        if (!active) return;
         setUser(currentUser);
-        setAuthReady(true);
         if (currentUser) {
+          // Keep accessLoading=true synchronously so route guards and auto-redirects
+          // wait until claims, profile, and /staff/{uid} resolve cleanly.
+          setAccessLoading(true);
+          setAuthReady(true);
           void syncUserProfile(currentUser)
             .catch((err) => {
               console.warn('Profile sync deferred:', err);
             })
             .finally(() => {
-              void loadAccessForUser(currentUser, false);
+              if (active) {
+                void loadAccessForUser(currentUser, false);
+              }
             });
         } else {
           setIsAdmin(false);
           setStaffRecord(null);
           setUserProfile(null);
+          setAuthReady(true);
           setAccessLoading(false);
         }
       },
       (err) => {
         console.error('Auth listener error:', err);
+        if (!active) return;
         setAuthReady(true);
         setAccessLoading(false);
       }
     );
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [loadAccessForUser]);
 
   const refreshAccess = useCallback(
@@ -100,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = useCallback(async (): Promise<User | null> => {
     setSigningIn(true);
+    setAccessLoading(true);
     try {
       const result = await signInWithPopup(auth, googleProvider);
       try {
@@ -109,6 +123,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       await loadAccessForUser(result.user, true);
       return result.user;
+    } catch (err) {
+      setAccessLoading(false);
+      throw err;
     } finally {
       setSigningIn(false);
     }
@@ -119,14 +136,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsAdmin(false);
     setStaffRecord(null);
     setUserProfile(null);
+    setAccessLoading(false);
   }, []);
 
-  const isStaff = Boolean(staffRecord && staffRecord.active);
+  const isDeactivated = Boolean(userProfile && userProfile.accountStatus === 'deactivated' && !isAdmin);
+  const isStaff = Boolean(!isDeactivated && staffRecord && staffRecord.active);
   const role: AccountRole = isAdmin ? 'admin' : isStaff ? 'staff' : 'customer';
 
   const hasPermission = useCallback(
-    (permission: StaffPermission) => hasStaffPermission(isAdmin, staffRecord, permission),
-    [isAdmin, staffRecord]
+    (permission: StaffPermission) => (isDeactivated ? false : hasStaffPermission(isAdmin, staffRecord, permission)),
+    [isAdmin, isDeactivated, staffRecord]
   );
 
   return (
@@ -138,6 +157,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signingIn,
         isAdmin,
         isStaff,
+        isDeactivated,
         role,
         staffRecord,
         userProfile,

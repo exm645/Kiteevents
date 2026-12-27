@@ -49,7 +49,7 @@ export function Header({
     { label: 'Policies', view: 'policy' },
     ...(user
       ? [
-          { label: 'Dashboard', view: 'customer_dashboard' as AppView },
+          { label: 'My Passes', view: 'customer_dashboard' as AppView },
           ...(isStaff ? [{ label: 'Staff', view: 'staff_dashboard' as AppView }] : []),
           ...(isAdmin ? [{ label: 'Admin', view: 'admin_dashboard' as AppView }] : []),
         ]

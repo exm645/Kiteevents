@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Calendar, MessageSquare, QrCode, ShieldCheck, Ticket, Undo2, UserCog } from 'lucide-react';
+import { Calendar, MessageSquare, QrCode, RefreshCw, ShieldCheck, Ticket, Undo2, UserCog } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
   computeFinancialSummary,
@@ -11,6 +11,7 @@ import {
   checkInBooking,
   fetchAllBookingsForAdmin,
   fetchAllEventsForAdmin,
+  fetchBookingByCode,
   fetchQueries,
   replyToQuery,
   undoCheckInBooking,
@@ -18,6 +19,7 @@ import {
 } from '../lib/firestoreService';
 import { parseFriendlyError } from '../lib/firestoreError';
 import { useToast } from '../contexts/ToastContext';
+import { QrScannerModal } from './QrScannerModal';
 import type { BookingRecord, EventRecord, QueryRecord, StaffPermission, StaffRecord } from '../types';
 
 interface StaffDashboardViewProps {
@@ -25,6 +27,9 @@ interface StaffDashboardViewProps {
   isAdmin: boolean;
   staffRecord: StaffRecord | null;
   hasPermission: (perm: StaffPermission) => boolean;
+  openScannerOnLoad?: boolean;
+  onScannerOpened?: () => void;
+  onRefreshAccess?: () => Promise<void>;
 }
 
 export function StaffDashboardView({
@@ -32,6 +37,9 @@ export function StaffDashboardView({
   isAdmin,
   staffRecord,
   hasPermission,
+  openScannerOnLoad,
+  onScannerOpened,
+  onRefreshAccess,
 }: StaffDashboardViewProps) {
   const { notify } = useToast();
   const logoSrc = `${import.meta.env.BASE_URL}logo-mark-192.png`;
@@ -49,6 +57,25 @@ export function StaffDashboardView({
   const [loading, setLoading] = useState(true);
   const [lookupCode, setLookupCode] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
+  const [busyQueryId, setBusyQueryId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openScannerOnLoad) return;
+    if (canCheckIn) {
+      setScannerOpen(true);
+    } else {
+      notify('You do not have QR Ticket Scanning permission. Ask Admin to grant checkin.manage.', 'error');
+    }
+    onScannerOpened?.();
+  }, [openScannerOnLoad, canCheckIn, onScannerOpened, notify]);
+
+  useEffect(() => {
+    if (!canCheckIn && scannerOpen) {
+      setScannerOpen(false);
+    }
+  }, [canCheckIn, scannerOpen]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -70,38 +97,68 @@ export function StaffDashboardView({
     void loadData();
   }, [loadData]);
 
-  const handleCheckIn = async (b: BookingRecord) => {
+  const handleRefreshAll = async () => {
+    if (onRefreshAccess) {
+      await onRefreshAccess();
+    }
+    await loadData();
+  };
+
+  const handleCheckInById = async (bookingId: string, label?: string) => {
+    if (!canCheckIn || busyBookingId) {
+      if (!canCheckIn) notify('QR Check-In permission is required.', 'error');
+      return;
+    }
+    setBusyBookingId(bookingId);
     try {
-      await checkInBooking(b.id);
+      await checkInBooking(bookingId);
       await writeAuditLog({
         actorUid: user.uid,
         actorEmail: user.email || '',
         actorRole: isAdmin ? 'admin' : 'staff',
         action: 'booking.checkin',
         entityType: 'booking',
-        entityId: b.id,
-        summary: `Checked in ${b.bookingCode} (${b.attendeeName})`,
+        entityId: bookingId,
+        summary: `Checked in ${label || bookingId}`,
       });
-      notify(`Checked in ${b.bookingCode}.`, 'success');
+      notify(`Checked in ${label || bookingId}.`, 'success');
       await loadData();
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not check in booking.'), 'error');
+      throw err;
+    } finally {
+      setBusyBookingId(null);
     }
   };
 
-  const handleUndo = async (b: BookingRecord) => {
+  const handleUndoById = async (bookingId: string, label?: string) => {
+    if (!canCheckIn || busyBookingId) return;
+    setBusyBookingId(bookingId);
     try {
-      await undoCheckInBooking(b.id);
-      notify(`Reverted check-in for ${b.bookingCode}.`, 'info');
+      await undoCheckInBooking(bookingId);
+      await writeAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email || '',
+        actorRole: isAdmin ? 'admin' : 'staff',
+        action: 'booking.undoCheckin',
+        entityType: 'booking',
+        entityId: bookingId,
+        summary: `Reverted check-in for ${label || bookingId}`,
+      });
+      notify(`Reverted check-in for ${label || bookingId}.`, 'info');
       await loadData();
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not revert check-in.'), 'error');
+      throw err;
+    } finally {
+      setBusyBookingId(null);
     }
   };
 
   const handleReply = async (q: QueryRecord) => {
     const body = (replyDrafts[q.id] || '').trim();
-    if (!body) return;
+    if (!body || busyQueryId) return;
+    setBusyQueryId(q.id);
     try {
       await replyToQuery(q.id, body, user.displayName || user.email || 'Staff', 'resolved');
       await writeAuditLog({
@@ -118,6 +175,8 @@ export function StaffDashboardView({
       await loadData();
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not save reply.'), 'error');
+    } finally {
+      setBusyQueryId(null);
     }
   };
 
@@ -152,16 +211,40 @@ export function StaffDashboardView({
             <p className="text-xs text-[#B8A9C7]">{user.email}</p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {(staffRecord?.permissions || (isAdmin ? ['All Admin Permissions'] : [])).map((p) => (
-            <span
-              key={p}
-              className="font-mono text-[10px] border border-[#F3BF48]/35 bg-[#14091E] px-2.5 py-1 text-[#F3BF48]"
+        <div className="flex flex-wrap items-center gap-2">
+          {canCheckIn && (
+            <button
+              type="button"
+              onClick={async () => {
+                if (onRefreshAccess) await onRefreshAccess();
+                setScannerOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 bg-[#E00087] hover:bg-[#F51D9E] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
             >
-              {p}
-            </span>
-          ))}
+              <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+              Open QR Scanner
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleRefreshAll()}
+            className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/20 text-[#E3D9EC] px-3.5 py-2 text-xs hover:border-[#F3BF48] cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            Refresh
+          </button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
+        {(staffRecord?.permissions || (isAdmin ? ['All Admin Permissions'] : [])).map((p) => (
+          <span
+            key={p}
+            className="font-mono text-[10px] border border-[#F3BF48]/35 bg-[#14091E] px-2.5 py-1 text-[#F3BF48]"
+          >
+            {p}
+          </span>
+        ))}
       </div>
 
       {!canEvents && !canBookings && !canQueries && !canReports && (
@@ -263,17 +346,19 @@ export function StaffDashboardView({
                     {b.status === 'confirmed' && (
                       <button
                         type="button"
-                        onClick={() => void handleCheckIn(b)}
-                        className="bg-emerald-500 hover:bg-emerald-400 text-[#14091E] px-3.5 py-2 text-xs font-semibold cursor-pointer"
+                        disabled={busyBookingId === b.id}
+                        onClick={() => void handleCheckInById(b.id, `${b.bookingCode} (${b.attendeeName})`)}
+                        className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-[#14091E] px-3.5 py-2 text-xs font-semibold cursor-pointer"
                       >
-                        Check In Guest
+                        {busyBookingId === b.id ? 'Checking In…' : 'Check In Guest'}
                       </button>
                     )}
                     {b.status === 'checked_in' && (
                       <button
                         type="button"
-                        onClick={() => void handleUndo(b)}
-                        className="inline-flex items-center gap-1 border border-[#F6F1F8]/25 text-[#E3D9EC] px-3 py-2 text-xs cursor-pointer"
+                        disabled={busyBookingId === b.id}
+                        onClick={() => void handleUndoById(b.id, b.bookingCode)}
+                        className="inline-flex items-center gap-1 border border-[#F6F1F8]/25 text-[#E3D9EC] disabled:opacity-50 px-3 py-2 text-xs cursor-pointer"
                       >
                         <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
                         Undo
@@ -320,10 +405,11 @@ export function StaffDashboardView({
                     />
                     <button
                       type="button"
+                      disabled={busyQueryId === q.id || !(replyDrafts[q.id] || '').trim()}
                       onClick={() => void handleReply(q)}
-                      className="bg-[#E00087] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+                      className="bg-[#E00087] disabled:opacity-50 text-white px-4 py-2 text-xs font-semibold cursor-pointer"
                     >
-                      Reply
+                      {busyQueryId === q.id ? 'Sending…' : 'Reply'}
                     </button>
                   </div>
                 )}
@@ -331,6 +417,21 @@ export function StaffDashboardView({
             ))}
           </div>
         </div>
+      )}
+
+      {scannerOpen && canCheckIn && (
+        <QrScannerModal
+          bookings={bookings}
+          events={events}
+          onClose={() => setScannerOpen(false)}
+          onLookupBookingByCode={(code, eventId) => fetchBookingByCode(null, code, eventId)}
+          onCheckIn={async (id) => {
+            await handleCheckInById(id, `booking ${id}`);
+          }}
+          onUndoCheckIn={async (id) => {
+            await handleUndoById(id, `booking ${id}`);
+          }}
+        />
       )}
     </section>
   );

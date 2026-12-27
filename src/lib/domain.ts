@@ -240,16 +240,35 @@ export function formatRefundLabel(booking: BookingRecord): string {
   return 'Cancelled';
 }
 
-export function parseQrPassPayload(rawValue: string): { bookingCode: string; eventId: string | null } {
+export function parseQrPassPayload(rawValue: string): {
+  bookingCode: string;
+  eventId: string | null;
+  passSlot: string | null;
+} {
   const cleaned = rawValue.trim();
-  if (!cleaned) return { bookingCode: '', eventId: null };
+  if (!cleaned) return { bookingCode: '', eventId: null, passSlot: null };
   if (cleaned.includes('|')) {
-    const [codePart, eventPart] = cleaned.split('|');
+    const [codePart, eventPart, slotPart] = cleaned.split('|');
     const bookingCode = (codePart || '').trim().toUpperCase();
     const eventId = (eventPart || '').trim() || null;
-    return { bookingCode, eventId };
+    const passSlot = (slotPart || '').trim().toUpperCase() || null;
+    return { bookingCode, eventId, passSlot };
   }
-  return { bookingCode: cleaned.toUpperCase(), eventId: null };
+  return { bookingCode: cleaned.toUpperCase(), eventId: null, passSlot: null };
+}
+
+export function buildPassTicketId(bookingCode: string, ticketIndex: number): string {
+  const safeIndex = Math.max(1, Math.floor(ticketIndex));
+  return `${bookingCode.trim().toUpperCase()}-P${String(safeIndex).padStart(2, '0')}`;
+}
+
+export function buildQrPassPayload(bookingCode: string, eventId: string, ticketIndex?: number): string {
+  const code = bookingCode.trim().toUpperCase();
+  const ev = eventId.trim();
+  if (typeof ticketIndex === 'number' && Number.isFinite(ticketIndex) && ticketIndex >= 1) {
+    return `${code}|${ev}|P${String(Math.floor(ticketIndex)).padStart(2, '0')}`;
+  }
+  return `${code}|${ev}`;
 }
 
 export function extractBookingCodeFromQr(rawValue: string): string {

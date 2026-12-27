@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   CreditCard,
+  Download,
   MessageSquare,
   Send,
   ShieldCheck,
@@ -17,6 +18,7 @@ import {
   formatRefundLabel,
   formatTimestampIST,
 } from '../lib/domain';
+import { downloadBookingPassPdf } from '../lib/passPdf';
 import {
   addQueryMessage,
   fetchCustomerQueries,
@@ -54,6 +56,8 @@ interface CustomerDashboardViewProps {
   userProfile: UserProfileRecord | null;
   bookings: BookingRecord[];
   loading: boolean;
+  highlightedBooking?: BookingRecord | null;
+  onDismissHighlight?: () => void;
   onRefreshBookings: () => void;
   onOpenPass: (booking: BookingRecord) => void;
   onCancelBooking: (booking: BookingRecord) => Promise<void>;
@@ -79,6 +83,8 @@ export function CustomerDashboardView({
   userProfile,
   bookings,
   loading,
+  highlightedBooking,
+  onDismissHighlight,
   onRefreshBookings,
   onOpenPass,
   onCancelBooking,
@@ -89,8 +95,11 @@ export function CustomerDashboardView({
   const logoSrc = `${import.meta.env.BASE_URL}logo-mark-192.png`;
 
   const [tab, setTab] = useState<MainTab>('history');
-  const [filter, setFilter] = useState<HistoryFilter>('upcoming');
+  const [filter, setFilter] = useState<HistoryFilter>(highlightedBooking ? 'active' : 'upcoming');
   const [nowMs] = useState(() => Date.now());
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   // Profile state
   const [displayName, setDisplayName] = useState(userProfile?.displayName || user.displayName || '');
@@ -113,13 +122,20 @@ export function CustomerDashboardView({
   const [querySubmitting, setQuerySubmitting] = useState(false);
   const [expandedQueryId, setExpandedQueryId] = useState<string | null>(null);
   const [messagesByQuery, setMessagesByQuery] = useState<Record<string, QueryMessageRecord[]>>({});
-  const [followUpText, setFollowUpText] = useState('');
+  const [followUpDrafts, setFollowUpDrafts] = useState<Record<string, string>>({});
   const [followUpSending, setFollowUpSending] = useState(false);
 
   useEffect(() => {
     setDisplayName(userProfile?.displayName || user.displayName || '');
     setPhone(userProfile?.phone || '');
   }, [userProfile, user.displayName]);
+
+  useEffect(() => {
+    if (highlightedBooking) {
+      setTab('history');
+      setFilter('active');
+    }
+  }, [highlightedBooking]);
 
   const loadCustomerQueries = useCallback(async () => {
     setQueriesLoading(true);
@@ -267,7 +283,8 @@ export function CustomerDashboardView({
   };
 
   const handleSendFollowUp = async (q: QueryRecord) => {
-    if (!followUpText.trim()) return;
+    const body = (followUpDrafts[q.id] || '').trim();
+    if (!body || followUpSending) return;
     setFollowUpSending(true);
     try {
       await addQueryMessage({
@@ -275,10 +292,10 @@ export function CustomerDashboardView({
         senderUid: user.uid,
         senderName: displayName || user.displayName || user.email || 'Customer',
         senderRole: 'customer',
-        body: followUpText,
+        body,
         nextStatus: 'open',
       });
-      setFollowUpText('');
+      setFollowUpDrafts((prev) => ({ ...prev, [q.id]: '' }));
       const msgs = await fetchQueryMessages(q.id);
       setMessagesByQuery((prev) => ({ ...prev, [q.id]: msgs }));
       await loadCustomerQueries();
@@ -287,6 +304,33 @@ export function CustomerDashboardView({
       notify(parseFriendlyError(err, 'Could not send follow-up message.'), 'error');
     } finally {
       setFollowUpSending(false);
+    }
+  };
+
+  const handleDownloadPdf = async (b: BookingRecord) => {
+    if (downloadingId) return;
+    setDownloadingId(b.id);
+    try {
+      await downloadBookingPassPdf(b);
+      notify(`Downloaded PDF pass for ${b.bookingCode}.`, 'success');
+    } catch (err) {
+      console.error('PDF generation failed:', err);
+      notify('Could not generate PDF pass right now. Please try again.', 'error');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const handleConfirmedCancel = async (b: BookingRecord) => {
+    if (cancellingId) return;
+    setCancellingId(b.id);
+    try {
+      await onCancelBooking(b);
+      setConfirmCancelId(null);
+    } catch {
+      setConfirmCancelId(null);
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -382,6 +426,57 @@ export function CustomerDashboardView({
       {/* Tab: History */}
       {tab === 'history' && (
         <div className="space-y-5">
+          {highlightedBooking && (
+            <div
+              role="status"
+              className="bg-emerald-950/50 border border-emerald-400/50 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+            >
+              <div className="space-y-1">
+                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-emerald-300 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                  Booking Confirmed · New Pass Ready
+                </p>
+                <p className="text-sm text-[#F6F1F8]">
+                  <strong>{highlightedBooking.eventTitle}</strong> — {highlightedBooking.tierName} ×{' '}
+                  {highlightedBooking.quantity} ({highlightedBooking.bookingCode})
+                </p>
+                <p className="text-[11px] text-[#B8A9C7]">
+                  {highlightedBooking.paymentStatus === 'verified'
+                    ? 'Payment verified.'
+                    : 'Preview Mode — No charge was made.'}{' '}
+                  Download your printable PDF with unique scannable QR code(s) below.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={downloadingId === highlightedBooking.id}
+                  onClick={() => void handleDownloadPdf(highlightedBooking)}
+                  className="inline-flex items-center gap-1.5 bg-[#F3BF48] hover:bg-[#F8D477] disabled:opacity-60 text-[#14091E] px-4 py-2 text-xs font-semibold cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  {downloadingId === highlightedBooking.id ? 'Generating PDF…' : 'Download PDF Pass'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenPass(highlightedBooking)}
+                  className="border border-emerald-300/50 text-emerald-200 hover:bg-emerald-400/10 px-3.5 py-2 text-xs cursor-pointer"
+                >
+                  View QR
+                </button>
+                {onDismissHighlight && (
+                  <button
+                    type="button"
+                    onClick={onDismissHighlight}
+                    className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] px-2 cursor-pointer"
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-1.5">
             {HISTORY_FILTERS.map((hf) => (
               <button
@@ -414,62 +509,103 @@ export function CustomerDashboardView({
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredBookings.map((b) => (
-                <article
-                  key={b.id}
-                  className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono">
-                      <span className="border border-[#F3BF48]/40 px-2 py-0.5 text-[#F3BF48]">
-                        {b.bookingCode}
-                      </span>
-                      <span className="border border-[#F6F1F8]/15 px-2 py-0.5 text-[#E3D9EC] uppercase">
-                        {b.status}
-                      </span>
-                      <span className="border border-[#8E24DB]/40 px-2 py-0.5 text-[#E3D9EC]">
-                        {b.paymentStatus === 'verified' ? 'Paid' : 'Preview — No Charge'}
-                      </span>
-                      {b.status === 'cancelled' && (
-                        <span className="text-[#FF6B8B]">{formatRefundLabel(b)}</span>
-                      )}
+              {filteredBookings.map((b) => {
+                const isNew = highlightedBooking?.id === b.id;
+                const isConfirming = confirmCancelId === b.id;
+                return (
+                  <article
+                    key={b.id}
+                    className={`bg-[#281035]/80 border p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                      isNew ? 'border-emerald-400/60 ring-1 ring-emerald-400/30' : 'border-[#F6F1F8]/12'
+                    }`}
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono">
+                        {isNew && (
+                          <span className="bg-emerald-500/20 border border-emerald-400/60 px-2 py-0.5 text-emerald-300 font-semibold">
+                            NEW
+                          </span>
+                        )}
+                        <span className="border border-[#F3BF48]/40 px-2 py-0.5 text-[#F3BF48]">
+                          {b.bookingCode}
+                        </span>
+                        <span className="border border-[#F6F1F8]/15 px-2 py-0.5 text-[#E3D9EC] uppercase">
+                          {b.status}
+                        </span>
+                        <span className="border border-[#8E24DB]/40 px-2 py-0.5 text-[#E3D9EC]">
+                          {b.paymentStatus === 'verified' ? 'Paid' : 'Preview — No Charge'}
+                        </span>
+                        {b.status === 'cancelled' && (
+                          <span className="text-[#FF6B8B]">{formatRefundLabel(b)}</span>
+                        )}
+                      </div>
+                      <h2 className="font-display text-2xl font-bold text-[#F6F1F8] truncate">
+                        {b.eventTitle}
+                      </h2>
+                      <p className="text-xs text-[#B8A9C7]">
+                        {b.eventVenue} · {b.eventCity} · {formatEventDate(b.eventStartAt)}
+                        {formatEventTime(b.eventStartAt) ? ` · ${formatEventTime(b.eventStartAt)}` : ''}
+                      </p>
+                      <p className="text-xs text-[#E3D9EC] font-mono">
+                        {b.tierName} × {b.quantity} · Subtotal {formatINR(b.subtotal)} · Fee{' '}
+                        {formatINR(b.serviceFee)} · GST {formatINR(b.taxAmount)} · Total{' '}
+                        <strong>{formatINR(b.totalAmount)}</strong>
+                      </p>
+                      <p className="text-[11px] text-[#9582AA]">
+                        Purchased: {formatTimestampIST(b.createdAt)} · Booking ID: {b.id}
+                      </p>
                     </div>
-                    <h2 className="font-display text-2xl font-bold text-[#F6F1F8] truncate">
-                      {b.eventTitle}
-                    </h2>
-                    <p className="text-xs text-[#B8A9C7]">
-                      {b.eventVenue} · {b.eventCity} · {formatEventDate(b.eventStartAt)}
-                      {formatEventTime(b.eventStartAt) ? ` · ${formatEventTime(b.eventStartAt)}` : ''}
-                    </p>
-                    <p className="text-xs text-[#E3D9EC] font-mono">
-                      {b.tierName} × {b.quantity} · Subtotal {formatINR(b.subtotal)} · Fee{' '}
-                      {formatINR(b.serviceFee)} · GST {formatINR(b.taxAmount)} · Total{' '}
-                      <strong>{formatINR(b.totalAmount)}</strong>
-                    </p>
-                    <p className="text-[11px] text-[#9582AA]">
-                      Purchased: {formatTimestampIST(b.createdAt)} · Booking ID: {b.id}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onOpenPass(b)}
-                      className="bg-[#F3BF48] hover:bg-[#F8D477] text-[#14091E] px-4 py-2 text-xs font-semibold cursor-pointer"
-                    >
-                      View / Download Pass
-                    </button>
-                    {b.status === 'confirmed' && (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => void onCancelBooking(b)}
-                        className="border border-[#FF6B8B]/40 text-[#FF6B8B] hover:bg-[#FF6B8B]/10 px-3.5 py-2 text-xs cursor-pointer"
+                        disabled={downloadingId === b.id}
+                        onClick={() => void handleDownloadPdf(b)}
+                        className="inline-flex items-center gap-1.5 bg-[#F3BF48] hover:bg-[#F8D477] disabled:opacity-60 text-[#14091E] px-3.5 py-2 text-xs font-semibold cursor-pointer"
                       >
-                        Cancel &amp; Request Refund
+                        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        {downloadingId === b.id ? 'Generating…' : 'Download PDF'}
                       </button>
-                    )}
-                  </div>
-                </article>
-              ))}
+                      <button
+                        type="button"
+                        onClick={() => onOpenPass(b)}
+                        className="border border-[#F3BF48]/45 text-[#F3BF48] hover:bg-[#F3BF48]/10 px-3.5 py-2 text-xs font-medium cursor-pointer"
+                      >
+                        View QR Pass
+                      </button>
+                      {b.status === 'confirmed' && (
+                        isConfirming ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={cancellingId === b.id}
+                              onClick={() => void handleConfirmedCancel(b)}
+                              className="bg-[#FF6B8B] text-[#14091E] px-3 py-2 text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                            >
+                              {cancellingId === b.id ? 'Cancelling…' : 'Confirm Cancel'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelId(null)}
+                              className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] px-1.5 cursor-pointer"
+                            >
+                              Keep
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={cancellingId !== null}
+                            onClick={() => setConfirmCancelId(b.id)}
+                            className="border border-[#FF6B8B]/40 text-[#FF6B8B] hover:bg-[#FF6B8B]/10 disabled:opacity-50 px-3.5 py-2 text-xs cursor-pointer"
+                          >
+                            Cancel &amp; Refund
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           )}
         </div>
@@ -629,14 +765,16 @@ export function CustomerDashboardView({
                         <div className="flex gap-2">
                           <input
                             type="text"
-                            value={followUpText}
-                            onChange={(e) => setFollowUpText(e.target.value)}
+                            value={followUpDrafts[q.id] || ''}
+                            onChange={(e) =>
+                              setFollowUpDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
+                            }
                             placeholder="Write a follow-up message…"
                             className="flex-1 bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
                           />
                           <button
                             type="button"
-                            disabled={followUpSending || !followUpText.trim()}
+                            disabled={followUpSending || !(followUpDrafts[q.id] || '').trim()}
                             onClick={() => void handleSendFollowUp(q)}
                             className="inline-flex items-center gap-1.5 bg-[#E00087] text-white px-3.5 py-2 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                           >
