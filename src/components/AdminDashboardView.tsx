@@ -39,6 +39,7 @@ import {
   assignQueryToStaff,
   bulkDeleteCancelledBookings,
   deleteStaffRecord,
+  disableAndRevokeUserAccount,
   fetchAllAccountRequests,
   fetchAllConsents,
   fetchAllStaff,
@@ -216,8 +217,14 @@ export function AdminDashboardView({
   // Query threads
   const [expandedQueryId, setExpandedQueryId] = useState<string | null>(null);
   const [queryMessages, setQueryMessages] = useState<Record<string, QueryMessageRecord[]>>({});
-  const [queryReplyText, setQueryReplyText] = useState('');
+  const [queryReplyDrafts, setQueryReplyDrafts] = useState<Record<string, string>>({});
   const [queryNextStatus, setQueryNextStatus] = useState<QueryStatus>('resolved');
+
+  // Safe Delete Customer modal & busy guards
+  const [deleteTargetUser, setDeleteTargetUser] = useState<UserProfileRecord | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingUser, setDeletingUser] = useState(false);
+  const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
 
   useEffect(() => {
     if (openScannerOnLoad) {
@@ -458,17 +465,122 @@ export function AdminDashboardView({
     }
   };
 
+  const runGuardedAction = useCallback(
+    async (key: string, fn: () => Promise<void>, fallbackErr: string) => {
+      if (busyActionKey) return;
+      setBusyActionKey(key);
+      try {
+        await fn();
+      } catch (err) {
+        notify(parseFriendlyError(err, fallbackErr), 'error');
+      } finally {
+        setBusyActionKey(null);
+      }
+    },
+    [busyActionKey, notify]
+  );
+
   const handleToggleUserStatus = async (u: UserProfileRecord) => {
+    if (u.uid === user.uid) {
+      notify('You cannot deactivate your own active Admin account.', 'error');
+      return;
+    }
+    if (u.role === 'admin') {
+      notify('Admin accounts cannot be deactivated from the customer table.', 'error');
+      return;
+    }
     const next = u.accountStatus === 'deactivated' ? 'active' : 'deactivated';
     if (!window.confirm(`Set account ${u.email} to ${next.toUpperCase()}?`)) return;
+    await runGuardedAction(
+      `user-status-${u.uid}`,
+      async () => {
+        await updateUserAccountStatus(u.uid, next);
+        await audit(`user.${next}`, 'user', u.uid, `Marked ${u.email} as ${next}`);
+        notify(`${u.email} marked ${next}.`, 'info');
+        await loadAdminModules();
+      },
+      'Could not update user status.'
+    );
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    const target = deleteTargetUser;
+    if (!target || deletingUser) return;
+    if (target.uid === user.uid) {
+      notify('Safety block: You cannot delete your own active Admin account.', 'error');
+      return;
+    }
+    if (target.role === 'admin') {
+      notify('Safety block: Admin accounts cannot be deleted from this panel.', 'error');
+      return;
+    }
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      notify('Type DELETE to confirm removing this customer account.', 'error');
+      return;
+    }
+    setDeletingUser(true);
     try {
-      await updateUserAccountStatus(u.uid, next);
-      await audit(`user.${next}`, 'user', u.uid, `Marked ${u.email} as ${next}`);
-      notify(`${u.email} marked ${next}.`, 'info');
+      const { revokedStaff } = await disableAndRevokeUserAccount(target.uid);
+      await audit(
+        'user.delete_deactivate',
+        'user',
+        target.uid,
+        `Deactivated customer ${target.email}${revokedStaff ? ' and revoked staff permissions' : ''} (financial/booking/consent records retained)`
+      );
+      notify(
+        `${target.email} deactivated${revokedStaff ? ' & staff access revoked' : ''}. Financial/booking records preserved.`,
+        'info'
+      );
+      setDeleteTargetUser(null);
+      setDeleteConfirmText('');
       await loadAdminModules();
     } catch (err) {
-      notify(parseFriendlyError(err, 'Could not update user status.'), 'error');
+      notify(parseFriendlyError(err, 'Could not deactivate customer account.'), 'error');
+    } finally {
+      setDeletingUser(false);
     }
+  };
+
+  const handleToggleQrScanPermission = async (target: {
+    uid: string;
+    email: string;
+    displayName: string;
+  }) => {
+    const existing = staffList.find((s) => s.uid === target.uid);
+    const hasScan = Boolean(existing && existing.active && existing.permissions.includes('checkin.manage'));
+    const nextPerms: StaffPermission[] = hasScan
+      ? (existing?.permissions || []).filter((p) => p !== 'checkin.manage')
+      : Array.from(new Set([...(existing?.permissions || ['bookings.view']), 'checkin.manage']));
+    const nextActive = existing ? (nextPerms.length > 0 ? existing.active : false) : true;
+    await runGuardedAction(
+      `qr-perm-${target.uid}`,
+      async () => {
+        await upsertStaffRecord({
+          uid: target.uid,
+          email: target.email,
+          displayName: target.displayName || target.email.split('@')[0],
+          title: existing?.title || 'Gate Check-In Staff',
+          active: hasScan ? nextActive : true,
+          permissions: nextPerms,
+          assignedBy: existing?.assignedBy || user.uid,
+          assignedByEmail: existing?.assignedByEmail || user.email || '',
+        });
+        await audit(
+          hasScan ? 'staff.qr_revoke' : 'staff.qr_grant',
+          'staff',
+          target.uid,
+          `${hasScan ? 'Revoked' : 'Granted'} QR ticket scanning (checkin.manage) for ${target.email}`
+        );
+        notify(
+          hasScan
+            ? `Revoked QR Ticket Scanning from ${target.email}.`
+            : `Granted QR Ticket Scanning to ${target.email}.`,
+          hasScan ? 'info' : 'success'
+        );
+        await loadAdminModules();
+      },
+      'Could not update QR scanning permission.'
+    );
   };
 
   const handleExpandQuery = async (queryId: string) => {
@@ -482,55 +594,77 @@ export function AdminDashboardView({
   };
 
   const handleSendAdminReply = async (q: QueryRecord) => {
-    if (!queryReplyText.trim()) return;
-    try {
-      await addQueryMessage({
-        queryId: q.id,
-        senderUid: user.uid,
-        senderName: user.displayName || user.email || 'Admin',
-        senderRole: 'admin',
-        body: queryReplyText.trim(),
-        nextStatus: queryNextStatus,
-      });
-      await audit('query.reply', 'query', q.id, `Replied to ${q.refCode || q.id} (status: ${queryNextStatus})`);
-      setQueryReplyText('');
-      const msgs = await fetchQueryMessages(q.id).catch(() => []);
-      setQueryMessages((prev) => ({ ...prev, [q.id]: msgs }));
-      await onRefresh();
-      await loadAdminModules();
-      notify('Reply posted & status updated.', 'success');
-    } catch (err) {
-      notify(parseFriendlyError(err, 'Could not send reply.'), 'error');
-    }
+    const body = (queryReplyDrafts[q.id] || '').trim();
+    if (!body) return;
+    await runGuardedAction(
+      `query-reply-${q.id}`,
+      async () => {
+        await addQueryMessage({
+          queryId: q.id,
+          senderUid: user.uid,
+          senderName: user.displayName || user.email || 'Admin',
+          senderRole: 'admin',
+          body,
+          nextStatus: queryNextStatus,
+        });
+        await audit('query.reply', 'query', q.id, `Replied to ${q.refCode || q.id} (status: ${queryNextStatus})`);
+        setQueryReplyDrafts((prev) => ({ ...prev, [q.id]: '' }));
+        const msgs = await fetchQueryMessages(q.id).catch(() => []);
+        setQueryMessages((prev) => ({ ...prev, [q.id]: msgs }));
+        await onRefresh();
+        await loadAdminModules();
+        notify('Reply posted & status updated.', 'success');
+      },
+      'Could not send reply.'
+    );
   };
 
   const handleAssignStaffToQuery = async (q: QueryRecord, targetUid: string) => {
     const member = staffList.find((s) => s.uid === targetUid);
-    await assignQueryToStaff(q.id, targetUid, member?.displayName || '');
-    await audit('query.assign', 'query', q.id, `Assigned ${q.refCode || q.id} to ${member?.email || 'unassigned'}`);
-    await onRefresh();
-    notify(member ? `Assigned to ${member.displayName}.` : 'Query unassigned.', 'info');
+    await runGuardedAction(
+      `query-assign-${q.id}`,
+      async () => {
+        await assignQueryToStaff(q.id, targetUid, member?.displayName || '');
+        await audit('query.assign', 'query', q.id, `Assigned ${q.refCode || q.id} to ${member?.email || 'unassigned'}`);
+        await onRefresh();
+        notify(member ? `Assigned to ${member.displayName}.` : 'Query unassigned.', 'info');
+      },
+      'Could not assign query.'
+    );
   };
 
   const handleUpdateAccountReq = async (req: AccountRequestRecord, status: AccountRequestRecord['status']) => {
-    const note = window.prompt('Optional Admin resolution note:', req.resolutionNote || '') ?? '';
-    await updateAccountRequestStatus({
-      id: req.id,
-      status,
-      resolutionNote: note,
-      handledBy: user.email || 'Admin',
-    });
-    await audit('accountRequest.update', 'accountRequest', req.id, `Set ${req.requestType} request for ${req.email} to ${status}`);
-    await loadAdminModules();
-    notify('Privacy request updated.', 'success');
+    const note = window.prompt('Optional Admin resolution note:', req.resolutionNote || '');
+    if (note === null) return;
+    await runGuardedAction(
+      `req-${req.id}`,
+      async () => {
+        await updateAccountRequestStatus({
+          id: req.id,
+          status,
+          resolutionNote: note,
+          handledBy: user.email || 'Admin',
+        });
+        await audit('accountRequest.update', 'accountRequest', req.id, `Set ${req.requestType} request for ${req.email} to ${status}`);
+        await loadAdminModules();
+        notify('Privacy request updated.', 'success');
+      },
+      'Could not update privacy request.'
+    );
   };
 
   const handleBulkClearCancelled = async () => {
     if (!window.confirm('Permanently delete all cancelled booking records?')) return;
-    const count = await bulkDeleteCancelledBookings(bookings);
-    await audit('booking.bulkDeleteCancelled', 'booking', 'bulk', `Cleared ${count} cancelled bookings`);
-    await onRefresh();
-    notify(`Cleared ${count} cancelled booking(s).`, 'info');
+    await runGuardedAction(
+      'bulk-clear-cancelled',
+      async () => {
+        const count = await bulkDeleteCancelledBookings(bookings);
+        await audit('booking.bulkDeleteCancelled', 'booking', 'bulk', `Cleared ${count} cancelled bookings`);
+        await onRefresh();
+        notify(`Cleared ${count} cancelled booking(s).`, 'info');
+      },
+      'Could not clear cancelled bookings.'
+    );
   };
 
   return (
@@ -685,13 +819,13 @@ export function AdminDashboardView({
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
                   <button type="button" onClick={() => void handleOpenEditEvent(ev)} className="border border-[#F6F1F8]/20 px-2.5 py-1.5 text-[#F6F1F8] hover:border-[#F3BF48] cursor-pointer">Edit</button>
-                  <button type="button" onClick={() => void onDuplicateEvent(ev)} className="border border-[#F6F1F8]/20 px-2.5 py-1.5 text-[#E3D9EC] cursor-pointer">Duplicate</button>
-                  {ev.status !== 'published' && <button type="button" onClick={() => void handleEventStatusAction(ev, 'published')} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1.5 cursor-pointer">Publish</button>}
-                  {ev.status === 'published' && <button type="button" onClick={() => void handleEventStatusAction(ev, 'draft')} className="border border-[#F6F1F8]/20 text-[#B8A9C7] px-2.5 py-1.5 cursor-pointer">Unpublish</button>}
-                  <button type="button" onClick={() => void handleEventStatusAction(ev, 'postponed')} className="border border-[#F3BF48]/40 text-[#F3BF48] px-2.5 py-1.5 cursor-pointer">Postpone</button>
-                  <button type="button" onClick={() => void handleEventStatusAction(ev, 'cancelled')} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1.5 cursor-pointer">Cancel</button>
-                  <button type="button" onClick={() => void handleEventStatusAction(ev, 'archived')} className="border border-[#F6F1F8]/15 text-[#9582AA] px-2.5 py-1.5 cursor-pointer">Archive</button>
-                  <button type="button" onClick={() => void onDeleteEvent(ev)} className="inline-flex items-center gap-1 border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1.5 cursor-pointer"><Trash2 className="w-3 h-3" aria-hidden="true" />Delete</button>
+                  <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`ev-dup-${ev.id}`, () => onDuplicateEvent(ev), 'Could not duplicate event.')} className="border border-[#F6F1F8]/20 px-2.5 py-1.5 text-[#E3D9EC] disabled:opacity-50 cursor-pointer">Duplicate</button>
+                  {ev.status !== 'published' && <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'published')} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Publish</button>}
+                  {ev.status === 'published' && <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'draft')} className="border border-[#F6F1F8]/20 text-[#B8A9C7] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Unpublish</button>}
+                  <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'postponed')} className="border border-[#F3BF48]/40 text-[#F3BF48] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Postpone</button>
+                  <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'cancelled')} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Cancel</button>
+                  <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'archived')} className="border border-[#F6F1F8]/15 text-[#9582AA] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Archive</button>
+                  <button type="button" disabled={busyActionKey !== null} onClick={() => { if (window.confirm(`Delete event "${ev.title}"? Only unused events with 0 sold passes can be deleted.`)) void runGuardedAction(`ev-del-${ev.id}`, () => onDeleteEvent(ev), 'Could not delete event.'); }} className="inline-flex items-center gap-1 border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"><Trash2 className="w-3 h-3" aria-hidden="true" />Delete</button>
                 </div>
               </div>
             ))}
@@ -726,7 +860,7 @@ export function AdminDashboardView({
               <button type="button" onClick={handleExportCsv} className="inline-flex items-center gap-1.5 border border-[#F3BF48]/40 text-[#F3BF48] px-3 py-2 text-xs cursor-pointer">
                 <Download className="w-3.5 h-3.5" aria-hidden="true" />Export CSV
               </button>
-              <button type="button" onClick={() => void handleBulkClearCancelled()} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-3 py-2 text-xs cursor-pointer">
+              <button type="button" disabled={busyActionKey !== null} onClick={() => void handleBulkClearCancelled()} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-3 py-2 text-xs disabled:opacity-50 cursor-pointer">
                 Clear Cancelled
               </button>
             </div>
@@ -748,18 +882,18 @@ export function AdminDashboardView({
                 <div className="flex flex-wrap gap-1.5">
                   {b.status === 'confirmed' && (
                     <>
-                      <button type="button" onClick={() => void onCheckIn(b.id)} className="bg-emerald-500 text-[#14091E] px-2.5 py-1.5 font-semibold cursor-pointer">Check In</button>
-                      <button type="button" onClick={() => void onCancelRefundBooking(b)} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1.5 cursor-pointer">Cancel &amp; Refund</button>
+                      <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`ci-${b.id}`, async () => { await onCheckIn(b.id); await audit('booking.checkin', 'booking', b.id, `Checked in ${b.bookingCode}`); }, 'Could not check in booking.')} className="bg-emerald-500 text-[#14091E] px-2.5 py-1.5 font-semibold disabled:opacity-50 cursor-pointer">Check In</button>
+                      <button type="button" disabled={busyActionKey !== null} onClick={() => { if (window.confirm(`Cancel & refund booking ${b.bookingCode}?`)) void runGuardedAction(`cr-${b.id}`, () => onCancelRefundBooking(b), 'Could not cancel and refund booking.'); }} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Cancel &amp; Refund</button>
                     </>
                   )}
                   {b.status === 'checked_in' && (
-                    <button type="button" onClick={() => void onUndoCheckIn(b.id)} className="inline-flex items-center gap-1 border border-[#F6F1F8]/20 px-2.5 py-1.5 cursor-pointer"><Undo2 className="w-3 h-3" aria-hidden="true" />Undo Check-In</button>
+                    <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`uci-${b.id}`, async () => { await onUndoCheckIn(b.id); await audit('booking.undoCheckin', 'booking', b.id, `Reverted check-in for ${b.bookingCode}`); }, 'Could not revert check-in.')} className="inline-flex items-center gap-1 border border-[#F6F1F8]/20 px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"><Undo2 className="w-3 h-3" aria-hidden="true" />Undo Check-In</button>
                   )}
                   {b.status === 'cancelled' && b.refundStatus !== 'refunded' && (
-                    <button type="button" onClick={() => void onIssueRefund(b)} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1.5 cursor-pointer">Mark Refunded</button>
+                    <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`ref-${b.id}`, () => onIssueRefund(b), 'Could not mark booking refunded.')} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Mark Refunded</button>
                   )}
                   {b.status !== 'checked_in' && (
-                    <button type="button" onClick={() => void onDeleteBooking(b)} className="border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1.5 cursor-pointer">Delete</button>
+                    <button type="button" disabled={busyActionKey !== null} onClick={() => { if (window.confirm(`Permanently delete booking ${b.bookingCode}?`)) void runGuardedAction(`del-b-${b.id}`, () => onDeleteBooking(b), 'Could not delete booking.'); }} className="border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Delete</button>
                   )}
                 </div>
               </div>
@@ -786,39 +920,81 @@ export function AdminDashboardView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F6F1F8]/10 bg-[#281035]/70">
-                  {users.map((u) => (
-                    <tr key={u.uid}>
-                      <td className="p-3 text-[#F6F1F8] font-medium">{u.displayName}</td>
-                      <td className="p-3 text-[#E3D9EC]">{u.email}</td>
-                      <td className="p-3 font-mono text-[10px] text-[#B8A9C7]">{u.uid}</td>
-                      <td className="p-3 font-mono uppercase text-[10px]">
-                        <span className={u.accountStatus === 'deactivated' ? 'text-[#FF6B8B]' : 'text-emerald-300'}>
-                          {u.accountStatus || 'active'}
-                        </span>
-                      </td>
-                      <td className="p-3 flex gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleUserStatus(u)}
-                          className="border border-[#F6F1F8]/20 px-2.5 py-1 text-[11px] cursor-pointer hover:border-[#F3BF48]"
-                        >
-                          {u.accountStatus === 'deactivated' ? 'Reactivate' : 'Deactivate'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setStaffUid(u.uid);
-                            setStaffEmail(u.email);
-                            setStaffName(u.displayName);
-                            setActiveTab('staff');
-                          }}
-                          className="border border-[#F3BF48]/35 text-[#F3BF48] px-2.5 py-1 text-[11px] cursor-pointer"
-                        >
-                          Assign Staff
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {users.map((u) => {
+                    const isSelf = u.uid === user.uid;
+                    const isAdminRow = u.role === 'admin';
+                    const staffEntry = staffList.find((s) => s.uid === u.uid);
+                    const hasQrScan = Boolean(staffEntry && staffEntry.active && staffEntry.permissions.includes('checkin.manage'));
+                    return (
+                      <tr key={u.uid}>
+                        <td className="p-3 text-[#F6F1F8] font-medium">
+                          {u.displayName}
+                          {isSelf && <span className="ml-1.5 font-mono text-[9px] text-[#F3BF48]">(YOU)</span>}
+                          {isAdminRow && !isSelf && <span className="ml-1.5 font-mono text-[9px] text-[#F3BF48]">(ADMIN)</span>}
+                        </td>
+                        <td className="p-3 text-[#E3D9EC]">{u.email}</td>
+                        <td className="p-3 font-mono text-[10px] text-[#B8A9C7]">{u.uid}</td>
+                        <td className="p-3 font-mono uppercase text-[10px]">
+                          <span className={u.accountStatus === 'deactivated' ? 'text-[#FF6B8B]' : 'text-emerald-300'}>
+                            {u.accountStatus || 'active'}
+                          </span>
+                        </td>
+                        <td className="p-3">
+                          <div className="flex flex-wrap gap-1.5">
+                            {!isSelf && !isAdminRow && (
+                              <button
+                                type="button"
+                                disabled={busyActionKey !== null}
+                                onClick={() => void handleToggleQrScanPermission({ uid: u.uid, email: u.email, displayName: u.displayName })}
+                                className={`inline-flex items-center gap-1 border px-2 py-1 text-[10px] cursor-pointer disabled:opacity-50 ${
+                                  hasQrScan
+                                    ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                                    : 'border-[#F3BF48]/35 text-[#F3BF48] hover:bg-[#F3BF48]/10'
+                                }`}
+                              >
+                                <QrCode className="w-3 h-3" aria-hidden="true" />
+                                {hasQrScan ? 'Revoke QR Scan' : 'Grant QR Scan'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busyActionKey !== null || isSelf || isAdminRow}
+                              onClick={() => void handleToggleUserStatus(u)}
+                              className="border border-[#F6F1F8]/20 px-2 py-1 text-[10px] cursor-pointer hover:border-[#F3BF48] disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                              {u.accountStatus === 'deactivated' ? 'Reactivate' : 'Deactivate'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStaffUid(u.uid);
+                                setStaffEmail(u.email);
+                                setStaffName(u.displayName);
+                                setActiveTab('staff');
+                              }}
+                              className="border border-[#F3BF48]/35 text-[#F3BF48] px-2 py-1 text-[10px] cursor-pointer"
+                            >
+                              Staff Roles
+                            </button>
+                            {!isSelf && !isAdminRow && (
+                              <button
+                                type="button"
+                                disabled={busyActionKey !== null}
+                                onClick={() => {
+                                  setDeleteTargetUser(u);
+                                  setDeleteConfirmText('');
+                                }}
+                                className="inline-flex items-center gap-1 border border-[#FF6B8B]/45 text-[#FF6B8B] hover:bg-[#FF6B8B]/15 px-2 py-1 text-[10px] cursor-pointer disabled:opacity-40"
+                              >
+                                <Trash2 className="w-3 h-3" aria-hidden="true" />
+                                Delete Account
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -904,7 +1080,22 @@ export function AdminDashboardView({
                     <span key={p} className="font-mono text-[10px] bg-[#14091E] border border-[#F6F1F8]/15 px-2 py-0.5 text-[#F3BF48]">{p}</span>
                   ))}
                 </div>
-                <div className="flex gap-2 pt-1">
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={busyActionKey !== null}
+                    onClick={() => void handleToggleQrScanPermission({ uid: s.uid, email: s.email, displayName: s.displayName })}
+                    className={`inline-flex items-center gap-1 border px-2.5 py-1 cursor-pointer disabled:opacity-50 ${
+                      s.active && s.permissions.includes('checkin.manage')
+                        ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                        : 'border-[#F3BF48]/45 text-[#F3BF48] hover:bg-[#F3BF48]/10'
+                    }`}
+                  >
+                    <QrCode className="w-3 h-3" aria-hidden="true" />
+                    {s.active && s.permissions.includes('checkin.manage')
+                      ? 'Revoke QR Scanning'
+                      : 'Grant QR Scanning'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -920,7 +1111,7 @@ export function AdminDashboardView({
                     Edit
                   </button>
                   <button type="button" onClick={() => void handleRevokeStaff(s)} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1 cursor-pointer">
-                    Revoke
+                    Revoke All
                   </button>
                 </div>
               </div>
@@ -962,28 +1153,51 @@ export function AdminDashboardView({
                     </select>
                     <button
                       type="button"
-                      onClick={async () => {
-                        await toggleQueryEscalation(q.id, !q.escalated);
-                        await onRefresh();
-                      }}
-                      className="border border-[#E00087]/40 text-[#F51D9E] px-2.5 py-1 cursor-pointer"
+                      disabled={busyActionKey !== null}
+                      onClick={() =>
+                        void runGuardedAction(
+                          `q-esc-${q.id}`,
+                          async () => {
+                            await toggleQueryEscalation(q.id, !q.escalated);
+                            await onRefresh();
+                          },
+                          'Could not update escalation status.'
+                        )
+                      }
+                      className="border border-[#E00087]/40 text-[#F51D9E] px-2.5 py-1 disabled:opacity-50 cursor-pointer"
                     >
                       {q.escalated ? 'De-escalate' : 'Escalate'}
                     </button>
                     <button
                       type="button"
-                      onClick={async () => {
-                        await updateQueryStatus(q.id, q.status === 'closed' ? 'open' : 'closed');
-                        await onRefresh();
-                      }}
-                      className="border border-[#F6F1F8]/20 px-2.5 py-1 cursor-pointer"
+                      disabled={busyActionKey !== null}
+                      onClick={() =>
+                        void runGuardedAction(
+                          `q-cls-${q.id}`,
+                          async () => {
+                            await updateQueryStatus(q.id, q.status === 'closed' ? 'open' : 'closed');
+                            await onRefresh();
+                          },
+                          'Could not update query status.'
+                        )
+                      }
+                      className="border border-[#F6F1F8]/20 px-2.5 py-1 disabled:opacity-50 cursor-pointer"
                     >
                       {q.status === 'closed' ? 'Reopen' : 'Close'}
                     </button>
                     <button type="button" onClick={() => void handleExpandQuery(q.id)} className="border border-[#F3BF48]/40 text-[#F3BF48] px-2.5 py-1 cursor-pointer">
                       {expanded ? 'Hide' : 'Thread / Reply'}
                     </button>
-                    <button type="button" onClick={() => void onDeleteQuery(q.id)} className="border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1 cursor-pointer">
+                    <button
+                      type="button"
+                      disabled={busyActionKey !== null}
+                      onClick={() => {
+                        if (window.confirm(`Delete support query ${q.refCode || q.id}?`)) {
+                          void runGuardedAction(`q-del-${q.id}`, () => onDeleteQuery(q.id), 'Could not delete query.');
+                        }
+                      }}
+                      className="border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1 disabled:opacity-50 cursor-pointer"
+                    >
                       Delete
                     </button>
                   </div>
@@ -1000,8 +1214,10 @@ export function AdminDashboardView({
                     <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         type="text"
-                        value={queryReplyText}
-                        onChange={(e) => setQueryReplyText(e.target.value)}
+                        value={queryReplyDrafts[q.id] || ''}
+                        onChange={(e) =>
+                          setQueryReplyDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
+                        }
                         placeholder="Write threaded reply…"
                         className="flex-1 bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
                       />
@@ -1015,8 +1231,13 @@ export function AdminDashboardView({
                         <option value="resolved">resolved</option>
                         <option value="closed">closed</option>
                       </select>
-                      <button type="button" onClick={() => void handleSendAdminReply(q)} className="bg-[#E00087] text-white px-4 py-2 text-xs font-semibold cursor-pointer">
-                        Send
+                      <button
+                        type="button"
+                        disabled={busyActionKey !== null || !(queryReplyDrafts[q.id] || '').trim()}
+                        onClick={() => void handleSendAdminReply(q)}
+                        className="bg-[#E00087] disabled:opacity-50 text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+                      >
+                        {busyActionKey === `query-reply-${q.id}` ? 'Sending…' : 'Send'}
                       </button>
                     </div>
                   </div>
@@ -1203,6 +1424,88 @@ export function AdminDashboardView({
             await audit('booking.checkin', 'booking', id, `Checked in booking ${id} via QR scanner`);
           }}
         />
+      )}
+
+      {/* Delete / Deactivate Customer Confirmation Modal */}
+      {deleteTargetUser && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-customer-title"
+        >
+          <div className="w-full max-w-lg bg-[#281035] border border-[#FF6B8B]/55 shadow-2xl p-6 space-y-4">
+            <div className="space-y-1">
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#FF6B8B]">
+                High-Impact Admin Action
+              </p>
+              <h2 id="delete-customer-title" className="font-display text-2xl font-bold text-[#F6F1F8]">
+                Delete / Deactivate Customer Account
+              </h2>
+            </div>
+
+            <div className="bg-[#14091E] border border-[#F6F1F8]/12 p-3.5 text-xs space-y-1">
+              <p className="text-[#F6F1F8] font-semibold">{deleteTargetUser.displayName}</p>
+              <p className="text-[#E3D9EC]">{deleteTargetUser.email}</p>
+              <p className="font-mono text-[10px] text-[#B8A9C7]">UID: {deleteTargetUser.uid}</p>
+            </div>
+
+            <div className="text-xs text-[#E3D9EC] space-y-2 leading-relaxed">
+              <p>
+                <strong>What happens immediately (enforced in Firestore):</strong> This account is
+                marked <code className="font-mono text-[#FF6B8B]">deactivated</code>, any assigned
+                Staff permissions are revoked immediately, access to dashboards/bookings/check-in is
+                blocked in the app, and an immutable entry is saved in Audit Logs.
+              </p>
+              <p className="text-[#B8A9C7]">
+                <strong>Records retained for compliance:</strong> Existing bookings, payment records,
+                immutable consent records, and audit logs are preserved as required for financial
+                and legal accountability.
+              </p>
+              <p className="text-[11px] text-[#F3BF48] bg-[#14091E] border border-[#F3BF48]/30 p-3">
+                <strong>Honest Backend Note:</strong> Permanent deletion from Firebase
+                Authentication, PII anonymization, and server-side refresh-token revocation require
+                a backend Firebase Admin SDK endpoint (cannot run from a static browser app).
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="delete-user-confirm-input" className="block text-xs text-[#B8A9C7] mb-1">
+                Type <strong className="text-[#FF6B8B] font-mono">DELETE</strong> to confirm:
+              </label>
+              <input
+                id="delete-user-confirm-input"
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="DELETE"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/20 px-3 py-2 text-xs font-mono text-[#F6F1F8] focus:border-[#FF6B8B]"
+              />
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deletingUser}
+                onClick={() => {
+                  setDeleteTargetUser(null);
+                  setDeleteConfirmText('');
+                }}
+                className="border border-[#F6F1F8]/20 px-4 py-2 text-xs text-[#E3D9EC] hover:border-[#F3BF48] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingUser || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                onClick={() => void handleConfirmDeleteUser()}
+                className="bg-[#FF6B8B] hover:opacity-90 disabled:opacity-45 text-[#14091E] px-4 py-2 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed"
+              >
+                {deletingUser ? 'Deactivating…' : 'Confirm Delete / Deactivate'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </section>
   );

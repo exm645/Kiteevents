@@ -5,6 +5,8 @@ import {
   BOOKING_CODE_REGEX,
   buildConsolidatedConsent,
   buildGuestCsv,
+  buildPassTicketId,
+  buildQrPassPayload,
   calculatePricing,
   canAdminProcessRefund,
   canCustomerCancelBooking,
@@ -349,19 +351,34 @@ test('parseHighlights and slugifyId sanitize input cleanly', () => {
   assert.equal(slugifyId('Kite Festival: 2027!'), 'kite-festival-2027');
 });
 
-test('parseQrPassPayload preserves eventId for cross-event gate verification', () => {
+test('parseQrPassPayload preserves eventId and passSlot for cross-event gate verification', () => {
   assert.deepEqual(parseQrPassPayload('jsk-4f9k-2b7m|kite-festival-2027-lalkothi'), {
     bookingCode: 'JSK-4F9K-2B7M',
     eventId: 'kite-festival-2027-lalkothi',
+    passSlot: null,
+  });
+  assert.deepEqual(parseQrPassPayload('jsk-4f9k-2b7m|ev-1|p02'), {
+    bookingCode: 'JSK-4F9K-2B7M',
+    eventId: 'ev-1',
+    passSlot: 'P02',
   });
   assert.deepEqual(parseQrPassPayload('  VSP-1234-ABCD  '), {
     bookingCode: 'VSP-1234-ABCD',
     eventId: null,
+    passSlot: null,
   });
   assert.deepEqual(parseQrPassPayload(''), {
     bookingCode: '',
     eventId: null,
+    passSlot: null,
   });
+  assert.equal(buildPassTicketId('JSK-4F9K-2B7M', 1), 'JSK-4F9K-2B7M-P01');
+  assert.equal(buildPassTicketId('JSK-4F9K-2B7M', 3), 'JSK-4F9K-2B7M-P03');
+  assert.equal(buildQrPassPayload('jsk-4f9k-2b7m', 'ev-1', 2), 'JSK-4F9K-2B7M|ev-1|P02');
+  assert.notEqual(
+    buildQrPassPayload('JSK-4F9K-2B7M', 'ev-1', 1),
+    buildQrPassPayload('JSK-4F9K-2B7M', 'ev-1', 2)
+  );
 });
 
 test('buildGuestCsv neutralizes spreadsheet formula injection and quotes CR characters', () => {

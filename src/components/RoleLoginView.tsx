@@ -11,6 +11,7 @@ interface RoleLoginViewProps {
   signingIn: boolean;
   isAdmin: boolean;
   isStaff: boolean;
+  isDeactivated?: boolean;
   staffRecord: StaffRecord | null;
   signInError: string;
   onSignIn: () => void;
@@ -66,6 +67,7 @@ export function RoleLoginView({
   signingIn,
   isAdmin,
   isStaff,
+  isDeactivated = false,
   staffRecord,
   signInError,
   onSignIn,
@@ -79,11 +81,12 @@ export function RoleLoginView({
   const logoSrc = `${import.meta.env.BASE_URL}jashnika-logo.png`;
 
   const hasAccess =
-    portalRole === 'customer'
+    !isDeactivated &&
+    (portalRole === 'customer'
       ? Boolean(user)
       : portalRole === 'admin'
         ? Boolean(user && isAdmin)
-        : Boolean(user && (isStaff || isAdmin));
+        : Boolean(user && (isStaff || isAdmin)));
 
   const Icon = portalRole === 'admin' ? ShieldCheck : portalRole === 'staff' ? UserCog : Ticket;
 
@@ -152,30 +155,63 @@ export function RoleLoginView({
               {signingIn ? 'Opening Google Sign-In…' : copy.ctaLabel}
             </button>
           </div>
+        ) : isDeactivated ? (
+          <div className="space-y-4 bg-[#14091E] border border-[#FF6B8B]/50 p-5">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-[#FF6B8B] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-1.5">
+                <p className="font-display text-lg font-bold text-[#F6F1F8]">
+                  Account Deactivated
+                </p>
+                <p className="text-xs text-[#E3D9EC] leading-relaxed">
+                  The account <strong>{user.email}</strong> has been deactivated by an administrator.
+                  Dashboard access, bookings, and staff tools are blocked for this account.
+                </p>
+                <p className="text-[11px] text-[#B8A9C7] leading-relaxed">
+                  If you believe this was a mistake, contact{' '}
+                  <a href={`mailto:${SUPPORT_EMAIL}`} className="text-[#F3BF48] underline">
+                    {SUPPORT_EMAIL}
+                  </a>
+                  .
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/20 text-[#E3D9EC] px-3.5 py-2 text-xs hover:border-[#F3BF48] transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                Sign Out
+              </button>
+            </div>
+          </div>
         ) : hasAccess ? (
-          <div className="space-y-4 bg-[#14091E] border border-emerald-400/35 p-5 text-center">
+          <div className="space-y-3 bg-[#14091E] border border-emerald-400/35 p-5 text-center">
             <p className="text-xs font-mono uppercase tracking-[0.14em] text-emerald-300">
-              Verified Access Granted
+              Verified Access · Redirecting…
             </p>
             <p className="text-sm text-[#F6F1F8]">
-              Signed in as <strong>{user.displayName || user.email}</strong>
+              Opening your {portalRole === 'admin' ? 'Admin' : portalRole === 'staff' ? 'Staff' : 'Customer'} Dashboard for{' '}
+              <strong>{user.displayName || user.email}</strong>
             </p>
-            <p className="text-xs text-[#B8A9C7]">
+            <p className="text-[11px] text-[#B8A9C7]">
               {user.email}
               {portalRole === 'staff' && staffRecord ? ` · ${staffRecord.permissions.length} assigned permissions` : ''}
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-3 text-xs">
               <button
                 type="button"
                 onClick={onProceed}
-                className="bg-[#E00087] hover:bg-[#F51D9E] text-white px-5 py-2.5 text-xs font-semibold tracking-[0.04em] transition-colors cursor-pointer"
+                className="text-[#F3BF48] underline hover:text-[#F8D477] cursor-pointer"
               >
-                Open {portalRole === 'admin' ? 'Admin' : portalRole === 'staff' ? 'Staff' : 'Customer'} Dashboard
+                Click here if not redirected
               </button>
               <button
                 type="button"
                 onClick={onSignOut}
-                className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/20 px-4 py-2.5 text-xs text-[#E3D9EC] hover:border-[#F3BF48] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                 Sign Out
@@ -213,6 +249,13 @@ export function RoleLoginView({
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 Re-verify Claims
+              </button>
+              <button
+                type="button"
+                onClick={() => onSwitchPortal('customer')}
+                className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/20 text-[#E3D9EC] px-3.5 py-2 text-xs hover:border-[#F3BF48] transition-colors cursor-pointer"
+              >
+                Open My Passes
               </button>
               <button
                 type="button"

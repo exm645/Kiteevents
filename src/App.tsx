@@ -147,6 +147,7 @@ function JashnikaApp() {
     signingIn,
     isAdmin,
     isStaff,
+    isDeactivated,
     role,
     staffRecord,
     userProfile,
@@ -174,6 +175,14 @@ function JashnikaApp() {
   const [catalogError, setCatalogError] = useState('');
   const hasCatalogRef = useRef(initialCachedCatalog.length > 0);
   const anchorTimerRef = useRef<number | null>(null);
+  const pendingProtectedViewRef = useRef<AppView | null>(
+    initialRoute.view === 'admin_dashboard' ||
+      initialRoute.view === 'staff_dashboard' ||
+      initialRoute.view === 'customer_dashboard'
+      ? initialRoute.view
+      : null
+  );
+  const bookingSubmittingRef = useRef(false);
   const [filters, setFilters] = useState<EventFilters>({
     category: 'all',
     city: 'all',
@@ -188,6 +197,7 @@ function JashnikaApp() {
   const [tiersLoading, setTiersLoading] = useState(false);
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [activePass, setActivePass] = useState<BookingRecord | null>(null);
+  const [recentlyBookedPass, setRecentlyBookedPass] = useState<BookingRecord | null>(null);
 
   const [myBookings, setMyBookings] = useState<BookingRecord[]>([]);
   const [myBookingsLoading, setMyBookingsLoading] = useState(false);
@@ -205,11 +215,15 @@ function JashnikaApp() {
   const [siteConfig, setSiteConfig] = useState<SiteConfigRecord | null>(null);
   const [policyOverrides, setPolicyOverrides] = useState<Record<string, Partial<PolicyDocument>>>({});
 
-  const syncHash = useCallback((path: string, anchor?: string) => {
+  const syncHash = useCallback((path: string, anchor?: string, replace = false) => {
     if (typeof window === 'undefined') return;
     const nextHash = buildHashUrl(path, anchor);
     if (window.location.hash !== nextHash) {
-      window.history.pushState(null, '', nextHash);
+      if (replace) {
+        window.history.replaceState(null, '', nextHash);
+      } else {
+        window.history.pushState(null, '', nextHash);
+      }
     }
   }, []);
 
@@ -348,6 +362,16 @@ function JashnikaApp() {
       setQueries([]);
       setProgramAlreadySeeded(false);
       setActivePass(null);
+      setRecentlyBookedPass(null);
+      setOpenScannerOnLoad(false);
+      return;
+    }
+    if (isDeactivated) {
+      setMyBookings([]);
+      setAdminEvents([]);
+      setAdminBookings([]);
+      setQueries([]);
+      setActivePass(null);
       setOpenScannerOnLoad(false);
       return;
     }
@@ -356,7 +380,44 @@ function JashnikaApp() {
     } else if (activeView === 'admin_dashboard' && isAdmin) {
       void loadAdminData();
     }
-  }, [authReady, user, activeView, isAdmin, loadMyBookings, loadAdminData]);
+  }, [authReady, user, isDeactivated, activeView, isAdmin, loadMyBookings, loadAdminData]);
+
+  // Automatic dashboard redirect immediately after sign-in or on login routes when session is valid
+  useEffect(() => {
+    if (!authReady || accessLoading || !user || isDeactivated) return;
+    const isLoginView =
+      activeView === 'customer_login' ||
+      activeView === 'staff_login' ||
+      activeView === 'admin_login';
+    if (!isLoginView) return;
+
+    const intended = pendingProtectedViewRef.current;
+    let target: AppView | null = null;
+
+    if (intended === 'admin_dashboard' && isAdmin) {
+      target = 'admin_dashboard';
+    } else if (intended === 'staff_dashboard' && (isStaff || isAdmin)) {
+      target = 'staff_dashboard';
+    } else if (intended === 'customer_dashboard') {
+      target = 'customer_dashboard';
+    } else if (activeView === 'admin_login') {
+      target = isAdmin ? 'admin_dashboard' : null;
+    } else if (activeView === 'staff_login') {
+      target = isStaff || isAdmin ? 'staff_dashboard' : null;
+    } else {
+      // Unified /login portal routes directly to the user's trusted role dashboard
+      target = isAdmin ? 'admin_dashboard' : isStaff ? 'staff_dashboard' : 'customer_dashboard';
+    }
+
+    if (target) {
+      pendingProtectedViewRef.current = null;
+      const targetPath =
+        target === 'admin_dashboard' ? '/admin' : target === 'staff_dashboard' ? '/staff' : '/dashboard';
+      setActiveView(target);
+      syncHash(targetPath, undefined, true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [authReady, accessLoading, user, isDeactivated, isAdmin, isStaff, activeView, syncHash]);
 
   useEffect(() => {
     if (activeView !== 'detail' || !selectedEventId) {
@@ -502,12 +563,18 @@ function JashnikaApp() {
   const handleSignOut = useCallback(async () => {
     try {
       await logout();
+      pendingProtectedViewRef.current = null;
+      setRecentlyBookedPass(null);
+      setActivePass(null);
+      setOpenScannerOnLoad(false);
       notify(`Signed out of ${BRAND_NAME}.`, 'info');
-      handleNavigate('program');
+      setActiveView('program');
+      syncHash('/', undefined, true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not sign out cleanly.'), 'error');
     }
-  }, [logout, notify, handleNavigate]);
+  }, [logout, notify, syncHash]);
 
   const handleSelectEvent = useCallback(
     (event: EventRecord) => {
@@ -530,7 +597,10 @@ function JashnikaApp() {
       attendeeEmail: string;
       consent: CheckoutConsentState;
     }) => {
-      if (!user || !selectedEvent) return;
+      if (!user || !selectedEvent || bookingSubmittingRef.current) return;
+      if (isDeactivated) {
+        throw new Error('Your account has been deactivated and cannot create new bookings.');
+      }
       if (isEventTba(selectedEvent)) {
         throw new Error(
           'Date, venue, and pricing for this event are To Be Announced. Please use the waitlist/enquiry form instead.'
@@ -541,6 +611,7 @@ function JashnikaApp() {
           'This preview listing has not been published yet. Please ask Admin to publish events before booking.'
         );
       }
+      bookingSubmittingRef.current = true;
       setBookingSubmitting(true);
       try {
         const subtotal = params.tier.price * params.quantity;
@@ -600,15 +671,23 @@ function JashnikaApp() {
             ...params.consent,
           },
         });
-        setActivePass(booking);
-        notify(`Pass ${booking.bookingCode} confirmed & consent recorded!`, 'success');
-        void loadCatalog(true);
-        if (activeView === 'customer_dashboard') void loadMyBookings(user.uid);
+
+        // Prepend immediately and redirect straight to My Passes once Firestore commits
+        setMyBookings((prev) => [booking, ...prev.filter((b) => b.id !== booking.id)]);
+        setRecentlyBookedPass(booking);
+        setActivePass(null);
+        setSwipeDir('right');
+        setActiveView('customer_dashboard');
+        syncHash('/dashboard', undefined, true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        notify(`Pass ${booking.bookingCode} confirmed! Redirected to My Passes.`, 'success');
+        void Promise.all([loadCatalog(true), loadMyBookings(user.uid)]);
       } finally {
+        bookingSubmittingRef.current = false;
         setBookingSubmitting(false);
       }
     },
-    [user, selectedEvent, policyOverrides, notify, loadCatalog, loadMyBookings, activeView]
+    [user, selectedEvent, isDeactivated, policyOverrides, notify, loadCatalog, loadMyBookings, syncHash]
   );
 
   const handleCancelBooking = useCallback(
@@ -759,9 +838,9 @@ function JashnikaApp() {
   const handleLookupBookingByCode = useCallback(
     async (bookingCode: string, eventId?: string): Promise<BookingRecord | null> => {
       if (!user) return null;
-      return fetchBookingByCode(user.uid, bookingCode, eventId);
+      return fetchBookingByCode(isAdmin || isStaff ? null : user.uid, bookingCode, eventId);
     },
-    [user]
+    [user, isAdmin, isStaff]
   );
 
   const handleDeleteQuery = useCallback(
@@ -840,11 +919,13 @@ function JashnikaApp() {
               filters={filters}
               onFiltersChange={setFilters}
               onSelectEvent={handleSelectEvent}
-              onOpenOrganizer={() => handleNavigate(isAdmin ? 'admin_dashboard' : 'admin_login')}
+              onOpenOrganizer={() => handleNavigate(isAdmin ? 'admin_dashboard' : isStaff ? 'staff_dashboard' : 'admin_login')}
               onOpenPartners={() => handleNavigate('partners')}
               onOpenScanner={() => {
                 setOpenScannerOnLoad(true);
-                handleNavigate(isAdmin ? 'admin_dashboard' : 'admin_login');
+                handleNavigate(
+                  isAdmin ? 'admin_dashboard' : isStaff ? 'staff_dashboard' : 'staff_login'
+                );
               }}
               onOpenTickets={() => handleNavigate(user ? 'customer_dashboard' : 'customer_login')}
               onSignIn={() => handleNavigate('customer_login')}
@@ -919,6 +1000,7 @@ function JashnikaApp() {
                 signingIn={signingIn}
                 isAdmin={isAdmin}
                 isStaff={isStaff}
+                isDeactivated={isDeactivated}
                 staffRecord={staffRecord}
                 signInError={signInError}
                 onSignIn={handleSignIn}
@@ -941,6 +1023,7 @@ function JashnikaApp() {
                 signingIn={signingIn}
                 isAdmin={isAdmin}
                 isStaff={isStaff}
+                isDeactivated={isDeactivated}
                 staffRecord={staffRecord}
                 signInError={signInError}
                 onSignIn={handleSignIn}
@@ -963,6 +1046,7 @@ function JashnikaApp() {
                 signingIn={signingIn}
                 isAdmin={isAdmin}
                 isStaff={isStaff}
+                isDeactivated={isDeactivated}
                 staffRecord={staffRecord}
                 signInError={signInError}
                 onSignIn={handleSignIn}
@@ -977,12 +1061,18 @@ function JashnikaApp() {
 
           {activeView === 'customer_dashboard' && (
             <Suspense fallback={fallbackLoader}>
-              {user ? (
+              {!authReady || accessLoading ? (
+                <div className="max-w-[680px] mx-auto px-5 py-16 text-center font-mono text-xs text-[#B8A9C7]">
+                  Loading your passes &amp; account…
+                </div>
+              ) : user && !isDeactivated ? (
                 <CustomerDashboardView
                   user={user}
                   userProfile={userProfile}
                   bookings={myBookings}
                   loading={myBookingsLoading}
+                  highlightedBooking={recentlyBookedPass}
+                  onDismissHighlight={() => setRecentlyBookedPass(null)}
                   onRefreshBookings={() => void loadMyBookings(user.uid)}
                   onOpenPass={(b) => setActivePass(b)}
                   onCancelBooking={handleCancelBooking}
@@ -992,15 +1082,19 @@ function JashnikaApp() {
               ) : (
                 <RoleLoginView
                   portalRole="customer"
-                  user={null}
+                  user={user}
                   authReady={authReady}
                   accessLoading={accessLoading}
                   signingIn={signingIn}
-                  isAdmin={false}
-                  isStaff={false}
-                  staffRecord={null}
+                  isAdmin={isAdmin}
+                  isStaff={isStaff}
+                  isDeactivated={isDeactivated}
+                  staffRecord={staffRecord}
                   signInError={signInError}
-                  onSignIn={handleSignIn}
+                  onSignIn={() => {
+                    pendingProtectedViewRef.current = 'customer_dashboard';
+                    void handleSignIn();
+                  }}
                   onSignOut={handleSignOut}
                   onRefreshAccess={() => void refreshAccess(true)}
                   onProceed={() => handleNavigate('customer_dashboard')}
@@ -1013,12 +1107,19 @@ function JashnikaApp() {
 
           {activeView === 'staff_dashboard' && (
             <Suspense fallback={fallbackLoader}>
-              {user && (isStaff || isAdmin) ? (
+              {!authReady || accessLoading ? (
+                <div className="max-w-[680px] mx-auto px-5 py-16 text-center font-mono text-xs text-[#B8A9C7]">
+                  Verifying staff session &amp; permissions…
+                </div>
+              ) : user && !isDeactivated && (isStaff || isAdmin) ? (
                 <StaffDashboardView
                   user={user}
                   isAdmin={isAdmin}
                   staffRecord={staffRecord}
                   hasPermission={hasPermission}
+                  openScannerOnLoad={openScannerOnLoad}
+                  onScannerOpened={() => setOpenScannerOnLoad(false)}
+                  onRefreshAccess={() => refreshAccess(true)}
                 />
               ) : (
                 <RoleLoginView
@@ -1029,9 +1130,13 @@ function JashnikaApp() {
                   signingIn={signingIn}
                   isAdmin={isAdmin}
                   isStaff={isStaff}
+                  isDeactivated={isDeactivated}
                   staffRecord={staffRecord}
                   signInError={signInError}
-                  onSignIn={handleSignIn}
+                  onSignIn={() => {
+                    pendingProtectedViewRef.current = 'staff_dashboard';
+                    void handleSignIn();
+                  }}
                   onSignOut={handleSignOut}
                   onRefreshAccess={() => void refreshAccess(true)}
                   onProceed={() => handleNavigate('staff_dashboard')}
@@ -1044,7 +1149,11 @@ function JashnikaApp() {
 
           {activeView === 'admin_dashboard' && (
             <Suspense fallback={fallbackLoader}>
-              {user && isAdmin ? (
+              {!authReady || accessLoading ? (
+                <div className="max-w-[680px] mx-auto px-5 py-16 text-center font-mono text-xs text-[#B8A9C7]">
+                  Verifying Admin claim &amp; session…
+                </div>
+              ) : user && !isDeactivated && isAdmin ? (
                 <AdminDashboardView
                   user={user}
                   events={adminEvents}
@@ -1080,9 +1189,13 @@ function JashnikaApp() {
                   signingIn={signingIn}
                   isAdmin={isAdmin}
                   isStaff={isStaff}
+                  isDeactivated={isDeactivated}
                   staffRecord={staffRecord}
                   signInError={signInError}
-                  onSignIn={handleSignIn}
+                  onSignIn={() => {
+                    pendingProtectedViewRef.current = 'admin_dashboard';
+                    void handleSignIn();
+                  }}
                   onSignOut={handleSignOut}
                   onRefreshAccess={() => void refreshAccess(true)}
                   onProceed={() => handleNavigate('admin_dashboard')}

@@ -3,12 +3,14 @@ import { Copy, Check, Printer, Download, X, AlertTriangle, ShieldCheck } from 'l
 import { PassQrCode } from './PassQrCode';
 import {
   BRAND_NAME,
+  buildQrPassPayload,
   formatEventDate,
   formatEventTime,
   formatINR,
   formatRefundLabel,
   formatTimestampIST,
 } from '../lib/domain';
+import { downloadBookingPassPdf } from '../lib/passPdf';
 import type { BookingRecord } from '../types';
 
 interface DigitalPassModalProps {
@@ -17,19 +19,12 @@ interface DigitalPassModalProps {
   onCancel?: (booking: BookingRecord) => Promise<void>;
 }
 
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModalProps) {
   const [copied, setCopied] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
   const logoSrc = `${import.meta.env.BASE_URL}logo-mark-192.png`;
 
   useEffect(() => {
@@ -55,80 +50,18 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
     }
   };
 
-  const handleDownloadPass = () => {
-    const qrSvgEl = document.querySelector('#printable-pass svg');
-    const qrMarkup = qrSvgEl ? qrSvgEl.outerHTML : '';
-    const paymentLabel =
-      booking.paymentStatus === 'verified'
-        ? 'Verified Paid'
-        : booking.paymentStatus === 'refunded'
-          ? 'Refunded'
-          : 'Preview Mode — No Charge';
-    const html = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>${escapeHtml(BRAND_NAME)} Pass — ${escapeHtml(booking.bookingCode)}</title>
-<style>
-  body { margin:0; padding:24px; background:#14091E; color:#F6F1F8; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
-  .card { max-width:680px; margin:0 auto; background:#281035; border:1px solid #F3BF48; padding:28px; }
-  .top { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(246,241,248,.14); padding-bottom:14px; margin-bottom:20px; }
-  .brand { font-size:13px; letter-spacing:0.16em; text-transform:uppercase; color:#F3BF48; font-weight:700; }
-  .grid { display:flex; gap:24px; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; }
-  .info { flex:1; min-width:260px; }
-  h1 { margin:6px 0 8px; font-size:28px; line-height:1.15; }
-  .muted { color:#B8A9C7; font-size:13px; }
-  dl { display:grid; grid-template-columns:1fr 1fr; gap:12px 20px; margin-top:18px; padding-top:14px; border-top:1px solid rgba(246,241,248,.12); font-size:13px; }
-  dt { color:#9582AA; font-size:11px; margin-bottom:2px; }
-  dd { margin:0; font-weight:600; }
-  .qrbox { text-align:center; background:#fff; padding:12px; border-radius:6px; }
-  .code { font-family: ui-monospace, monospace; font-size:14px; letter-spacing:0.08em; margin-top:10px; color:#F3BF48; }
-  .badge { display:inline-block; margin-top:12px; padding:4px 10px; border:1px solid rgba(243,191,72,.5); color:#F3BF48; font-size:11px; font-family:ui-monospace, monospace; }
-  .foot { margin-top:20px; padding-top:12px; border-top:1px solid rgba(246,241,248,.12); font-size:11px; color:#B8A9C7; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
-</style>
-</head>
-<body>
-  <div class="card">
-    <div class="top">
-      <div class="brand">${escapeHtml(BRAND_NAME)} · Digital Pass</div>
-      <div class="muted">Booking ID: ${escapeHtml(booking.id)}</div>
-    </div>
-    <div class="grid">
-      <div class="info">
-        <div class="badge">${escapeHtml(paymentLabel)}</div>
-        <h1>${escapeHtml(booking.eventTitle)}</h1>
-        <div class="muted">${escapeHtml(booking.eventVenue)} · ${escapeHtml(booking.eventCity)}</div>
-        <dl>
-          <div><dt>Event Date</dt><dd>${escapeHtml(formatEventDate(booking.eventStartAt))}${formatEventTime(booking.eventStartAt) ? ` · ${escapeHtml(formatEventTime(booking.eventStartAt))}` : ''}</dd></div>
-          <div><dt>Purchase Date</dt><dd>${escapeHtml(formatTimestampIST(booking.createdAt))}</dd></div>
-          <div><dt>Ticket Tier</dt><dd>${escapeHtml(booking.tierName)} × ${booking.quantity}</dd></div>
-          <div><dt>Primary Guest</dt><dd>${escapeHtml(booking.attendeeName)}</dd></div>
-          <div><dt>Guest Email</dt><dd>${escapeHtml(booking.attendeeEmail)}</dd></div>
-          <div><dt>Total (incl. fee &amp; GST)</dt><dd>${escapeHtml(formatINR(booking.totalAmount))}</dd></div>
-        </dl>
-      </div>
-      <div>
-        <div class="qrbox">${qrMarkup}</div>
-        <div class="code">${escapeHtml(booking.bookingCode)}</div>
-      </div>
-    </div>
-    <div class="foot">
-      <span>Present this QR pass at the venue entry gate.</span>
-      <span>Status: ${escapeHtml(booking.status.toUpperCase())}</span>
-    </div>
-  </div>
-</body>
-</html>`;
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `JASHNIKA-PASS-${booking.bookingCode}.html`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+  const handleDownloadPass = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    setDownloadError('');
+    try {
+      await downloadBookingPassPdf(booking);
+    } catch (err) {
+      console.error('PDF generation failed:', err);
+      setDownloadError('Could not generate your PDF pass right now. Please try again.');
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   const handleConfirmCancel = async () => {
@@ -266,10 +199,15 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
             </div>
 
             <div className="flex flex-col items-center shrink-0 self-center md:self-start pt-2">
-              <PassQrCode value={`${booking.bookingCode}|${booking.eventId}`} size={140} />
+              <PassQrCode value={buildQrPassPayload(booking.bookingCode, booking.eventId, 1)} size={140} />
               <p className="font-mono text-sm text-[#F6F1F8] tracking-[0.08em] mt-3 tabular-nums">
                 {booking.bookingCode}
               </p>
+              {booking.quantity > 1 && (
+                <p className="text-[10px] text-[#B8A9C7] mt-1 text-center max-w-[160px]">
+                  PDF includes {booking.quantity} separate ticket pages (P01–P{String(booking.quantity).padStart(2, '0')})
+                </p>
+              )}
               <button
                 type="button"
                 onClick={handleCopy}
@@ -295,6 +233,19 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
             <span className="font-mono tabular-nums">Includes 4% fee + 18% GST</span>
           </div>
         </div>
+
+        {downloadError && (
+          <div role="alert" className="mx-6 mb-3 flex items-center justify-between gap-2 bg-[#FF6B8B]/10 border border-[#FF6B8B]/40 px-3.5 py-2 text-xs text-[#FF6B8B]">
+            <span>{downloadError}</span>
+            <button
+              type="button"
+              onClick={() => void handleDownloadPass()}
+              className="underline font-semibold cursor-pointer shrink-0"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         <div className="px-6 py-4 border-t border-[#F6F1F8]/10 bg-[#14091E]/60 flex flex-wrap items-center justify-between gap-3">
           {booking.status === 'confirmed' && onCancel ? (
@@ -342,11 +293,12 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={handleDownloadPass}
-              className="inline-flex items-center gap-1.5 border border-[#F3BF48]/45 px-3.5 py-2 text-xs font-medium text-[#F3BF48] hover:bg-[#F3BF48]/10 transition-colors whitespace-nowrap cursor-pointer"
+              onClick={() => void handleDownloadPass()}
+              disabled={downloadingPdf}
+              className="inline-flex items-center gap-1.5 border border-[#F3BF48]/45 px-3.5 py-2 text-xs font-medium text-[#F3BF48] hover:bg-[#F3BF48]/10 disabled:opacity-55 transition-colors whitespace-nowrap cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              Download Pass
+              {downloadingPdf ? 'Generating PDF…' : 'Download Pass (PDF)'}
             </button>
             <button
               type="button"

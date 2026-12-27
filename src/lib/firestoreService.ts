@@ -141,6 +141,28 @@ export async function updateUserAccountStatus(
   }
 }
 
+export async function disableAndRevokeUserAccount(uid: string): Promise<{ revokedStaff: boolean }> {
+  const path = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
+  const staffRef = doc(db, 'staff', uid);
+  try {
+    const staffSnap = await getDoc(staffRef);
+    const batch = writeBatch(db);
+    batch.update(userRef, {
+      accountStatus: 'deactivated',
+      updatedAt: serverTimestamp(),
+    });
+    const revokedStaff = staffSnap.exists();
+    if (revokedStaff) {
+      batch.delete(staffRef);
+    }
+    await batch.commit();
+    return { revokedStaff };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function fetchPublishedEvents(): Promise<EventRecord[]> {
   const path = 'events';
   try {
@@ -285,7 +307,7 @@ export async function fetchBookingsForEvent(
 }
 
 export async function fetchBookingByCode(
-  organizerId: string,
+  organizerId: string | null,
   bookingCode: string,
   eventId?: string
 ): Promise<BookingRecord | null> {
@@ -293,18 +315,12 @@ export async function fetchBookingByCode(
   const normalizedCode = bookingCode.trim().toUpperCase();
   if (!normalizedCode) return null;
   try {
-    const constraints = eventId
-      ? [
-          where('organizerId', '==', organizerId),
-          where('bookingCode', '==', normalizedCode),
-          where('eventId', '==', eventId),
-          limit(1),
-        ]
-      : [
-          where('organizerId', '==', organizerId),
-          where('bookingCode', '==', normalizedCode),
-          limit(1),
-        ];
+    const constraints = [
+      ...(organizerId ? [where('organizerId', '==', organizerId)] : []),
+      where('bookingCode', '==', normalizedCode),
+      ...(eventId ? [where('eventId', '==', eventId)] : []),
+      limit(1),
+    ];
     const snap = await getDocs(query(collection(db, path), ...constraints));
     if (snap.empty) return null;
     const d = snap.docs[0];

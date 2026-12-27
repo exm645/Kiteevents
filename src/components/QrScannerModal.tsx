@@ -13,7 +13,7 @@ interface QrScannerModalProps {
   events?: EventRecord[];
   onClose: () => void;
   onCheckIn: (bookingId: string) => Promise<void>;
-  onAdminCancelRefund: (booking: BookingRecord) => Promise<void>;
+  onAdminCancelRefund?: (booking: BookingRecord) => Promise<void>;
   onUndoCheckIn?: (bookingId: string) => Promise<void>;
   onDeleteBooking?: (booking: BookingRecord) => Promise<void>;
   onLookupBookingByCode?: (bookingCode: string, eventId?: string) => Promise<BookingRecord | null>;
@@ -39,6 +39,7 @@ export function QrScannerModal({
   const [cameraError, setCameraError] = useState('');
   const [decodedCode, setDecodedCode] = useState('');
   const [decodedEventId, setDecodedEventId] = useState<string | null>(null);
+  const [decodedPassSlot, setDecodedPassSlot] = useState<string | null>(null);
   const [selectedEventScope, setSelectedEventScope] = useState<string>('all');
   const [remoteBooking, setRemoteBooking] = useState<BookingRecord | null>(null);
   const [lookupLoading, setLookupLoading] = useState(false);
@@ -61,10 +62,15 @@ export function QrScannerModal({
 
   const handleDecodedRaw = useCallback(
     (raw: string) => {
-      const { bookingCode, eventId } = parseQrPassPayload(raw);
-      if (!bookingCode) return;
+      const { bookingCode, eventId, passSlot } = parseQrPassPayload(raw);
+      if (!bookingCode || !/^(JSK|VSP)-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(bookingCode)) {
+        stopCamera();
+        setCameraError('Malformed or unrecognized QR code. Expected a valid JASHNIKA (JSK-XXXX-XXXX) pass code.');
+        return;
+      }
       setDecodedCode(bookingCode);
       setDecodedEventId(eventId);
+      setDecodedPassSlot(passSlot);
       setRemoteBooking(null);
       setConfirmDelete(false);
       setFeedback('');
@@ -107,6 +113,7 @@ export function QrScannerModal({
     setCameraError('');
     setDecodedCode('');
     setDecodedEventId(null);
+    setDecodedPassSlot(null);
     setRemoteBooking(null);
     setConfirmDelete(false);
     setFeedback('');
@@ -274,7 +281,7 @@ export function QrScannerModal({
   };
 
   const handleCancelClick = async () => {
-    if (!matchedBooking || matchedBooking.status !== 'confirmed' || eventMismatchMessage) return;
+    if (!onAdminCancelRefund || !matchedBooking || matchedBooking.status !== 'confirmed' || eventMismatchMessage) return;
     setBusy(true);
     setCameraError('');
     setFeedback('');
@@ -322,6 +329,7 @@ export function QrScannerModal({
       setRemoteBooking(null);
       setDecodedCode('');
       setDecodedEventId(null);
+      setDecodedPassSlot(null);
       setFeedback(`Deleted booking record ${code}.`);
     } catch (err) {
       setCameraError(parseFriendlyError(err, 'Could not delete booking record.'));
@@ -496,8 +504,9 @@ export function QrScannerModal({
                 <div className="flex items-start gap-2.5 text-xs text-[#F26D7D]">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <p>
-                    No pass matching <span className="font-mono text-[#FAF5EE]">{decodedCode}</span>{' '}
-                    was found in your events’ guest list.
+                    <strong>Invalid / Not Found:</strong> No pass matching{' '}
+                    <span className="font-mono text-[#FAF5EE]">{decodedCode}</span> was found in
+                    server records.
                   </p>
                 </div>
               ) : (
@@ -511,6 +520,7 @@ export function QrScannerModal({
                       <p className="text-xs text-[#8B7E70] mt-0.5">
                         {matchedBooking.tierName} · {matchedBooking.quantity} pass
                         {matchedBooking.quantity > 1 ? 'es' : ''} · {formatINR(matchedBooking.totalAmount)}
+                        {decodedPassSlot ? ` · Scanned ${decodedPassSlot}` : ''}
                       </p>
                     </div>
                     <span
@@ -527,7 +537,7 @@ export function QrScannerModal({
                       {eventMismatchMessage
                         ? 'Wrong Event'
                         : matchedBooking.status === 'checked_in'
-                          ? 'Checked In'
+                          ? 'Already Checked In'
                           : matchedBooking.status === 'cancelled'
                             ? formatRefundLabel(matchedBooking)
                             : 'Valid Pass'}
@@ -553,15 +563,17 @@ export function QrScannerModal({
                           <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                           {busy ? 'Updating…' : 'Confirm Check-In'}
                         </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={handleCancelClick}
-                          className="inline-flex items-center justify-center gap-1.5 border border-[#F26D7D]/60 text-[#F26D7D] px-3.5 py-2 text-xs font-medium hover:bg-[#F26D7D] hover:text-[#0B0A09] disabled:opacity-50 cursor-pointer"
-                        >
-                          <RefreshCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                          Cancel &amp; Refund
-                        </button>
+                        {onAdminCancelRefund && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={handleCancelClick}
+                            className="inline-flex items-center justify-center gap-1.5 border border-[#F26D7D]/60 text-[#F26D7D] px-3.5 py-2 text-xs font-medium hover:bg-[#F26D7D] hover:text-[#0B0A09] disabled:opacity-50 cursor-pointer"
+                          >
+                            <RefreshCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                            Cancel &amp; Refund
+                          </button>
+                        )}
                       </>
                     )}
                     {matchedBooking.status === 'checked_in' && onUndoCheckIn && !eventMismatchMessage && (
