@@ -343,13 +343,24 @@ export function ProgramView({
             </span>
           </div>
           {isPreviewCatalog ? (
-            <button
-              type="button"
-              onClick={onOpenOrganizer}
-              className="text-[#D4AF6A] hover:text-[#E2C48A] underline underline-offset-4 transition-colors cursor-pointer"
-            >
-              Preview mode · Publish Jaipur events in Organizer Console
-            </button>
+            isAuthenticated ? (
+              <button
+                type="button"
+                onClick={onOpenOrganizer}
+                className="text-[#D4AF6A] hover:text-[#E2C48A] underline underline-offset-4 transition-colors cursor-pointer"
+              >
+                Click any event to buy passes · Manage in Organizer Console
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="inline-flex items-center gap-1.5 text-[#D4AF6A] hover:text-[#E2C48A] transition-colors cursor-pointer"
+              >
+                <Lock className="w-3 h-3" aria-hidden="true" />
+                Sign in to unlock pass pricing &amp; buying
+              </button>
+            )
           ) : isAuthenticated ? (
             <span className="font-mono text-[#7FB08E]">Member pass pricing unlocked</span>
           ) : (
@@ -664,7 +675,7 @@ export function ProgramView({
                         onClick={() => onSelectEvent(leadEvent)}
                         className="jashnika-btn-gold inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-5 py-2.5 text-xs uppercase tracking-[0.1em] font-semibold hover:bg-[#E2C48A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        {isAuthenticated ? 'Book Passes' : 'Explore Event'}
+                        {isAuthenticated ? 'Buy Passes' : 'Explore Event'}
                         <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
@@ -755,7 +766,7 @@ export function ProgramView({
                             onClick={() => onSelectEvent(event)}
                             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#D4AF6A] hover:text-[#E2C48A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                           >
-                            {isAuthenticated ? 'Book' : 'Discover'}
+                            {isAuthenticated ? 'Buy Pass' : 'Discover'}
                             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
                         </div>
@@ -827,7 +838,7 @@ export function ProgramView({
                       onClick={() => onSelectEvent(event)}
                       className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F4EFE6] hover:text-[#D4AF6A] border-b border-[#F4EFE6]/25 hover:border-[#D4AF6A] pb-0.5 transition-colors whitespace-nowrap cursor-pointer"
                     >
-                      View Details
+                      {isAuthenticated ? 'Buy Pass' : 'View Details'}
                       <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>

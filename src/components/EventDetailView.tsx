@@ -28,9 +28,6 @@ interface EventDetailViewProps {
   submitting: boolean;
   onBack: () => void;
   onSignIn: () => void;
-  onOpenOrganizer: () => void;
-  onSeedSampleProgram?: () => Promise<void>;
-  seeding?: boolean;
   onConfirmBooking: (params: {
     tier: TicketTier;
     quantity: number;
@@ -48,17 +45,21 @@ export function EventDetailView({
   submitting,
   onBack,
   onSignIn,
-  onOpenOrganizer,
-  onSeedSampleProgram,
-  seeding = false,
   onConfirmBooking,
 }: EventDetailViewProps) {
   const [selectedTierId, setSelectedTierId] = useState<string>('');
-  const [quantity, setQuantity] = useState<number>(2);
+  const [quantity, setQuantity] = useState<number>(1);
   const [attendeeName, setAttendeeName] = useState<string>(user?.displayName ?? '');
   const [attendeeEmail, setAttendeeEmail] = useState<string>(user?.email ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string>('');
+
+  useEffect(() => {
+    setSelectedTierId('');
+    setQuantity(1);
+    setErrors({});
+    setSubmitError('');
+  }, [event.id]);
 
   useEffect(() => {
     if (user) {
@@ -104,11 +105,6 @@ export function EventDetailView({
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0 || !selectedTier) return;
 
-    if (event.isPreview) {
-      setSubmitError('This evening is part of the season preview. Publish it to the cloud catalog from the Organizer Console to enable live reservations.');
-      return;
-    }
-
     if (!user) {
       onSignIn();
       return;
@@ -122,7 +118,7 @@ export function EventDetailView({
         attendeeEmail: attendeeEmail.trim(),
       });
     } catch (err) {
-      setSubmitError(parseFriendlyError(err, 'Unable to complete reservation.'));
+      setSubmitError(parseFriendlyError(err, 'Unable to complete pass purchase.'));
     }
   };
 
@@ -163,6 +159,7 @@ export function EventDetailView({
           </div>
 
           <EventGalleryCarousel
+            key={event.id}
             slides={getEventGallery(event.artworkKey, event.category)}
             eventTitle={event.title}
             aspectClassName="aspect-[16/10]"
@@ -249,10 +246,10 @@ export function EventDetailView({
         <aside className="lg:col-span-5 lg:sticky lg:top-24 bg-[#121216] border border-[#F4EFE6]/12 p-6 md:p-8">
           <div className="mb-6 pb-4 border-b border-[#F4EFE6]/10">
             <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.14em] uppercase mb-1">
-              {user ? 'Box Office Reservation' : 'Private Patron Admission'}
+              {user ? 'Instant Digital Passes' : 'Private Patron Admission'}
             </p>
             <h2 className="font-display text-2xl md:text-3xl text-[#F4EFE6]">
-              {user ? 'Select Seating Tier' : 'Experience & Seating Tiers'}
+              {user ? 'Select Pass & Buy' : 'Experience & Pass Tiers'}
             </h2>
           </div>
 
@@ -321,24 +318,14 @@ export function EventDetailView({
                     immediately once you register or sign in with Google.
                   </p>
                 </div>
-                {event.isPreview ? (
-                  <button
-                    type="button"
-                    onClick={onOpenOrganizer}
-                    className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-xs uppercase tracking-[0.12em] font-semibold hover:bg-[#E2C48A] transition-colors cursor-pointer"
-                  >
-                    Open Organizer Console
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onSignIn}
-                    disabled={signingIn}
-                    className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-xs uppercase tracking-[0.12em] font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    {signingIn ? 'Opening Sign-In…' : 'Register / Sign In to View Pricing'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  disabled={signingIn}
+                  className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-xs uppercase tracking-[0.12em] font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  {signingIn ? 'Opening Sign-In…' : 'Sign In to View Price & Buy Pass'}
+                </button>
                 <p className="text-[11px] text-[#6E6A61]">
                   Complimentary registration · Instant digital QR pass
                 </p>
@@ -404,11 +391,11 @@ export function EventDetailView({
               <div className="flex items-center justify-between py-4 border-y border-[#F4EFE6]/10">
                 <div>
                   <label htmlFor="seat-quantity" className="text-sm font-medium text-[#F4EFE6] block">
-                    Number of Seats
+                    Number of Passes
                   </label>
                   <p className="text-xs text-[#6E6A61]">
                     {availability
-                      ? `Up to ${availability.maxSelectable} seats for ${selectedTier?.name}`
+                      ? `Up to ${availability.maxSelectable} passes for ${selectedTier?.name}`
                       : ''}
                   </p>
                 </div>
@@ -518,47 +505,21 @@ export function EventDetailView({
                 </div>
               )}
 
-              {event.isPreview ? (
-                <div className="space-y-2.5">
-                  <p className="text-xs text-[#D9A441] leading-relaxed">
-                    Preview program — publish the 6 Lalkothi, Jaipur events to enable live
-                    reservations, QR passes, and refunds.
-                  </p>
-                  {onSeedSampleProgram && (
-                    <button
-                      type="button"
-                      disabled={seeding}
-                      onClick={() => void onSeedSampleProgram()}
-                      className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-xs uppercase tracking-[0.1em] font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
-                    >
-                      {seeding ? 'Publishing 6 Events…' : 'Publish 6 Jaipur Events Now'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={onOpenOrganizer}
-                    className="w-full border border-[#F4EFE6]/20 text-[#F4EFE6] py-2.5 text-xs uppercase tracking-[0.1em] font-medium hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
-                  >
-                    Open Organizer Console
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={submitting || signingIn || !availability || availability.remaining === 0}
-                  className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-sm font-semibold hover:bg-[#E2C48A] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-                >
-                  {submitting
-                    ? 'Confirming Seats…'
-                    : availability && availability.remaining === 0
-                      ? 'Sold Out'
-                      : `Confirm Reservation · ${formatINR(pricing.totalAmount)}`}
-                </button>
-              )}
+              <button
+                type="submit"
+                disabled={submitting || signingIn || !availability || availability.remaining === 0}
+                className="jashnika-btn-gold w-full bg-[#D4AF6A] text-[#0B0B0D] py-3.5 text-sm font-semibold hover:bg-[#E2C48A] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                {submitting
+                  ? 'Confirming Your Pass…'
+                  : availability && availability.remaining === 0
+                    ? 'Sold Out'
+                    : `Buy Pass Now · ${formatINR(pricing.totalAmount)}`}
+              </button>
 
               <p className="text-[11px] text-[#6E6A61] leading-relaxed text-center">
-                No payment card is charged in this version. Confirming creates a persistent cloud
-                reservation and issues an instant QR digital pass.
+                No payment card is charged in this version. Buying creates a confirmed cloud pass
+                with an instant scannable QR code and easy refund option.
               </p>
             </form>
           )}

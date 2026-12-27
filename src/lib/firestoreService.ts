@@ -138,8 +138,8 @@ export async function fetchAttendeeBookings(attendeeUid: string): Promise<Bookin
     return snap.docs
       .map((d) => ({ ...(d.data() as Omit<BookingRecord, 'id'>), id: d.id }))
       .sort((a, b) => {
-        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
-        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
         return tb - ta;
       });
   } catch (error) {
@@ -774,23 +774,68 @@ export async function checkIfProgramSeeded(): Promise<boolean> {
   }
 }
 
+export async function ensureCuratedEventPublished(
+  eventId: string,
+  organizerId: string
+): Promise<boolean> {
+  const curated = CURATED_PROGRAM.find((item) => item.id === eventId);
+  if (!curated) return false;
+  const eventRef = doc(db, 'events', curated.id);
+  try {
+    const existing = await getDoc(eventRef);
+    if (existing.exists()) {
+      return false;
+    }
+    const batch = writeBatch(db);
+    batch.set(eventRef, {
+      ...curated.event,
+      organizerId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    curated.tiers.forEach((tier, idx) => {
+      const tierRef = doc(db, 'events', curated.id, 'tiers', `${curated.id}-tier-${idx}`);
+      batch.set(tierRef, {
+        ...tier,
+        eventId: curated.id,
+        soldCount: 0,
+        lastBookingId: '',
+      });
+    });
+    await batch.commit();
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `events/${eventId}`);
+  }
+}
+
 export async function seedCuratedProgramOnce(organizerId: string): Promise<{ seeded: boolean; alreadySeeded: boolean }> {
   const metaRef = doc(db, 'meta', SEED_SENTINEL_ID);
   try {
-    const existingMeta = await getDoc(metaRef);
-    if (existingMeta.exists()) {
+    const [existingMeta, publishedSnap] = await Promise.all([
+      getDoc(metaRef),
+      getDocs(query(collection(db, 'events'), where('status', '==', 'published'), limit(5))),
+    ]);
+
+    // If sentinel exists AND published events are already live, do not duplicate
+    if (existingMeta.exists() && !publishedSnap.empty) {
       return { seeded: false, alreadySeeded: true };
     }
 
     const batch = writeBatch(db);
-    batch.set(metaRef, {
-      seededBy: organizerId,
-      seededAt: serverTimestamp(),
-      version: 2,
-    });
+    if (!existingMeta.exists()) {
+      batch.set(metaRef, {
+        seededBy: organizerId,
+        seededAt: serverTimestamp(),
+        version: 2,
+      });
+    }
 
+    let createdCount = 0;
     for (const item of CURATED_PROGRAM) {
       const eventRef = doc(db, 'events', item.id);
+      const snap = await getDoc(eventRef);
+      if (snap.exists()) continue;
       batch.set(eventRef, {
         ...item.event,
         organizerId,
@@ -806,10 +851,15 @@ export async function seedCuratedProgramOnce(organizerId: string): Promise<{ see
           lastBookingId: '',
         });
       });
+      createdCount += 1;
+    }
+
+    if (createdCount === 0 && existingMeta.exists()) {
+      return { seeded: false, alreadySeeded: true };
     }
 
     await batch.commit();
-    return { seeded: true, alreadySeeded: false };
+    return { seeded: createdCount > 0, alreadySeeded: false };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `meta/${SEED_SENTINEL_ID}`);
   }

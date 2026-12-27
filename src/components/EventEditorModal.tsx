@@ -72,11 +72,11 @@ export function EventEditorModal({
               }))
             : [
                 {
-                  name: 'General Admission',
-                  description: 'Standard hall seating.',
-                  price: '2500',
-                  capacity: '100',
-                  maxPerOrder: '6',
+                  name: 'General Entry Pass',
+                  description: 'Full event access, welcome refreshment, and live entertainment.',
+                  price: '500',
+                  capacity: '200',
+                  maxPerOrder: '10',
                 },
               ],
       };
@@ -133,7 +133,7 @@ export function EventEditorModal({
       ...prev,
       tiers: [
         ...prev.tiers,
-        { name: '', description: '', price: '2500', capacity: '50', maxPerOrder: '6' },
+        { name: '', description: '', price: '599', capacity: '100', maxPerOrder: '10' },
       ],
     }));
   };
@@ -209,7 +209,7 @@ export function EventEditorModal({
                 type="text"
                 value={draft.title}
                 onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                placeholder="e.g. Autumn Chamber Recital"
+                placeholder="e.g. Kite Festival 2027"
                 className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
               />
               {errors.title && <p className="text-xs text-[#D16B6B] mt-1">{errors.title}</p>}
@@ -289,7 +289,7 @@ export function EventEditorModal({
                 type="text"
                 value={draft.venue}
                 onChange={(e) => setDraft({ ...draft, venue: e.target.value })}
-                placeholder="e.g. Grand Opera Pavilion"
+                placeholder="e.g. Lalkothi Heritage Ground, Near Vidhan Sabha"
                 className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
               />
               {errors.venue && <p className="text-xs text-[#D16B6B] mt-1">{errors.venue}</p>}
@@ -368,7 +368,7 @@ export function EventEditorModal({
 
             <div>
               <label htmlFor="ev-art" className="block text-xs text-[#A39E93] mb-1">
-                Stage Artwork
+                Event Photo Gallery
               </label>
               <select
                 id="ev-art"
@@ -406,7 +406,7 @@ export function EventEditorModal({
                 rows={3}
                 value={draft.summary}
                 onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
-                placeholder="Describe the repertoire, ensemble, and evening atmosphere…"
+                placeholder="Describe the celebration, venue ambience, hospitality, and guest experience…"
                 className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
               />
               {errors.summary && <p className="text-xs text-[#D16B6B] mt-1">{errors.summary}</p>}
@@ -434,7 +434,7 @@ export function EventEditorModal({
                 rows={3}
                 value={draft.highlightsText}
                 onChange={(e) => setDraft({ ...draft, highlightsText: e.target.value })}
-                placeholder={'Opening foyer reception\nFull orchestral performance\nPrinted archival libretto'}
+                placeholder={'Live DJ & Rajasthani dhol\nCurated welcome drinks & snacks\nDedicated VIP family seating'}
                 className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
               />
             </div>
@@ -444,8 +444,8 @@ export function EventEditorModal({
           <div className="pt-5 border-t border-[#F4EFE6]/10 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display text-xl text-[#F4EFE6]">Seating Tiers</h3>
-                <p className="text-xs text-[#6E6A61]">Configure 1 to 4 pricing tiers with capacities.</p>
+                <h3 className="font-display text-xl text-[#F4EFE6]">Pass Tiers</h3>
+                <p className="text-xs text-[#6E6A61]">Configure 1 to 4 pass tiers with prices and capacities.</p>
               </div>
               {draft.tiers.length < BLUEPRINT_LIMITS.MAX_TIERS && (
                 <button
@@ -492,7 +492,7 @@ export function EventEditorModal({
                         type="text"
                         value={tier.name}
                         onChange={(e) => updateTier(idx, 'name', e.target.value)}
-                        placeholder="Orchestra Stalls"
+                        placeholder="General Kite Pass"
                         className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-xs text-[#F4EFE6]"
                       />
                       {errors[`tier_${idx}_name`] && (

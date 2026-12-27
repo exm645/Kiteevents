@@ -270,7 +270,7 @@ export function buildPreviewEvents(): { events: EventRecord[]; tiersByEvent: Rec
       ...tier,
       id: `${item.id}-tier-${idx}`,
       eventId: item.id,
-      soldCount: item.id === 'kite-festival-2027-lalkothi' ? 42 : Math.min(tier.capacity - 12, 18),
+      soldCount: 0,
       lastBookingId: '',
     }));
   }

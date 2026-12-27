@@ -32,6 +32,31 @@ const DEFAULT_MAP_BADGE = 'Lalkothi, Jaipur · Interactive Map';
 // Regional India viewport center used only before Places API (New) resolves the exact place.
 const INDIA_OVERVIEW_CENTER = { lat: 20.5937, lng: 78.9629 };
 const PLACE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const PLACES_BACKOFF_TTL_MS = 30 * 60 * 1000;
+const PLACES_BACKOFF_KEY = 'jashnika_places_backoff_v1';
+
+function isPlacesBackedOff(): boolean {
+  try {
+    const raw = localStorage.getItem(PLACES_BACKOFF_KEY);
+    if (!raw) return false;
+    const ts = Number(raw);
+    if (!Number.isFinite(ts) || Date.now() - ts > PLACES_BACKOFF_TTL_MS) {
+      localStorage.removeItem(PLACES_BACKOFF_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function markPlacesBackedOff(): void {
+  try {
+    localStorage.setItem(PLACES_BACKOFF_KEY, String(Date.now()));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function readCachedPlace(searchQuery: string): ResolvedPlace | null {
   try {
@@ -131,6 +156,7 @@ function LalkothiPlaceLayer({
             return;
           }
         }
+        markPlacesBackedOff();
         onFallback();
       } catch (err) {
         if (cancelled) return;
@@ -138,6 +164,7 @@ function LalkothiPlaceLayer({
         if (/OverQuota|QuotaExceeded|RESOURCE_EXHAUSTED/i.test(message)) {
           window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
         }
+        markPlacesBackedOff();
         onFallback();
       } finally {
         inFlightRef.current = false;
@@ -199,7 +226,7 @@ export function JaipurVenueMap({
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() || '';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(false);
-  const [useEmbedFallback, setUseEmbedFallback] = useState(false);
+  const [useEmbedFallback, setUseEmbedFallback] = useState(() => isPlacesBackedOff());
   const [cachedPlace] = useState<ResolvedPlace | null>(() => readCachedPlace(query));
   const [resolvedPlace, setResolvedPlace] = useState<ResolvedPlace | null>(cachedPlace);
   const [lookupMessage, setLookupMessage] = useState('');

@@ -328,7 +328,7 @@ export function OrganizerConsoleView({
               New Event
             </button>
 
-            {!programAlreadySeeded && (
+            {(!programAlreadySeeded || events.length === 0) && (
               <button
                 type="button"
                 onClick={onSeedSampleProgram}
@@ -463,16 +463,14 @@ export function OrganizerConsoleView({
                     2027 with 200 max passes at ₹500) directly into Cloud Firestore.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-3">
-                    {!programAlreadySeeded && (
-                      <button
-                        type="button"
-                        onClick={onSeedSampleProgram}
-                        disabled={seeding}
-                        className="bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
-                      >
-                        {seeding ? 'Publishing…' : 'Load Jashnika Demo Events'}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={onSeedSampleProgram}
+                      disabled={seeding}
+                      className="bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
+                    >
+                      {seeding ? 'Publishing…' : 'Load Jashnika Demo Events'}
+                    </button>
                     <button
                       type="button"
                       onClick={handleOpenCreate}

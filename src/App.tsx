@@ -20,6 +20,7 @@ import {
   deleteQueryRecord,
   deleteUnusedEvent,
   duplicateEvent,
+  ensureCuratedEventPublished,
   fetchAttendeeBookings,
   fetchBookingsForEvent,
   fetchEventTiers,
@@ -315,6 +316,9 @@ function JashnikaApp() {
       if (!user || !selectedEvent) return;
       setBookingSubmitting(true);
       try {
+        if (selectedEvent.isPreview) {
+          await ensureCuratedEventPublished(selectedEvent.id, user.uid);
+        }
         const booking = await createBookingTransaction({
           eventId: selectedEvent.id,
           tierId: params.tier.id,
@@ -324,7 +328,7 @@ function JashnikaApp() {
           attendeeEmail: params.attendeeEmail,
         });
         setActivePass(booking);
-        notify(`Pass ${booking.bookingCode} confirmed.`, 'success');
+        notify(`Pass ${booking.bookingCode} confirmed!`, 'success');
         void loadCatalog(true);
         if (activeView === 'tickets') void loadMyBookings(user.uid);
       } finally {
@@ -339,6 +343,17 @@ function JashnikaApp() {
       if (!user) return;
       try {
         await cancelBookingTransaction(booking, 'attendee');
+        setActivePass((prev) =>
+          prev && prev.id === booking.id
+            ? {
+                ...prev,
+                status: 'cancelled',
+                refundStatus: 'requested',
+                refundAmount: prev.totalAmount,
+                cancelledBy: 'attendee',
+              }
+            : prev
+        );
         notify(`Pass ${booking.bookingCode} cancelled. Refund requested.`, 'info');
         void Promise.all([loadMyBookings(user.uid), loadCatalog(true)]);
       } catch (err) {
@@ -691,9 +706,6 @@ function JashnikaApp() {
                 submitting={bookingSubmitting}
                 onBack={() => handleNavigate('program')}
                 onSignIn={handleSignIn}
-                onOpenOrganizer={() => handleNavigate('organizer')}
-                onSeedSampleProgram={handleSeedSampleProgram}
-                seeding={seeding}
                 onConfirmBooking={handleConfirmBooking}
               />
             </Suspense>
