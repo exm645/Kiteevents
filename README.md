@@ -1,37 +1,38 @@
 # JASHNIKA EVENTS (`exm645/Kiteevents`)
 
-> **Branch Status (`fix/audit-bugs-and-security` — 27 December 2026):** In addition to the initial baseline audit against commit `898fc67`, this working branch includes security/bug fixes, the **PRD Deep Plum / Magenta / Violet / Gold theme**, **honest TBA placeholders** for Kite Festival 2027, **public pricing** (login only at booking), **hash routing + SEO** (`robots.txt`, `sitemap.xml`, `Organization` JSON-LD), **Legal & Policy pages**, **Partner/Sponsor/Stall/Artist enquiry hub**, a **pluggable Payment Gateway slot** ([`docs/PAYMENT_GATEWAY_PLUGIN.md`](docs/PAYMENT_GATEWAY_PLUGIN.md)), removal of 6 unused packages (`express`, `@google/genai`, `dotenv`, `tsx`, `@types/express`, `autoprefixer`), and deletion of the stale `DRAFT_firestore.rules`. Latest verified checks: `tsc --noEmit` (0 errors), `npx eslint firestore.rules` (0 errors), `npm test` (19/19 pass), `vite build` (0 errors, 917 ms).
+> **Repository Status (`main` — 27 December 2026):** Includes the **PRD Deep Plum / Magenta / Violet / Gold theme**, **honest TBA placeholders** for Kite Festival 2027, **public pricing** (login only at booking), **hash routing + SEO** (`robots.txt`, `sitemap.xml`, `Organization` JSON-LD), **Legal & Policy pages**, **Partner/Sponsor/Stall/Artist enquiry hub**, a **pluggable Payment Gateway slot** ([`docs/PAYMENT_GATEWAY_PLUGIN.md`](docs/PAYMENT_GATEWAY_PLUGIN.md)), hardened `firestore.rules` with `isStaff()` claims, `firebase.json` + `firestore.indexes.json`, compressed WebP assets (~4.7 MB), and removal of unused legacy packages and `DRAFT_firestore.rules`. Latest verified checks: `tsc --noEmit` (0 errors), `npx eslint firestore.rules` (0 errors), `npm test` (20/20 pass), `vite build` (0 errors).
 
 ## Project Overview
 
 JASHNIKA EVENTS is a client-side React + TypeScript Single Page Application (SPA) and Progressive Web App (PWA) backed directly by Google Cloud Firebase Authentication (Google Sign-In) and Cloud Firestore. It provides:
 
-- **Public event discovery (`ProgramView`)** showcasing 6 curated Jaipur (Lalkothi) preview/seed events, led by *Kite Festival 2027*, with category filtering, search, venue map, gallery strips, and a public customer inquiry form.
-- **Event detail & reservation (`EventDetailView`)** with per-event photo carousels, pricing hidden until sign-in, live Firestore tier subscriptions, atomic reservation transactions (4% fee + 18% GST), and instant QR pass issuance **without real payment processing**.
+- **Public event discovery (`ProgramView`)** showcasing 6 curated Jaipur preview/seed events, led by *Kite Festival 2027* (date, venue, capacity & price marked **TBA**), with public pricing, category filtering, search, venue map, gallery strips, and a public customer inquiry form.
+- **Event detail & reservation (`EventDetailView`)** with per-event 5-photo WebP carousels, transparent public pricing and fee/GST breakdowns (sign-in required only when booking), live Firestore tier subscriptions, atomic reservation transactions (4% fee + 18% GST), and a pluggable payment gateway slot currently running in safe **`manual_preview`** mode (no real money charged).
+- **Partners & Legal views (`PartnersView`, `LegalPolicyView`)** supporting sponsor/stall/artist/corporate/press enquiries and draft Privacy, Terms, Refund, and Event Rules pages routed via hash URLs (`#/partners`, `#/privacy`, `#/terms`, `#/refund-policy`, `#/event-rules`).
 - **Attendee Pass Wallet (`MyTicketsView` & `DigitalPassModal`)** for viewing confirmed/past passes, displaying printable QR passes (`JSK-XXXX-XXXX` / legacy `VSP-XXXX-XXXX`), and submitting cancellations with refund requests.
-- **Organizer Console (`OrganizerConsoleView`, `EventEditorModal`, `QrScannerModal`)** for creating/editing/duplicating/deleting events, inspecting bookings, scanning QR passes via camera/image/manual input, checking guests in/out, marking refunds complete, exporting guest CSV, and replying to customer inquiries.
+- **Organizer Console (`OrganizerConsoleView`, `EventEditorModal`, `QrScannerModal`)** for creating/editing/duplicating/deleting events, inspecting bookings, scanning QR passes via camera/image/manual input, checking guests in/out, marking refunds complete, exporting formula-safe guest CSV, and (for staff claims) replying to customer inquiries and running one-time demo seeding.
 
-> **Important Pre-Launch Caveat:** The current codebase publishes specific event details (e.g., *16 January 2027*, *Lalkothi Heritage Ground, Near Vidhan Sabha*, *₹500*, *200 passes*) and confirms bookings without collecting payment. Per the PRD v1.0 (Section 07 & Section 21), those event details remain provisional/unconfirmed and this repository is **not yet production-ready for paid ticketing**. See [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) and [`TODO.md`](TODO.md).
+> **Important Pre-Launch Caveat:** The repository runs in safe **`manual_preview`** payment mode (no live card/UPI charges), *Kite Festival 2027* details remain **TBA**, and legal policy pages carry a Draft Template Notice. This repository is **not yet production-ready for live paid ticketing** until a server-side payment backend and legal/CA review are complete. See [`docs/PAYMENT_GATEWAY_PLUGIN.md`](docs/PAYMENT_GATEWAY_PLUGIN.md), [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md), and [`TODO.md`](TODO.md).
 
 ## Verified Technology Stack
 
-| Layer | Technology | Declared (`package.json`) | Locked (`bun.lock`) | Verification |
-| --- | --- | --- | --- | --- |
-| UI Framework | React / React DOM | `^19.0.1` | `19.3.1` | Imported across `src/` |
-| Language | TypeScript | `^7.0.2` | `7.1.2` | `tsconfig.json`, `.ts`/`.tsx` files |
-| Build Tool | Vite | `^8.3.0` | `8.4.6` | `vite.config.ts` |
-| Styling | Tailwind CSS v4 (`@tailwindcss/vite`) | `^4.3.3` | `4.3.5` | `src/index.css`, `vite.config.ts` |
-| PWA / Offline | `vite-plugin-pwa` (Workbox) | `^2.0.0` | `2.0.0` | `vite.config.ts`, `src/main.tsx` |
-| Auth & Database | Firebase JS SDK (Auth + Firestore) | `^13.5.1` | `13.5.1` | `src/lib/firebase.ts`, `src/lib/firestoreService.ts` |
-| Maps | `@vis.gl/react-google-maps` | `^1.10.2` | `1.10.2` | `src/components/JaipurVenueMap.tsx` |
-| QR Generation / Scan | `qrcode` / `jsqr` | `^1.5.4` / `^1.4.0` | `1.5.4` / `1.4.0` | `PassQrCode.tsx`, `QrScannerModal.tsx` |
-| Icons | `lucide-react` | `^0.546.0` | `0.546.0` | Imported across components |
-| Rules Linting | `@firebase/eslint-plugin-security-rules` | `^0.0.2` | `0.0.2` | `eslint.config.js` |
-| Unit Tests | Node built-in `node:test` + `node:assert/strict` | N/A (runtime built-in) | N/A | `src/lib/domain.test.ts` (9 passing under `bun test`) |
-| Hosting / CI | GitHub Pages + GitHub Actions | N/A | N/A | `.github/workflows/deploy-pages.yml` |
-| Runtime (local VM) | Node.js `v22.23.5`, npm `12.2.2`, Bun `1.2.14` | N/A | N/A | Verified in dev environment |
+| Layer | Technology | Declared (`package.json`) | Verification |
+| --- | --- | --- | --- |
+| UI Framework | React / React DOM | `^19.0.1` | Imported across `src/` |
+| Language | TypeScript | `^7.0.2` | `tsconfig.json`, `.ts`/`.tsx` files |
+| Build Tool | Vite | `^8.3.0` | `vite.config.ts` |
+| Styling | Tailwind CSS v4 (`@tailwindcss/vite`) | `^4.3.3` | `src/index.css`, `vite.config.ts` |
+| PWA / Offline | `vite-plugin-pwa` (Workbox) | `^2.0.0` | `vite.config.ts`, `src/main.tsx` |
+| Auth & Database | Firebase JS SDK (Auth + Firestore) | `^13.5.1` | `src/lib/firebase.ts`, `src/lib/firestoreService.ts` |
+| Maps | `@vis.gl/react-google-maps` | `^1.10.2` | `src/components/JaipurVenueMap.tsx` |
+| QR Generation / Scan | `qrcode` / `jsqr` | `^1.5.4` / `^1.4.0` | `PassQrCode.tsx`, `QrScannerModal.tsx` |
+| Icons | `lucide-react` | `^0.546.0` | Imported across components |
+| Rules Linting | `@firebase/eslint-plugin-security-rules` | `^0.0.2` | `eslint.config.js` |
+| Unit Tests | Node built-in `node:test` + `node:assert/strict` | N/A (runtime built-in) | `src/lib/domain.test.ts` (run via `npm test`) |
+| Hosting / CI | GitHub Pages + GitHub Actions | N/A | `.github/workflows/deploy-pages.yml` |
+| Runtime (local VM) | Node.js `v22.23.5`, npm `12.2.2`, Bun `1.2.14` | N/A | Verified in dev environment |
 
-> **Declared but unused in `src/`:** `express`, `@google/genai`, `dotenv`, `tsx`, `@types/express`, and `autoprefixer` appear in `package.json` but are not imported anywhere in `src/` or `vite.config.ts`. See [`docs/DEPENDENCY_INVENTORY.md`](docs/DEPENDENCY_INVENTORY.md).
+> **Lockfile Note:** `bun.lock` uses `lockfileVersion: 2` (incompatible with Bun `1.2.14`) and still lists removed legacy dependencies (`@google/genai`, `dotenv`, `express`). CI uses `npm install --legacy-peer-deps --no-audit --no-fund`.
 
 ## Repository Layout
 
@@ -39,32 +40,33 @@ JASHNIKA EVENTS is a client-side React + TypeScript Single Page Application (SPA
 .
 ├── .github/workflows/deploy-pages.yml   # GitHub Pages CI/CD build & deploy
 ├── .gmp_cache/                          # Cached Google Maps Platform skill docs
-├── .env.example                         # Template env vars (GEMINI_API_KEY, APP_URL)
+├── .env.example                         # Optional Maps & Payment plugin env var template
 ├── .gitignore                           # Ignores node_modules, dist, dev-dist, .env*
-├── DRAFT_firestore.rules                # Earlier/out-of-sync draft rules (Vespera era)
-├── bun.lock                             # Bun lockfile (no package-lock.json present)
+├── bun.lock                             # Committed Bun lockfile (v2; out of sync with package.json)
 ├── eslint.config.js                     # ESLint config for Firebase security rules
+├── firebase.json                        # Firebase Firestore database/rules/indexes config
 ├── firebase-applet-config.json          # Committed Firebase client config (see SECURITY.md)
 ├── firebase-blueprint.json              # JSON schema blueprint for Firestore collections
-├── firestore.rules                      # Primary Firestore security rules file
-├── index.html                           # SPA HTML entry point, fonts, meta tags
-├── metadata.json                        # AI Studio metadata (still titled "Vespera")
+├── firestore.indexes.json               # Composite Firestore indexes for bookings queries
+├── firestore.rules                      # Hardened Firestore security rules
+├── index.html                           # SPA HTML entry point, fonts, meta tags, JSON-LD
+├── metadata.json                        # App metadata ("JASHNIKA EVENTS")
 ├── package.json                         # Dependencies and npm scripts
-├── public/                              # PWA icons, favicon, apple-touch-icon, SVG
-├── security_spec.md                     # Pre-existing Vespera Phase 0 security spec (stale)
+├── public/                              # PWA icons, logo, favicon, robots.txt, sitemap.xml
+├── security_spec.md                     # Firestore security specification (aligned with firestore.rules)
 ├── src/
-│   ├── App.tsx                          # Root state machine, data loading, view routing
+│   ├── App.tsx                          # Root state machine, data loading, hash routing
 │   ├── main.tsx                         # SW registration, Maps quota listener, root mount
-│   ├── index.css                        # Tailwind v4 theme tokens & keyframe animations
+│   ├── index.css                        # Tailwind v4 theme tokens, print & animation styles
 │   ├── types.ts                         # Domain TypeScript interfaces & union types
-│   ├── assets/images/                   # 36 JPEG images (~35 MB total)
-│   ├── components/                      # 19 UI components (views, modals, map, QR, PWA)
-│   ├── contexts/                        # AuthContext, ToastContext
+│   ├── assets/images/                   # 36 WebP images (~4.7 MB total)
+│   ├── components/                      # 21 UI components (views, modals, map, QR, PWA, legal, partners)
+│   ├── contexts/                        # AuthContext (with isStaff claim check), ToastContext
 │   ├── hooks/                           # useOnlineStatus, usePWAInstall
-│   └── lib/                             # domain, domain.test, firebase, firestoreService,
-│                                        # firestoreError, artwork, seedData
+│   └── lib/                             # domain, domain.test, router, firebase, firestoreService,
+│                                        # firestoreError, artwork, seedData, payments/
 ├── tsconfig.json                        # TypeScript compiler config (noEmit: true)
-└── vite.config.ts                       # Vite + Tailwind v4 + VitePWA + asset copy plugin
+└── vite.config.ts                       # Vite + Tailwind v4 + VitePWA config
 ```
 
 ## Installation & Development Setup
@@ -74,16 +76,11 @@ Full instructions and caveats are in [`docs/ENVIRONMENT_SETUP.md`](docs/ENVIRONM
 ### Prerequisites
 
 - Node.js 22 (matches `.github/workflows/deploy-pages.yml`)
-- npm or Bun 1.2+ (the repository commits `bun.lock` and has no `package-lock.json`)
-- Optional for live map SDK: a Google Maps API key exposed as `VITE_GOOGLE_MAPS_API_KEY` (not listed in `.env.example`; falls back to iframe embed when unset)
+- npm or Bun (note: committed `bun.lock` requires a Bun version supporting `lockfileVersion: 2`)
+- Optional for live map SDK: `VITE_GOOGLE_MAPS_API_KEY` (falls back to iframe embed when unset)
+- Optional for live payments: `VITE_PAYMENT_PROVIDER`, `VITE_RAZORPAY_KEY_ID`, `VITE_PAYMENT_API_BASE_URL` (falls back safely to `manual_preview` when unset)
 
 ### Install Dependencies
-
-Using Bun (matches committed `bun.lock`):
-
-```bash
-bun install
-```
 
 Using npm (matches `.github/workflows/deploy-pages.yml`):
 
@@ -106,18 +103,16 @@ Starts Vite dev server on `http://0.0.0.0:3000` (defined in `package.json`).
 | `dev` | `vite --port=3000 --host=0.0.0.0` | Local dev server with PWA `devOptions.enabled: true` |
 | `build` | `vite build` | Production build to `dist/` with relative `./` base path |
 | `preview` | `vite preview` | Preview built `dist/` bundle |
-| `clean` | `rm -rf dist server.js` | Removes build output (`server.js` does not exist) |
-| `lint` | `tsc --noEmit` | Runs TypeScript check only (does **not** run ESLint) |
+| `clean` | `rm -rf dist` | Removes build output |
+| `lint` | `tsc --noEmit` | Runs TypeScript check only (run `npx eslint firestore.rules` separately for rules) |
+| `test` | `bun test src/lib/domain.test.ts` | Runs domain, routing, TBA, and payment plugin unit tests |
 
-### Run Existing Unit Tests
-
-There is no `test` script in `package.json`. Run the pure domain unit tests directly with Bun:
+### Run Existing Unit Tests & Rules Lint
 
 ```bash
-bun test src/lib/domain.test.ts
+npm test
+npx eslint firestore.rules
 ```
-
-> Verified on 27 December 2026: **9 pass, 0 fail** (111 ms). `npm run lint` and `npm run build` were **not** executed during the documentation-only audit because `node_modules/` is not installed in the workspace.
 
 ## Detailed Documentation Index
 

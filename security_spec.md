@@ -15,7 +15,7 @@
    - `checked_in` bookings cannot be deleted (preventing attendance record loss and seat restoration).
    - Organizer may undo `checked_in` → `confirmed` (`checkedInAt == null`).
    - Once `cancelled` booking reaches `refundStatus == "refunded"`, no further updates are permitted.
-7. **Temporal Integrity**: `createdAt`, `updatedAt`, `checkedInAt`, and `refundedAt` must equal `request.time`.
+7. **Temporal Integrity**: `createdAt`, `updatedAt`, `checkedInAt`, `refundedAt`, `repliedAt` (when set), and `seededAt` must equal `request.time`.
 8. **Strict Key & Size Bounds**: Every write validates required/allowed keys (`hasAll` + `hasOnly`), type safety, numeric bounds, and string `.size()` ceilings (including all `highlights[0..7]` items). Document IDs match `^[a-zA-Z0-9_-]+$` and are `<= 128` chars.
 9. **Verified Users**: All writes (except public `/queries` create) require `request.auth.token.email_verified == true`.
 10. **Secure List Queries**: `allow list` on `events` enforces `status == 'published' || organizerId == request.auth.uid`; `allow list` on `bookings` enforces `attendeeUid == request.auth.uid || organizerId == request.auth.uid`; `allow list` on `queries` enforces `isStaff()`.

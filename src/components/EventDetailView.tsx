@@ -360,7 +360,7 @@ export function EventDetailView({
               </div>
 
               <p className="text-[11px] text-[#9582AA] text-center leading-relaxed">
-                {paymentGateway.adapter.getStatusLabel(paymentGateway.config)}
+                No charges apply while details remain To Be Announced.
               </p>
             </div>
           ) : tiersLoading ? (
@@ -607,6 +607,16 @@ export function EventDetailView({
                 </div>
               )}
 
+              {event.isPreview && (
+                <div
+                  role="status"
+                  className="text-xs text-[#F3BF48] bg-[#F3BF48]/10 border border-[#F3BF48]/35 px-3.5 py-2.5 leading-relaxed"
+                >
+                  This is an unpublished preview listing. Transparent pricing is shown below; live
+                  pass booking opens once published in the Organizer Console.
+                </div>
+              )}
+
               {eventEnded && (
                 <div
                   role="status"
@@ -618,22 +628,24 @@ export function EventDetailView({
 
               <button
                 type="submit"
-                disabled={eventEnded || submitting || signingIn || !availability || availability.remaining === 0}
+                disabled={event.isPreview || eventEnded || submitting || signingIn || !availability || availability.remaining === 0}
                 className="jashnika-btn-magenta w-full bg-[#E00087] hover:bg-[#F51D9E] text-white py-3.5 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 {submitting
                   ? 'Confirming Your Pass…'
-                  : eventEnded
-                    ? 'Bookings Closed'
-                    : availability && availability.remaining === 0
-                      ? 'Sold Out'
-                      : !user
-                        ? signingIn
-                          ? 'Opening Sign-In…'
-                          : `Sign In to Book · ${formatINR(pricing.totalAmount)}`
-                        : paymentGateway.isLiveReady
-                          ? `Proceed to Pay · ${formatINR(pricing.totalAmount)}`
-                          : `Confirm Preview Pass · ${formatINR(pricing.totalAmount)}`}
+                  : event.isPreview
+                    ? 'Preview Only — Booking Not Open Yet'
+                    : eventEnded
+                      ? 'Bookings Closed'
+                      : availability && availability.remaining === 0
+                        ? 'Sold Out'
+                        : !user
+                          ? signingIn
+                            ? 'Opening Sign-In…'
+                            : `Sign In to Book · ${formatINR(pricing.totalAmount)}`
+                          : paymentGateway.isLiveReady
+                            ? `Proceed to Pay · ${formatINR(pricing.totalAmount)}`
+                            : `Confirm Preview Pass · ${formatINR(pricing.totalAmount)}`}
               </button>
 
               <p className="text-[11px] text-[#9582AA] leading-relaxed text-center">

@@ -19,6 +19,8 @@ export function EventGalleryCarousel({
   const [failedKeys, setFailedKeys] = useState<Record<string, boolean>>({});
   const dragStartX = useRef<number | null>(null);
   const thumbRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const thumbStripRef = useRef<HTMLDivElement | null>(null);
+  const hasMountedRef = useRef(false);
 
   const total = slides.length;
   const safeIndex = total > 0 ? Math.min(activeIndex, total - 1) : 0;
@@ -30,9 +32,12 @@ export function EventGalleryCarousel({
 
   useEffect(() => {
     const btn = thumbRefs.current[safeIndex];
-    if (btn) {
-      btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    const strip = thumbStripRef.current;
+    if (hasMountedRef.current && btn && strip) {
+      const targetLeft = btn.offsetLeft - strip.clientWidth / 2 + btn.clientWidth / 2;
+      strip.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
     }
+    hasMountedRef.current = true;
     if (total > 1) {
       const nextUrl = slides[(safeIndex + 1) % total]?.url;
       const prevUrl = slides[(safeIndex - 1 + total) % total]?.url;
@@ -164,7 +169,10 @@ export function EventGalleryCarousel({
       </div>
 
       {/* Horizontal Scrollable Thumbnail Filmstrip */}
-      <div className="flex items-center gap-2.5 overflow-x-auto pb-1.5 jashnika-hide-scrollbar snap-x snap-mandatory">
+      <div
+        ref={thumbStripRef}
+        className="relative flex items-center gap-2.5 overflow-x-auto pb-1.5 jashnika-hide-scrollbar snap-x snap-mandatory"
+      >
         {slides.map((slide, idx) => {
           const active = idx === safeIndex;
           return (

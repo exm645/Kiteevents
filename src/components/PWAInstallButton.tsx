@@ -101,7 +101,7 @@ export function PWAInstallButton({ variant = 'header', onAfterAction }: PWAInsta
               </div>
 
               <p className="text-sm text-[#E3D9EC] leading-relaxed mb-5">
-                Install {BRAND_NAME} on your home screen for one-tap access to Lalkothi Jaipur events, QR digital passes, and offline pass viewing.
+                Install {BRAND_NAME} on your home screen for one-tap access to Jaipur events, QR digital passes, and offline pass viewing.
               </p>
 
               {isInstallable ? (

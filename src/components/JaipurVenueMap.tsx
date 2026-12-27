@@ -24,10 +24,10 @@ interface JaipurVenueMapProps {
   heightClassName?: string;
 }
 
-const DEFAULT_QUERY = 'Lalkothi, Jaipur, Rajasthan, India';
-const DEFAULT_VENUE_LABEL = 'Jashnika Events — Lalkothi, Jaipur';
-const DEFAULT_SUBTITLE = 'Lalkothi Heritage Ground & Event Hub, Jaipur, Rajasthan';
-const DEFAULT_MAP_BADGE = 'Lalkothi, Jaipur · Interactive Map';
+const DEFAULT_QUERY = 'Jaipur, Rajasthan, India';
+const DEFAULT_VENUE_LABEL = 'JASHNIKA EVENTS — Jaipur, Rajasthan';
+const DEFAULT_SUBTITLE = 'City Hub · Exact event venues & gate pins shared per confirmed edition';
+const DEFAULT_MAP_BADGE = 'Interactive Venue Map';
 
 // Regional India viewport center used only before Places API (New) resolves the exact place.
 const INDIA_OVERVIEW_CENTER = { lat: 20.5937, lng: 78.9629 };
@@ -156,15 +156,16 @@ function LalkothiPlaceLayer({
             return;
           }
         }
-        markPlacesBackedOff();
         onFallback();
       } catch (err) {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : String(err);
         if (/OverQuota|QuotaExceeded|RESOURCE_EXHAUSTED/i.test(message)) {
           window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+          markPlacesBackedOff();
+        } else if (/REQUEST_DENIED|not available|PERMISSION_DENIED|API_KEY/i.test(message)) {
+          markPlacesBackedOff();
         }
-        markPlacesBackedOff();
         onFallback();
       } finally {
         inFlightRef.current = false;
@@ -227,9 +228,17 @@ export function JaipurVenueMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [inView, setInView] = useState(false);
   const [useEmbedFallback, setUseEmbedFallback] = useState(() => isPlacesBackedOff());
-  const [cachedPlace] = useState<ResolvedPlace | null>(() => readCachedPlace(query));
-  const [resolvedPlace, setResolvedPlace] = useState<ResolvedPlace | null>(cachedPlace);
+  const [cachedPlace, setCachedPlace] = useState<ResolvedPlace | null>(() => readCachedPlace(query));
+  const [resolvedPlace, setResolvedPlace] = useState<ResolvedPlace | null>(() => readCachedPlace(query));
   const [lookupMessage, setLookupMessage] = useState('');
+
+  useEffect(() => {
+    const nextCached = readCachedPlace(query);
+    setCachedPlace(nextCached);
+    setResolvedPlace(nextCached);
+    setLookupMessage('');
+    setUseEmbedFallback(isPlacesBackedOff());
+  }, [query]);
   const handleResolved = useCallback((place: ResolvedPlace | null, errMsg: string) => {
     setResolvedPlace(place);
     setLookupMessage(errMsg);
@@ -287,7 +296,7 @@ export function JaipurVenueMap({
       {!inView ? (
         <div className={`w-full ${heightClassName} bg-[#1B0C29] flex items-center justify-center`}>
           <p className="font-mono text-xs text-[#B8A9C7] tracking-[0.12em]">
-            Loading Lalkothi, Jaipur Map…
+            Loading {venueLabel} Map…
           </p>
         </div>
       ) : showSdkMap ? (

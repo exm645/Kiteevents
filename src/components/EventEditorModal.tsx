@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { ARTWORK_OPTIONS } from '../lib/artwork';
-import { BLUEPRINT_LIMITS, toISTDatetimeLocalValue, validateEventDraft } from '../lib/domain';
+import { BLUEPRINT_LIMITS, DEFAULT_CITY, toISTDatetimeLocalValue, validateEventDraft } from '../lib/domain';
 import { parseFriendlyError } from '../lib/firestoreError';
 import type {
   ArtworkKey,
@@ -16,6 +16,7 @@ interface EventEditorModalProps {
   existingEvent?: EventRecord | null;
   existingTiers?: TicketTier[];
   defaultOrganizerName: string;
+  isStaff?: boolean;
   onClose: () => void;
   onSave: (draft: EventDraftInput, existingEventId?: string, existingTiers?: TicketTier[]) => Promise<void>;
 }
@@ -26,6 +27,7 @@ export function EventEditorModal({
   existingEvent,
   existingTiers,
   defaultOrganizerName,
+  isStaff = true,
   onClose,
   onSave,
 }: EventEditorModalProps) {
@@ -75,8 +77,8 @@ export function EventEditorModal({
       subtitle: '',
       organizerName: defaultOrganizerName,
       category: 'festival',
-      city: 'Lalkothi, Jaipur',
-      venue: 'Lalkothi Heritage Ground',
+      city: DEFAULT_CITY,
+      venue: '',
       dressCode: 'Traditional festive or party chic',
       startAt: toLocalDatetimeValue(),
       doorsAt: '6:00 PM',
@@ -279,7 +281,7 @@ export function EventEditorModal({
                 type="text"
                 value={draft.venue}
                 onChange={(e) => setDraft({ ...draft, venue: e.target.value })}
-                placeholder="e.g. Lalkothi Heritage Ground, Near Vidhan Sabha"
+                placeholder="e.g. Jaipur Palace Lawns (or Venue To Be Announced)"
                 className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
               {errors.venue && <p className="text-xs text-[#FF6B8B] mt-1">{errors.venue}</p>}
@@ -382,11 +384,16 @@ export function EventEditorModal({
                 id="ev-featured"
                 type="checkbox"
                 checked={draft.featured}
+                disabled={!isStaff}
                 onChange={(e) => setDraft({ ...draft, featured: e.target.checked })}
-                className="accent-[#F3BF48] w-4 h-4 cursor-pointer"
+                className="accent-[#F3BF48] w-4 h-4 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               />
-              <label htmlFor="ev-featured" className="text-xs text-[#E3D9EC] cursor-pointer">
+              <label
+                htmlFor="ev-featured"
+                className={`text-xs ${isStaff ? 'text-[#E3D9EC] cursor-pointer' : 'text-[#9582AA] cursor-not-allowed'}`}
+              >
                 Feature on the main marquee hero
+                {!isStaff ? ' (requires staff role)' : ''}
               </label>
             </div>
 

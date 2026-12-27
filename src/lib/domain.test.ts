@@ -551,3 +551,37 @@ test('resolvePaymentGateway falls back safely to manual_preview when Razorpay ke
   assert.equal(result.gatewayOrderId, 'PREVIEW-TEST-123');
 });
 
+test('calculatePricing handles zero-price and half-rupee rounding consistently with rules', () => {
+  const free = calculatePricing(0, 5);
+  assert.equal(free.subtotal, 0);
+  assert.equal(free.serviceFee, 0);
+  assert.equal(free.taxAmount, 0);
+  assert.equal(free.totalAmount, 0);
+
+  // subtotal = 125, serviceFee = round(5) = 5, tax = round(130 * 0.18) = round(23.4) = 23
+  const edge = calculatePricing(125, 1);
+  assert.equal(edge.subtotal, 125);
+  assert.equal(edge.serviceFee, 5);
+  assert.equal(edge.taxAmount, 23);
+  assert.equal(edge.totalAmount, 153);
+
+  // Non-Kite event with TBA venue should still be detected as TBA
+  assert.equal(
+    isEventTba({
+      id: 'winter-gala-2027',
+      venue: 'Jaipur (TBA)',
+      minPrice: 0,
+      isPreview: false,
+    }),
+    true
+  );
+  assert.equal(
+    isEventTba({
+      id: KITE_FESTIVAL_ID,
+      venue: 'Jaipur Confirmed Grounds',
+      minPrice: 500,
+      isPreview: false,
+    }),
+    false
+  );
+});

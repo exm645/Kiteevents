@@ -7,9 +7,12 @@ interface AuthContextValue {
   user: User | null;
   authReady: boolean;
   signingIn: boolean;
+  isStaff: boolean;
   signInWithGoogle: () => Promise<User | null>;
   logout: () => Promise<void>;
 }
+
+const STAFF_ROLES = new Set(['owner', 'admin', 'support', 'staff']);
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -17,25 +20,48 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [isStaff, setIsStaff] = useState(false);
 
   useEffect(() => {
+    let active = true;
     const unsubscribe = onAuthStateChanged(
       auth,
       (currentUser) => {
         setUser(currentUser);
-        setAuthReady(true);
-        if (currentUser) {
-          void syncUserProfile(currentUser).catch((err) => {
-            console.warn('Profile sync deferred:', err);
-          });
+        if (!currentUser) {
+          setIsStaff(false);
+          setAuthReady(true);
+          return;
         }
+        void currentUser
+          .getIdTokenResult()
+          .then((tokenResult) => {
+            if (!active) return;
+            const claims = tokenResult.claims;
+            const verified = claims.email_verified === true;
+            const role = typeof claims.role === 'string' ? claims.role : '';
+            setIsStaff(verified && (claims.admin === true || STAFF_ROLES.has(role)));
+          })
+          .catch(() => {
+            if (active) setIsStaff(false);
+          })
+          .finally(() => {
+            if (active) setAuthReady(true);
+          });
+        void syncUserProfile(currentUser).catch((err) => {
+          console.warn('Profile sync deferred:', err);
+        });
       },
       (err) => {
         console.error('Auth listener error:', err);
+        setIsStaff(false);
         setAuthReady(true);
       }
     );
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const signInWithGoogle = useCallback(async (): Promise<User | null> => {
@@ -58,7 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, authReady, signingIn, signInWithGoogle, logout }}>
+    <AuthContext.Provider value={{ user, authReady, signingIn, isStaff, signInWithGoogle, logout }}>
       {children}
     </AuthContext.Provider>
   );

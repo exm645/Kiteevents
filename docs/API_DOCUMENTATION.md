@@ -1,5 +1,7 @@
 # API Documentation — Service Layer Contract
 
+> **Historical Snapshot Notice:** This document was originally audited against baseline commit `898fc67`. Since then, PRs #1–#3 and subsequent fixes resolved several cited items (public pricing, TBA mode, hash routing, legal & partner views, payment gateway plugin in `manual_preview` mode, WebP image compression, `firebase.json` + `firestore.indexes.json`, hardened `firestore.rules` with `isStaff()` claims and `highlights[0..7]` validation, removal of `DRAFT_firestore.rules` and `ensureCuratedEventPublished`, formula-safe CSV export, PII-free `handleFirestoreError`, and removal of unused legacy packages). See [`../README.md`](../README.md) and [`../SECURITY.md`](../SECURITY.md) for current state.
+
 > **Important:** There is **no custom REST, GraphQL, or tRPC backend API** in this repository. No Express server (`server.js`), no Cloud Functions, and no `/api/v1/*` endpoints exist—even though `express` and `@google/genai` are listed in `package.json` and `metadata.json` mentions `"MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"`.
 >
 > All data operations run directly from the browser via the Firebase JS SDK inside [`src/lib/firestoreService.ts`](../src/lib/firestoreService.ts), protected solely by [`firestore.rules`](../firestore.rules).

@@ -241,6 +241,8 @@ export function MyTicketsView({
                             try {
                               await onCancelBooking(booking);
                               setConfirmCancelId(null);
+                            } catch {
+                              // Error already surfaced via toast
                             } finally {
                               setCancellingId(null);
                             }

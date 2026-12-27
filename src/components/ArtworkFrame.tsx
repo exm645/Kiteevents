@@ -19,9 +19,9 @@ export function ArtworkFrame({
   imgClassName = '',
   priority = false,
 }: ArtworkFrameProps) {
-  const [failed, setFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const asset = ARTWORK_MAP[artworkKey] ?? ARTWORK_MAP.poster;
-  const showFallback = failed || !asset.url;
+  const showFallback = !asset.url || failedUrl === asset.url;
 
   if (showFallback) {
     return (
@@ -60,7 +60,7 @@ export function ArtworkFrame({
         loading={priority ? 'eager' : 'lazy'}
         decoding={priority ? 'sync' : 'async'}
         fetchPriority={priority ? 'high' : 'auto'}
-        onError={() => setFailed(true)}
+        onError={() => setFailedUrl(asset.url)}
         className={`w-full h-full object-cover transition-transform duration-500 ease-out ${imgClassName}`}
       />
     </div>

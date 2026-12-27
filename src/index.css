@@ -38,7 +38,7 @@
   body {
     background-color: #14091E;
     color: #F6F1F8;
-    overflow-x: hidden;
+    overflow-x: clip;
     min-height: 100vh;
   }
 
@@ -339,5 +339,14 @@
     padding: 32px !important;
     border: none !important;
     box-shadow: none !important;
+  }
+  #printable-pass * {
+    color: #14091E !important;
+    border-color: rgba(20, 9, 30, 0.2) !important;
+    background-color: transparent !important;
+  }
+  #printable-pass .print\:hidden {
+    display: none !important;
+    visibility: hidden !important;
   }
 }

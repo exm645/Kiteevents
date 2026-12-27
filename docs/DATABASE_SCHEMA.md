@@ -1,5 +1,7 @@
 # Database Schema — Cloud Firestore
 
+> **Historical Snapshot Notice:** This document was originally audited against baseline commit `898fc67`. Since then, PRs #1–#3 and subsequent fixes resolved several cited items (public pricing, TBA mode, hash routing, legal & partner views, payment gateway plugin in `manual_preview` mode, WebP image compression, `firebase.json` + `firestore.indexes.json`, hardened `firestore.rules` with `isStaff()` claims and `highlights[0..7]` validation, removal of `DRAFT_firestore.rules` and `ensureCuratedEventPublished`, formula-safe CSV export, PII-free `handleFirestoreError`, and removal of unused legacy packages). See [`../README.md`](../README.md) and [`../SECURITY.md`](../SECURITY.md) for current state.
+
 > **Database Engine:** Google Cloud Firestore (NoSQL document database) using a **named database** configured via `firestoreDatabaseId` in `firebase-applet-config.json`.
 > **Canonical Rule & Schema Files:** `firestore.rules` (active rules) and `firebase-blueprint.json` (JSON schema blueprint). An older out-of-sync `DRAFT_firestore.rules` also exists in the root (`TODO-DEBT-01`).
 > **Not Applicable:** There are no SQL schemas, relational migrations, or `prisma`/SQL migration files in this repository.

@@ -16,23 +16,43 @@ declare global {
 
 const RAZORPAY_SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js';
 
+let scriptLoadPromise: Promise<boolean> | null = null;
+
 function loadRazorpayScript(): Promise<boolean> {
   if (typeof window === 'undefined') return Promise.resolve(false);
   if (window.Razorpay) return Promise.resolve(true);
-  return new Promise((resolve) => {
+  if (scriptLoadPromise) return scriptLoadPromise;
+  scriptLoadPromise = new Promise<boolean>((resolve) => {
     const existing = document.querySelector(`script[src="${RAZORPAY_SCRIPT_URL}"]`);
     if (existing) {
-      existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)), { once: true });
-      existing.addEventListener('error', () => resolve(false), { once: true });
+      existing.addEventListener('load', () => {
+        const ok = Boolean(window.Razorpay);
+        if (!ok) scriptLoadPromise = null;
+        resolve(ok);
+      }, { once: true });
+      existing.addEventListener('error', () => {
+        existing.remove();
+        scriptLoadPromise = null;
+        resolve(false);
+      }, { once: true });
       return;
     }
     const script = document.createElement('script');
     script.src = RAZORPAY_SCRIPT_URL;
     script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => resolve(false);
+    script.onload = () => {
+      const ok = Boolean(window.Razorpay);
+      if (!ok) scriptLoadPromise = null;
+      resolve(ok);
+    };
+    script.onerror = () => {
+      script.remove();
+      scriptLoadPromise = null;
+      resolve(false);
+    };
     document.body.appendChild(script);
   });
+  return scriptLoadPromise;
 }
 
 /**
@@ -91,6 +111,14 @@ export const razorpayAdapter: PaymentGatewayAdapter = {
     }
 
     return new Promise<PaymentCheckoutResult>((resolve) => {
+      let settled = false;
+      let lastFailureMessage = '';
+      const finish = (result: PaymentCheckoutResult) => {
+        if (settled) return;
+        settled = true;
+        resolve(result);
+      };
+
       const rzp = new window.Razorpay!({
         key: config.razorpayKeyId,
         amount: serverOrder.amountPaise,
@@ -119,7 +147,7 @@ export const razorpayAdapter: PaymentGatewayAdapter = {
               }),
             });
             if (!verifyRes.ok) {
-              resolve({
+              finish({
                 provider: 'razorpay',
                 status: 'pending_verification',
                 gatewayOrderId: response.razorpay_order_id,
@@ -129,7 +157,7 @@ export const razorpayAdapter: PaymentGatewayAdapter = {
               });
               return;
             }
-            resolve({
+            finish({
               provider: 'razorpay',
               status: 'captured',
               gatewayOrderId: response.razorpay_order_id,
@@ -138,7 +166,7 @@ export const razorpayAdapter: PaymentGatewayAdapter = {
               canIssuePass: true,
             });
           } catch {
-            resolve({
+            finish({
               provider: 'razorpay',
               status: 'pending_verification',
               gatewayOrderId: response.razorpay_order_id,
@@ -150,7 +178,17 @@ export const razorpayAdapter: PaymentGatewayAdapter = {
         },
         modal: {
           ondismiss: () => {
-            resolve({
+            if (lastFailureMessage) {
+              finish({
+                provider: 'razorpay',
+                status: 'failed',
+                gatewayOrderId: serverOrder.orderId,
+                message: lastFailureMessage,
+                canIssuePass: false,
+              });
+              return;
+            }
+            finish({
               provider: 'razorpay',
               status: 'cancelled',
               gatewayOrderId: serverOrder.orderId,
@@ -160,14 +198,10 @@ export const razorpayAdapter: PaymentGatewayAdapter = {
           },
         },
       });
+      // Razorpay keeps the modal open after payment.failed so the buyer can retry.
+      // Record the failure and settle only if the modal closes without a successful retry.
       rzp.on('payment.failed', () => {
-        resolve({
-          provider: 'razorpay',
-          status: 'failed',
-          gatewayOrderId: serverOrder.orderId,
-          message: 'Payment failed. No passes were issued. You may retry safely.',
-          canIssuePass: false,
-        });
+        lastFailureMessage = 'Payment failed. No passes were issued. You may retry safely.';
       });
       rzp.open();
     });

@@ -19,6 +19,7 @@ import {
   SUPPORT_EMAIL,
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_E164,
+  calculatePricing,
   isEventTba,
 } from './lib/domain';
 import { resolvePaymentGateway } from './lib/payments';
@@ -122,7 +123,7 @@ const VIEW_ORDER: Record<AppView, number> = {
 };
 
 function JashnikaApp() {
-  const { user, authReady, signingIn, signInWithGoogle, logout } = useAuth();
+  const { user, authReady, signingIn, isStaff, signInWithGoogle, logout } = useAuth();
   const { notify } = useToast();
 
   const previewBundle = useMemo(() => buildPreviewEvents(), []);
@@ -213,12 +214,19 @@ function JashnikaApp() {
   }, []);
 
   useEffect(() => {
+    if (initialRoute.view === 'program' && initialRoute.anchor) {
+      if (anchorTimerRef.current !== null) window.clearTimeout(anchorTimerRef.current);
+      anchorTimerRef.current = window.setTimeout(() => {
+        document.getElementById(initialRoute.anchor!)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        anchorTimerRef.current = null;
+      }, 220);
+    }
     return () => {
       if (anchorTimerRef.current !== null) {
         window.clearTimeout(anchorTimerRef.current);
       }
     };
-  }, []);
+  }, [initialRoute]);
 
   const isPreviewCatalog = cloudEvents.length === 0 && !catalogError;
   const visibleEvents = useMemo(() => {
@@ -235,7 +243,9 @@ function JashnikaApp() {
       const ra = rank(a);
       const rb = rank(b);
       if (ra !== rb) return ra - rb;
-      return new Date(a.startAt).getTime() - new Date(b.startAt).getTime();
+      const ta = new Date(a.startAt).getTime();
+      const tb = new Date(b.startAt).getTime();
+      return (Number.isNaN(ta) ? 0 : ta) - (Number.isNaN(tb) ? 0 : tb);
     });
   }, [cloudEvents, catalogError, previewBundle.events]);
 
@@ -292,7 +302,7 @@ function JashnikaApp() {
         fetchOrganizerEvents(uid),
         fetchOrganizerBookings(uid),
         checkIfProgramSeeded(),
-        fetchQueries().catch(() => [] as QueryRecord[]),
+        isStaff ? fetchQueries().catch(() => [] as QueryRecord[]) : Promise.resolve([] as QueryRecord[]),
       ]);
       setOrganizerEvents(evList);
       setOrganizerBookings(bkgList);
@@ -303,7 +313,7 @@ function JashnikaApp() {
     } finally {
       if (!silent) setOrganizerLoading(false);
     }
-  }, [notify]);
+  }, [notify, isStaff]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -315,9 +325,18 @@ function JashnikaApp() {
       setProgramAlreadySeeded(false);
       setActivePass(null);
       setOpenScannerOnLoad(false);
-      setSelectedEventId((prev) =>
-        prev && cloudEvents.some((e) => e.id === prev) ? prev : null
-      );
+      if (!catalogLoading) {
+        setSelectedEventId((prev) => {
+          if (!prev) return null;
+          if (cloudEvents.length > 0) {
+            return cloudEvents.some((e) => e.id === prev) ? prev : null;
+          }
+          if (!catalogError && previewBundle.events.some((e) => e.id === prev)) {
+            return prev;
+          }
+          return null;
+        });
+      }
       return;
     }
     if (activeView === 'tickets') {
@@ -325,7 +344,7 @@ function JashnikaApp() {
     } else if (activeView === 'organizer') {
       void loadOrganizerData(user.uid);
     }
-  }, [authReady, user, activeView, cloudEvents, loadMyBookings, loadOrganizerData]);
+  }, [authReady, user, activeView, catalogLoading, catalogError, cloudEvents, previewBundle.events, loadMyBookings, loadOrganizerData]);
 
   // Live tier subscription only when viewing a cloud event detail
   useEffect(() => {
@@ -479,10 +498,8 @@ function JashnikaApp() {
       }
       setBookingSubmitting(true);
       try {
-        const subtotal = params.tier.price * params.quantity;
-        const serviceFee = Math.round(subtotal * 0.04);
-        const taxAmount = Math.round((subtotal + serviceFee) * 0.18);
-        const totalINR = subtotal + serviceFee + taxAmount;
+        const pricing = calculatePricing(params.tier.price, params.quantity);
+        const totalINR = pricing.totalAmount;
         const localOrderRef = `${selectedEvent.id.slice(0, 8)}-${Date.now().toString(36).toUpperCase()}`;
 
         const { adapter, config } = resolvePaymentGateway();
@@ -585,7 +602,7 @@ function JashnikaApp() {
   const handleSubmitQuery = useCallback(
     async (draft: QueryDraftInput) => {
       await submitQuery(draft);
-      notify('Your query has been sent to our Lalkothi desk.', 'success');
+      notify('Your query has been sent to our Jaipur desk.', 'success');
       if (user && activeView === 'organizer') {
         void loadOrganizerData(user.uid, true);
       }
@@ -620,8 +637,10 @@ function JashnikaApp() {
             : 'Jashnika Events demo catalog is already published in Cloud Firestore.',
           'info'
         );
+      } else if (res.seeded) {
+        notify('Published 6 Jaipur events including Kite Festival 2027 (details TBA)!', 'success');
       } else {
-        notify('Published 6 Lalkothi, Jaipur events including Kite Festival 2027!', 'success');
+        notify('Seed marker initialized; curated events already exist in Firestore.', 'info');
       }
       setProgramAlreadySeeded(true);
       await Promise.all([loadCatalog(true), loadOrganizerData(user.uid, true)]);
@@ -641,7 +660,14 @@ function JashnikaApp() {
         existingEventId,
         existingTiers,
       });
-      notify(existingEventId ? 'Event updated.' : 'New event published.', 'success');
+      notify(
+        existingEventId
+          ? 'Event updated.'
+          : draft.status === 'published'
+            ? 'New event published.'
+            : `New event saved as ${draft.status}.`,
+        'success'
+      );
       await Promise.all([loadCatalog(true), loadOrganizerData(user.uid, true)]);
     },
     [user, notify, loadCatalog, loadOrganizerData]
@@ -660,7 +686,10 @@ function JashnikaApp() {
         await deleteUnusedEvent(event.id, tiers, relatedBookings);
         if (selectedEventId === event.id) {
           setSelectedEventId(null);
-          if (activeView === 'detail') setActiveView('program');
+          if (activeView === 'detail') {
+            setActiveView('program');
+            syncHash('/');
+          }
         }
         notify(
           relatedBookings.length > 0
@@ -674,7 +703,7 @@ function JashnikaApp() {
         throw err;
       }
     },
-    [user, organizerBookings, selectedEventId, activeView, notify, loadCatalog, loadOrganizerData]
+    [user, organizerBookings, selectedEventId, activeView, syncHash, notify, loadCatalog, loadOrganizerData]
   );
 
   const handleDuplicateEvent = useCallback(
@@ -1022,6 +1051,7 @@ function JashnikaApp() {
                 user={user}
                 authReady={authReady}
                 signingIn={signingIn}
+                isStaff={isStaff}
                 events={organizerEvents}
                 bookings={organizerBookings}
                 queries={queries}

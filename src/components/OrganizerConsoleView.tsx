@@ -25,10 +25,13 @@ import {
 import type { User } from 'firebase/auth';
 import {
   BRAND_NAME,
+  DEFAULT_CITY,
   DEFAULT_ORGANIZER_NAME,
   buildGuestCsv,
   computeOrganizerMetrics,
   formatCategoryLabel,
+  formatEventDisplayPrice,
+  formatEventDisplayShortDate,
   formatINR,
   formatRefundLabel,
   formatShortDate,
@@ -50,6 +53,7 @@ interface OrganizerConsoleViewProps {
   user: User | null;
   authReady: boolean;
   signingIn: boolean;
+  isStaff?: boolean;
   events: EventRecord[];
   bookings: BookingRecord[];
   queries: QueryRecord[];
@@ -84,6 +88,7 @@ export function OrganizerConsoleView({
   user,
   authReady,
   signingIn,
+  isStaff = false,
   events,
   bookings,
   queries,
@@ -136,6 +141,8 @@ export function OrganizerConsoleView({
   const [confirmCancelBookingId, setConfirmCancelBookingId] = useState<string | null>(null);
   const [confirmDeleteBookingId, setConfirmDeleteBookingId] = useState<string | null>(null);
   const [confirmDeleteQueryId, setConfirmDeleteQueryId] = useState<string | null>(null);
+  const [confirmClearCancelled, setConfirmClearCancelled] = useState(false);
+  const [confirmClearResolved, setConfirmClearResolved] = useState(false);
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
   const [busyEventId, setBusyEventId] = useState<string | null>(null);
   const [busyBulk, setBusyBulk] = useState(false);
@@ -147,7 +154,6 @@ export function OrganizerConsoleView({
   const metrics = useMemo(() => computeOrganizerMetrics(events, bookings), [events, bookings]);
   const openQueriesCount = useMemo(() => queries.filter((q) => q.status === 'open').length, [queries]);
   const resolvedQueriesCount = useMemo(() => queries.filter((q) => q.status === 'resolved').length, [queries]);
-  const cancelledBookingsCount = useMemo(() => bookings.filter((b) => b.status === 'cancelled').length, [bookings]);
 
   const filteredQueries = useMemo(() => {
     if (queryFilter === 'all') return queries;
@@ -174,6 +180,10 @@ export function OrganizerConsoleView({
         .includes(q);
     });
   }, [bookings, guestEventFilter, guestSearch]);
+  const filteredCancelledBookings = useMemo(
+    () => filteredGuests.filter((b) => b.status === 'cancelled'),
+    [filteredGuests]
+  );
 
   const handleOpenCreate = () => {
     setEditingEvent(null);
@@ -265,7 +275,7 @@ export function OrganizerConsoleView({
             Sign in to open the Organizer Console
           </h1>
           <p className="text-sm text-[#B8A9C7] leading-relaxed mb-8">
-            Publish Lalkothi Jaipur events, scan guest QR passes live, cancel bookings &amp; issue
+            Publish {DEFAULT_CITY} events, scan guest QR passes live, cancel bookings &amp; issue
             refunds, and manage customer inquiries. Organizer: {DEFAULT_ORGANIZER_NAME}.
           </p>
           <button
@@ -355,11 +365,12 @@ export function OrganizerConsoleView({
               <button
                 type="button"
                 onClick={onSeedSampleProgram}
-                disabled={seeding}
-                className="w-full inline-flex items-center justify-center gap-2 border border-[#F6F1F8]/20 text-[#F6F1F8] px-4 py-2.5 text-xs font-medium hover:border-[#F3BF48] hover:text-[#F3BF48] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                disabled={seeding || !isStaff}
+                title={!isStaff ? 'Requires staff claims to write meta seed and featured events' : undefined}
+                className="w-full inline-flex items-center justify-center gap-2 border border-[#F6F1F8]/20 text-[#F6F1F8] px-4 py-2.5 text-xs font-medium hover:border-[#F3BF48] hover:text-[#F3BF48] disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                {seeding ? 'Publishing…' : 'Load Jashnika Demo Events'}
+                {seeding ? 'Publishing…' : isStaff ? 'Load Jashnika Demo Events' : 'Demo Seed (Staff Only)'}
               </button>
             )}
           </div>
@@ -489,10 +500,11 @@ export function OrganizerConsoleView({
                     <button
                       type="button"
                       onClick={onSeedSampleProgram}
-                      disabled={seeding}
-                      className="bg-[#F3BF48] text-[#14091E] px-6 py-2.5 text-xs font-semibold hover:bg-[#F8D477] disabled:opacity-60 transition-colors cursor-pointer"
+                      disabled={seeding || !isStaff}
+                      title={!isStaff ? 'Requires staff claims to write meta seed and featured events' : undefined}
+                      className="bg-[#F3BF48] text-[#14091E] px-6 py-2.5 text-xs font-semibold hover:bg-[#F8D477] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     >
-                      {seeding ? 'Publishing…' : 'Load Jashnika Demo Events'}
+                      {seeding ? 'Publishing…' : isStaff ? 'Load Jashnika Demo Events' : 'Demo Seed (Staff Only)'}
                     </button>
                     <button
                       type="button"
@@ -533,7 +545,7 @@ export function OrganizerConsoleView({
                               <p className="text-xs text-[#9582AA]">{ev.city} · {ev.venue}</p>
                             </td>
                             <td className="py-3 px-4 font-mono text-xs text-[#B8A9C7] tabular-nums whitespace-nowrap">
-                              {formatShortDate(ev.startAt)}
+                              {formatEventDisplayShortDate(ev)}
                             </td>
                             <td className="py-3 px-4 text-xs capitalize">
                               <span
@@ -552,7 +564,7 @@ export function OrganizerConsoleView({
                               {ev.totalSold} / {ev.totalCapacity}
                             </td>
                             <td className="py-3 px-4 font-mono text-xs text-right tabular-nums whitespace-nowrap">
-                              {formatINR(ev.minPrice)}
+                              {formatEventDisplayPrice(ev)}
                             </td>
                           </tr>
                         ))}
@@ -774,23 +786,49 @@ export function OrganizerConsoleView({
                     </option>
                   ))}
                 </select>
-                {cancelledBookingsCount > 0 && (
-                  <button
-                    type="button"
-                    disabled={busyBulk}
-                    onClick={async () => {
-                      setBusyBulk(true);
-                      try {
-                        await onBulkClearCancelled(bookings);
-                      } finally {
-                        setBusyBulk(false);
-                      }
-                    }}
-                    className="inline-flex items-center justify-center gap-1.5 border border-[#FF6B8B]/45 text-[#FF6B8B] px-3.5 py-2 text-xs font-medium hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    Clear Cancelled ({cancelledBookingsCount})
-                  </button>
+                {filteredCancelledBookings.length > 0 && (
+                  confirmClearCancelled ? (
+                    <div className="inline-flex items-center gap-2 bg-[#3A1230] border border-[#FF6B8B]/40 px-3 py-1.5">
+                      <span className="text-[11px] text-[#FFB3C4] whitespace-nowrap">
+                        Delete {filteredCancelledBookings.length} cancelled?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busyBulk}
+                        onClick={async () => {
+                          setBusyBulk(true);
+                          try {
+                            await onBulkClearCancelled(filteredCancelledBookings);
+                            setConfirmClearCancelled(false);
+                          } catch {
+                            setConfirmClearCancelled(false);
+                          } finally {
+                            setBusyBulk(false);
+                          }
+                        }}
+                        className="bg-[#FF6B8B] text-[#14091E] px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        Yes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearCancelled(false)}
+                        className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
+                      >
+                        No
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyBulk}
+                      onClick={() => setConfirmClearCancelled(true)}
+                      className="inline-flex items-center justify-center gap-1.5 border border-[#FF6B8B]/45 text-[#FF6B8B] px-3.5 py-2 text-xs font-medium hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Clear Cancelled ({filteredCancelledBookings.length})
+                    </button>
+                  )
                 )}
               </div>
 
@@ -1006,6 +1044,19 @@ export function OrganizerConsoleView({
                 </div>
               )}
             </div>
+          ) : !isStaff ? (
+            <div key="tab-queries-restricted" className="border border-[#F3BF48]/35 bg-[#281035] p-10 text-center space-y-2 jashnika-tab-swipe">
+              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#F3BF48]">
+                Staff Access Required
+              </p>
+              <h2 className="font-display text-2xl text-[#F6F1F8]">
+                Customer inquiries are protected
+              </h2>
+              <p className="text-sm text-[#B8A9C7] max-w-md mx-auto leading-relaxed">
+                To protect guest PII, reading and managing inquiries in Firestore requires a verified
+                account with a staff role claim (owner, admin, support, or staff).
+              </p>
+            </div>
           ) : (
             <div key="tab-queries" className="space-y-4 jashnika-tab-swipe">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1028,22 +1079,48 @@ export function OrganizerConsoleView({
                 </div>
 
                 {resolvedQueriesCount > 0 && (
-                  <button
-                    type="button"
-                    disabled={busyBulk}
-                    onClick={async () => {
-                      setBusyBulk(true);
-                      try {
-                        await onBulkClearResolvedQueries(queries);
-                      } finally {
-                        setBusyBulk(false);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 border border-[#FF6B8B]/45 text-[#FF6B8B] px-3.5 py-2 text-xs font-medium hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    Clear Resolved ({resolvedQueriesCount})
-                  </button>
+                  confirmClearResolved ? (
+                    <div className="inline-flex items-center gap-2 bg-[#3A1230] border border-[#FF6B8B]/40 px-3 py-1.5">
+                      <span className="text-[11px] text-[#FFB3C4] whitespace-nowrap">
+                        Delete {resolvedQueriesCount} resolved?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busyBulk}
+                        onClick={async () => {
+                          setBusyBulk(true);
+                          try {
+                            await onBulkClearResolvedQueries(queries);
+                            setConfirmClearResolved(false);
+                          } catch {
+                            setConfirmClearResolved(false);
+                          } finally {
+                            setBusyBulk(false);
+                          }
+                        }}
+                        className="bg-[#FF6B8B] text-[#14091E] px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        Yes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearResolved(false)}
+                        className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
+                      >
+                        No
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyBulk}
+                      onClick={() => setConfirmClearResolved(true)}
+                      className="inline-flex items-center gap-1.5 border border-[#FF6B8B]/45 text-[#FF6B8B] px-3.5 py-2 text-xs font-medium hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Clear Resolved ({resolvedQueriesCount})
+                    </button>
+                  )
                 )}
               </div>
 
@@ -1057,7 +1134,7 @@ export function OrganizerConsoleView({
                     const waPhone = formatWhatsAppPhone(q.phone);
                     const isReplying = replyingQueryId === q.id;
                     const mailSubject = encodeURIComponent(`Reply from ${BRAND_NAME}: ${q.eventType}`);
-                    const mailBody = encodeURIComponent(q.replyMessage || replyDraft || `Hi ${q.name},\n\nThank you for contacting ${BRAND_NAME}, Lalkothi, Jaipur.`);
+                    const mailBody = encodeURIComponent(q.replyMessage || replyDraft || `Hi ${q.name},\n\nThank you for contacting ${BRAND_NAME}, ${DEFAULT_CITY}.`);
                     const waText = encodeURIComponent(q.replyMessage || replyDraft || `Hello ${q.name}, thank you for contacting ${BRAND_NAME} regarding ${q.eventType}.`);
 
                     return (
@@ -1218,6 +1295,8 @@ export function OrganizerConsoleView({
                                     await onReplyQuery(q.id, replyDraft);
                                     setReplyingQueryId(null);
                                     setReplyDraft('');
+                                  } catch {
+                                    // Error already surfaced via toast
                                   } finally {
                                     setBusyQueryId(null);
                                   }
@@ -1280,6 +1359,7 @@ export function OrganizerConsoleView({
             existingEvent={editingEvent}
             existingTiers={editingTiers}
             defaultOrganizerName={DEFAULT_ORGANIZER_NAME}
+            isStaff={isStaff}
             onClose={() => setEditorOpen(false)}
             onSave={onSaveEvent}
           />

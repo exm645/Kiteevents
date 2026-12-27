@@ -21,6 +21,7 @@ import {
   calculatePricing,
   generateBookingCode,
   isEventEnded,
+  isEventTba,
   parseHighlights,
   parseISTDatetimeLocalToIso,
   slugifyId,
@@ -239,6 +240,9 @@ export async function createBookingTransaction(params: {
       if (eventData.status !== 'published') {
         throw new Error('Reservations are only open for published events.');
       }
+      if (isEventTba({ ...eventData, id: params.eventId })) {
+        throw new Error('Date, venue, and pricing for this event are To Be Announced. Bookings are not open yet.');
+      }
       if (isEventEnded(eventData)) {
         throw new Error('This event has already ended and bookings are closed.');
       }
@@ -322,6 +326,9 @@ export async function createBookingTransaction(params: {
       (error.message.includes('sold out') ||
         error.message.includes('remain') ||
         error.message.includes('available') ||
+        error.message.includes('could not be found') ||
+        error.message.includes('capacity reached') ||
+        error.message.includes('To Be Announced') ||
         error.message.includes('Maximum') ||
         error.message.includes('already ended') ||
         error.message.includes('only open for published'))
@@ -357,8 +364,11 @@ export async function cancelBookingTransaction(
 
       const eventData = eventSnap.data() as EventRecord;
       const tierData = tierSnap.data() as TicketTier;
-      const nextEventSold = Math.max(0, eventData.totalSold - currentBooking.quantity);
-      const nextTierSold = Math.max(0, tierData.soldCount - currentBooking.quantity);
+      if (eventData.totalSold < currentBooking.quantity || tierData.soldCount < currentBooking.quantity) {
+        throw new Error('Inventory count mismatch; please contact the organizer to cancel this booking.');
+      }
+      const nextEventSold = eventData.totalSold - currentBooking.quantity;
+      const nextTierSold = tierData.soldCount - currentBooking.quantity;
 
       if (cancelledBy === 'organizer') {
         tx.update(bookingRef, {
@@ -389,7 +399,13 @@ export async function cancelBookingTransaction(
       });
     });
   } catch (error) {
-    if (error instanceof Error && error.message.includes('Only confirmed')) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('Only confirmed') ||
+        error.message.includes('Booking not found') ||
+        error.message.includes('Associated event record') ||
+        error.message.includes('Inventory count mismatch'))
+    ) {
       throw error;
     }
     handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
@@ -871,7 +887,7 @@ export async function duplicateEvent(
               {
                 name: 'General Entry Pass',
                 description: 'Standard event admission.',
-                price: String(Math.max(0, event.minPrice || 500)),
+                price: String(Math.max(0, event.minPrice ?? 500)),
                 capacity: String(Math.max(1, event.totalCapacity || 100)),
                 maxPerOrder: '10',
               },
@@ -887,41 +903,6 @@ export async function checkIfProgramSeeded(): Promise<boolean> {
     return snap.exists();
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
-  }
-}
-
-export async function ensureCuratedEventPublished(
-  eventId: string,
-  organizerId: string
-): Promise<boolean> {
-  const curated = CURATED_PROGRAM.find((item) => item.id === eventId);
-  if (!curated) return false;
-  const eventRef = doc(db, 'events', curated.id);
-  try {
-    const existing = await getDoc(eventRef);
-    if (existing.exists()) {
-      return false;
-    }
-    const batch = writeBatch(db);
-    batch.set(eventRef, {
-      ...curated.event,
-      organizerId,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    curated.tiers.forEach((tier, idx) => {
-      const tierRef = doc(db, 'events', curated.id, 'tiers', `${curated.id}-tier-${idx}`);
-      batch.set(tierRef, {
-        ...tier,
-        eventId: curated.id,
-        soldCount: 0,
-        lastBookingId: '',
-      });
-    });
-    await batch.commit();
-    return true;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `events/${eventId}`);
   }
 }
 

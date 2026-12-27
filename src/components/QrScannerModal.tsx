@@ -44,6 +44,7 @@ export function QrScannerModal({
   const [lookupLoading, setLookupLoading] = useState(false);
   const [manualCode, setManualCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [feedback, setFeedback] = useState('');
 
   const stopCamera = useCallback(() => {
@@ -65,6 +66,7 @@ export function QrScannerModal({
       setDecodedCode(bookingCode);
       setDecodedEventId(eventId);
       setRemoteBooking(null);
+      setConfirmDelete(false);
       setFeedback('');
       setCameraError('');
       stopCamera();
@@ -106,6 +108,7 @@ export function QrScannerModal({
     setDecodedCode('');
     setDecodedEventId(null);
     setRemoteBooking(null);
+    setConfirmDelete(false);
     setFeedback('');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraError('Camera access is not available in this browser. Upload a QR screenshot instead.');
@@ -168,10 +171,9 @@ export function QrScannerModal({
     if (!decodedCode || localMatchedBooking || !onLookupBookingByCode) return;
     let cancelled = false;
     setLookupLoading(true);
-    void onLookupBookingByCode(
-      decodedCode,
-      selectedEventScope !== 'all' ? selectedEventScope : undefined
-    )
+    // Look up across all organizer events so passes from another event display
+    // an explicit "Wrong Event" warning instead of "No pass found".
+    void onLookupBookingByCode(decodedCode)
       .then((found) => {
         if (!cancelled) setRemoteBooking(found);
       })
@@ -186,7 +188,7 @@ export function QrScannerModal({
     return () => {
       cancelled = true;
     };
-  }, [decodedCode, localMatchedBooking, onLookupBookingByCode, selectedEventScope]);
+  }, [decodedCode, localMatchedBooking, onLookupBookingByCode]);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -200,29 +202,39 @@ export function QrScannerModal({
     }
     const reader = new FileReader();
     reader.onerror = () => {
-      setCameraError('Could not read that image file. Please try another QR screenshot.');
+      if (isMountedRef.current) {
+        setCameraError('Could not read that image file. Please try another QR screenshot.');
+      }
     };
     reader.onload = () => {
+      if (!isMountedRef.current) return;
       const img = new Image();
       img.onerror = () => {
-        setCameraError('That file could not be loaded as an image. Please upload a PNG or JPG QR screenshot.');
+        if (isMountedRef.current) {
+          setCameraError('That file could not be loaded as an image. Please upload a PNG or JPG QR screenshot.');
+        }
       };
       img.onload = () => {
-        const scale = Math.min(1, MAX_QR_CANVAS_DIM / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = canvasRef.current || document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, width, height);
-        const imageData = ctx.getImageData(0, 0, width, height);
-        const qr = jsQR(imageData.data, width, height, { inversionAttempts: 'attemptBoth' });
-        if (qr && qr.data) {
-          handleDecodedRaw(qr.data);
-        } else {
-          setCameraError('No valid QR code detected in that image. Try a clearer crop of the pass QR.');
+        if (!isMountedRef.current) return;
+        try {
+          const scale = Math.min(1, MAX_QR_CANVAS_DIM / Math.max(img.width, img.height));
+          const width = Math.max(1, Math.round(img.width * scale));
+          const height = Math.max(1, Math.round(img.height * scale));
+          const canvas = canvasRef.current || document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.drawImage(img, 0, 0, width, height);
+          const imageData = ctx.getImageData(0, 0, width, height);
+          const qr = jsQR(imageData.data, width, height, { inversionAttempts: 'attemptBoth' });
+          if (qr && qr.data) {
+            handleDecodedRaw(qr.data);
+          } else {
+            setCameraError('No valid QR code detected in that image. Try a clearer crop of the pass QR.');
+          }
+        } catch {
+          setCameraError('Could not decode that image file. Please upload a clean PNG or JPG QR screenshot.');
         }
       };
       img.src = String(reader.result);
@@ -564,15 +576,35 @@ export function QrScannerModal({
                       </button>
                     )}
                     {onDeleteBooking && matchedBooking.status !== 'checked_in' && !eventMismatchMessage && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={handleDeleteClick}
-                        className="inline-flex items-center justify-center gap-1.5 border border-[#FF6B8B]/40 text-[#FF6B8B] px-3 py-2 text-xs hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        Delete
-                      </button>
+                      confirmDelete ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={handleDeleteClick}
+                            className="bg-[#FF6B8B] text-[#14091E] px-3 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            {busy ? 'Deleting…' : 'Confirm Delete'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(false)}
+                            className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] px-1.5 cursor-pointer"
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setConfirmDelete(true)}
+                          className="inline-flex items-center justify-center gap-1.5 border border-[#FF6B8B]/40 text-[#FF6B8B] px-3 py-2 text-xs hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          Delete
+                        </button>
+                      )
                     )}
                   </div>
 

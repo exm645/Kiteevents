@@ -146,7 +146,7 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
               <button
                 type="button"
                 onClick={handleCopy}
-                className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#F3BF48] hover:text-[#F8D477] transition-colors cursor-pointer"
+                className="print:hidden mt-2 inline-flex items-center gap-1.5 text-xs text-[#F3BF48] hover:text-[#F8D477] transition-colors cursor-pointer"
               >
                 {copied ? (
                   <>

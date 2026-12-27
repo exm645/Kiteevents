@@ -1,5 +1,7 @@
 # Technical Debt Register — JASHNIKA EVENTS
 
+> **Historical Snapshot Notice:** This document was originally audited against baseline commit `898fc67`. Since then, PRs #1–#3 and subsequent fixes resolved several cited items (public pricing, TBA mode, hash routing, legal & partner views, payment gateway plugin in `manual_preview` mode, WebP image compression, `firebase.json` + `firestore.indexes.json`, hardened `firestore.rules` with `isStaff()` claims and `highlights[0..7]` validation, removal of `DRAFT_firestore.rules` and `ensureCuratedEventPublished`, formula-safe CSV export, PII-free `handleFirestoreError`, and removal of unused legacy packages). See [`../README.md`](../README.md) and [`../SECURITY.md`](../SECURITY.md) for current state.
+
 Tracks verified architectural, maintainability, tooling, and process debt at commit `898fc67`. Corresponding actionable items live in [`TODO.md`](../TODO.md).
 
 ## Debt Summary
