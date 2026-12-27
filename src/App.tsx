@@ -251,12 +251,19 @@ function JashnikaApp() {
 
   const selectedEvent = useMemo(() => {
     if (!selectedEventId) return null;
-    return (
+    const exact =
       visibleEvents.find((e) => e.id === selectedEventId) ??
-      organizerEvents.find((e) => e.id === selectedEventId) ??
-      null
-    );
-  }, [selectedEventId, visibleEvents, organizerEvents]);
+      organizerEvents.find((e) => e.id === selectedEventId);
+    if (exact) return exact;
+    if (selectedEventId === KITE_FESTIVAL_ID && !catalogLoading) {
+      return (
+        visibleEvents.find((e) => e.category === 'festival') ??
+        previewBundle.events.find((e) => e.id === KITE_FESTIVAL_ID) ??
+        null
+      );
+    }
+    return null;
+  }, [selectedEventId, visibleEvents, organizerEvents, catalogLoading, previewBundle.events]);
   const selectedEventIsPreview = Boolean(selectedEvent?.isPreview);
 
   const loadCatalog = useCallback(async (silent = false) => {
@@ -346,20 +353,22 @@ function JashnikaApp() {
     }
   }, [authReady, user, activeView, catalogLoading, catalogError, cloudEvents, previewBundle.events, loadMyBookings, loadOrganizerData]);
 
-  // Live tier subscription only when viewing a cloud event detail
+  // Live tier subscription only when viewing a resolved cloud event detail
+  const resolvedEventId = selectedEvent?.id ?? null;
   useEffect(() => {
-    if (activeView !== 'detail' || !selectedEventId) {
+    if (activeView !== 'detail' || !resolvedEventId) {
       setActiveTiers([]);
+      setTiersLoading(false);
       return;
     }
     if (selectedEventIsPreview) {
-      setActiveTiers(previewBundle.tiersByEvent[selectedEventId] ?? []);
+      setActiveTiers(previewBundle.tiersByEvent[resolvedEventId] ?? []);
       setTiersLoading(false);
       return;
     }
     setTiersLoading(true);
     const unsubscribe = subscribeEventTiers(
-      selectedEventId,
+      resolvedEventId,
       (tiers) => {
         setActiveTiers(tiers);
         setTiersLoading(false);
@@ -370,7 +379,7 @@ function JashnikaApp() {
       }
     );
     return unsubscribe;
-  }, [activeView, selectedEventId, selectedEventIsPreview, previewBundle.tiersByEvent, notify]);
+  }, [activeView, resolvedEventId, selectedEventIsPreview, previewBundle.tiersByEvent, notify]);
 
   useEffect(() => {
     let route: AppRoute;
@@ -973,16 +982,22 @@ function JashnikaApp() {
           )}
 
           {activeView === 'detail' && !selectedEvent && (
-            <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-20 text-center">
-              <h1 className="font-display text-3xl text-[#F6F1F8] mb-3">Event not found</h1>
-              <button
-                type="button"
-                onClick={() => handleNavigate('program')}
-                className="bg-[#E00087] hover:bg-[#F51D9E] text-white px-6 py-2.5 text-xs font-semibold cursor-pointer"
-              >
-                Return to Events
-              </button>
-            </div>
+            catalogLoading ? (
+              <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
+                <div className="h-[460px] bg-[#281035] animate-pulse border border-[#F6F1F8]/10" />
+              </div>
+            ) : (
+              <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-20 text-center">
+                <h1 className="font-display text-3xl text-[#F6F1F8] mb-3">Event not found</h1>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('program')}
+                  className="bg-[#E00087] hover:bg-[#F51D9E] text-white px-6 py-2.5 text-xs font-semibold cursor-pointer"
+                >
+                  Return to Events
+                </button>
+              </div>
+            )
           )}
 
           {activeView === 'partners' && (
