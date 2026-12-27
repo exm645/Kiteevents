@@ -9,6 +9,7 @@ import { MyTicketsView } from './components/MyTicketsView';
 import { OrganizerConsoleView } from './components/OrganizerConsoleView';
 import { DigitalPassModal } from './components/DigitalPassModal';
 import { buildPreviewEvents } from './lib/seedData';
+import { BRAND_NAME, BRAND_TAGLINE, DEFAULT_CITY, DEFAULT_ORGANIZER_NAME } from './lib/domain';
 import {
   cancelBookingTransaction,
   checkIfProgramSeeded,
@@ -20,9 +21,13 @@ import {
   fetchOrganizerBookings,
   fetchOrganizerEvents,
   fetchPublishedEvents,
+  fetchQueries,
+  issueBookingRefund,
   saveEventWithTiers,
   seedCuratedProgramOnce,
+  submitQuery,
   subscribeEventTiers,
+  updateQueryStatus,
 } from './lib/firestoreService';
 import { parseFriendlyError } from './lib/firestoreError';
 import type {
@@ -30,10 +35,12 @@ import type {
   EventDraftInput,
   EventFilters,
   EventRecord,
+  QueryDraftInput,
+  QueryRecord,
   TicketTier,
 } from './types';
 
-function VesperaApp() {
+function JashnikaApp() {
   const { user, authReady, signingIn, signInWithGoogle, logout } = useAuth();
   const { notify } = useToast();
 
@@ -60,13 +67,27 @@ function VesperaApp() {
 
   const [organizerEvents, setOrganizerEvents] = useState<EventRecord[]>([]);
   const [organizerBookings, setOrganizerBookings] = useState<BookingRecord[]>([]);
+  const [queries, setQueries] = useState<QueryRecord[]>([]);
   const [organizerLoading, setOrganizerLoading] = useState(false);
   const [programAlreadySeeded, setProgramAlreadySeeded] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [signInError, setSignInError] = useState('');
+  const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+
+  // Google Maps Platform Case A (GHP / Demo Key) quota banner listener
+  useEffect(() => {
+    const onQuota = () => setMapsQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuota);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
+  }, []);
 
   const isPreviewCatalog = cloudEvents.length === 0;
-  const visibleEvents = isPreviewCatalog ? previewBundle.events : cloudEvents;
+  const visibleEvents = useMemo(() => {
+    if (cloudEvents.length === 0) return previewBundle.events;
+    const cloudIds = new Set(cloudEvents.map((e) => e.id));
+    const missingJaipurShowcase = previewBundle.events.filter((e) => !cloudIds.has(e.id));
+    return [...cloudEvents, ...missingJaipurShowcase];
+  }, [cloudEvents, previewBundle.events]);
 
   const selectedEvent = useMemo(() => {
     if (!selectedEventId) return null;
@@ -100,7 +121,7 @@ function VesperaApp() {
       const items = await fetchAttendeeBookings(uid);
       setMyBookings(items);
     } catch (err) {
-      notify(parseFriendlyError(err, 'Unable to load your bookings.'), 'error');
+      notify(parseFriendlyError(err, 'Unable to load your passes.'), 'error');
     } finally {
       setMyBookingsLoading(false);
     }
@@ -109,14 +130,16 @@ function VesperaApp() {
   const loadOrganizerData = useCallback(async (uid: string) => {
     setOrganizerLoading(true);
     try {
-      const [evList, bkgList, seededFlag] = await Promise.all([
+      const [evList, bkgList, seededFlag, qryList] = await Promise.all([
         fetchOrganizerEvents(uid),
         fetchOrganizerBookings(uid),
         checkIfProgramSeeded(),
+        fetchQueries().catch(() => [] as QueryRecord[]),
       ]);
       setOrganizerEvents(evList);
       setOrganizerBookings(bkgList);
       setProgramAlreadySeeded(seededFlag);
+      setQueries(qryList);
     } catch (err) {
       notify(parseFriendlyError(err, 'Unable to load organizer data.'), 'error');
     } finally {
@@ -130,6 +153,7 @@ function VesperaApp() {
       setMyBookings([]);
       setOrganizerEvents([]);
       setOrganizerBookings([]);
+      setQueries([]);
       setProgramAlreadySeeded(false);
       return;
     }
@@ -160,7 +184,7 @@ function VesperaApp() {
       },
       (err) => {
         setTiersLoading(false);
-        notify(parseFriendlyError(err, 'Failed to sync live seating availability.'), 'error');
+        notify(parseFriendlyError(err, 'Failed to sync live pass availability.'), 'error');
       }
     );
     return unsubscribe;
@@ -181,7 +205,7 @@ function VesperaApp() {
     try {
       const signedUser = await signInWithGoogle();
       if (signedUser) {
-        notify(`Welcome, ${signedUser.displayName?.split(' ')[0] || 'Guest'}.`, 'success');
+        notify(`Welcome to ${BRAND_NAME}, ${signedUser.displayName?.split(' ')[0] || 'Guest'}.`, 'success');
       }
     } catch (err) {
       const message = parseFriendlyError(err, 'Google Sign-In did not complete.');
@@ -193,7 +217,7 @@ function VesperaApp() {
   const handleSignOut = useCallback(async () => {
     try {
       await logout();
-      notify('Signed out of Vespera.', 'info');
+      notify(`Signed out of ${BRAND_NAME}.`, 'info');
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not sign out cleanly. Please refresh the page.'), 'error');
     }
@@ -224,7 +248,7 @@ function VesperaApp() {
           attendeeEmail: params.attendeeEmail,
         });
         setActivePass(booking);
-        notify(`Reservation ${booking.bookingCode} confirmed.`, 'success');
+        notify(`Pass ${booking.bookingCode} confirmed.`, 'success');
         void loadCatalog();
         if (myBookings.length > 0) void loadMyBookings(user.uid);
       } finally {
@@ -238,15 +262,68 @@ function VesperaApp() {
     async (booking: BookingRecord) => {
       if (!user) return;
       try {
-        await cancelBookingTransaction(booking);
-        notify(`Reservation ${booking.bookingCode} cancelled and seats released.`, 'info');
+        await cancelBookingTransaction(booking, 'attendee');
+        notify(`Pass ${booking.bookingCode} cancelled. Refund requested.`, 'info');
         void Promise.all([loadMyBookings(user.uid), loadCatalog()]);
       } catch (err) {
-        notify(parseFriendlyError(err, 'Could not cancel reservation.'), 'error');
+        notify(parseFriendlyError(err, 'Could not cancel pass.'), 'error');
         throw err;
       }
     },
     [user, notify, loadMyBookings, loadCatalog]
+  );
+
+  const handleAdminCancelRefund = useCallback(
+    async (booking: BookingRecord) => {
+      if (!user) return;
+      try {
+        await cancelBookingTransaction(booking, 'organizer');
+        notify(`Pass ${booking.bookingCode} cancelled and refunded.`, 'info');
+        await Promise.all([loadOrganizerData(user.uid), loadCatalog()]);
+      } catch (err) {
+        notify(parseFriendlyError(err, 'Could not cancel & refund pass.'), 'error');
+      }
+    },
+    [user, notify, loadOrganizerData, loadCatalog]
+  );
+
+  const handleIssueRefund = useCallback(
+    async (booking: BookingRecord) => {
+      if (!user) return;
+      try {
+        await issueBookingRefund(booking);
+        notify(`Refund issued for ${booking.bookingCode}.`, 'success');
+        await loadOrganizerData(user.uid);
+      } catch (err) {
+        notify(parseFriendlyError(err, 'Could not issue refund.'), 'error');
+      }
+    },
+    [user, notify, loadOrganizerData]
+  );
+
+  const handleSubmitQuery = useCallback(
+    async (draft: QueryDraftInput) => {
+      await submitQuery(draft);
+      notify('Your query has been sent to our Lalkothi desk.', 'success');
+      if (user && activeView === 'organizer') {
+        void loadOrganizerData(user.uid);
+      }
+    },
+    [notify, user, activeView, loadOrganizerData]
+  );
+
+  const handleToggleQueryStatus = useCallback(
+    async (queryId: string, nextStatus: 'open' | 'resolved') => {
+      if (!user) return;
+      try {
+        await updateQueryStatus(queryId, nextStatus);
+        notify(nextStatus === 'resolved' ? 'Query marked resolved.' : 'Query reopened.', 'info');
+        await loadOrganizerData(user.uid);
+      } catch (err) {
+        notify(parseFriendlyError(err, 'Could not update query status.'), 'error');
+      }
+    },
+    [user, notify, loadOrganizerData]
   );
 
   const handleSeedSampleProgram = useCallback(async () => {
@@ -255,14 +332,14 @@ function VesperaApp() {
     try {
       const res = await seedCuratedProgramOnce(user.uid);
       if (res.alreadySeeded) {
-        notify('Sample season program is already published in Cloud Firestore.', 'info');
+        notify('Jashnika Events demo catalog is already published in Cloud Firestore.', 'info');
       } else {
-        notify('Published 6 curated evenings to Cloud Firestore.', 'success');
+        notify('Published 6 Lalkothi, Jaipur events including Kite Festival 2027!', 'success');
       }
       setProgramAlreadySeeded(true);
       await Promise.all([loadCatalog(), loadOrganizerData(user.uid)]);
     } catch (err) {
-      notify(parseFriendlyError(err, 'Unable to publish sample program.'), 'error');
+      notify(parseFriendlyError(err, 'Unable to publish demo events.'), 'error');
     } finally {
       setSeeding(false);
     }
@@ -314,6 +391,26 @@ function VesperaApp() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#0B0B0D] text-[#F4EFE6] overflow-x-clip">
+      {mapsQuotaExceeded && (
+        <div
+          role="alert"
+          className="sticky top-0 z-50 bg-amber-50 border-b border-amber-300 text-amber-950 px-5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2"
+        >
+          <span>
+            Google Maps demo key quota reached. Switch to your own Google Cloud project API key to
+            keep live map tiles active.
+          </span>
+          <a
+            href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold underline whitespace-nowrap"
+          >
+            Resolve Quota
+          </a>
+        </div>
+      )}
+
       <Header
         activeView={activeView}
         user={user}
@@ -354,6 +451,7 @@ function VesperaApp() {
             onSelectEvent={handleSelectEvent}
             onOpenOrganizer={() => handleNavigate('organizer')}
             onSignIn={handleSignIn}
+            onSubmitQuery={handleSubmitQuery}
           />
         )}
 
@@ -380,7 +478,7 @@ function VesperaApp() {
               onClick={() => handleNavigate('program')}
               className="bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold cursor-pointer"
             >
-              Return to Program
+              Return to Events
             </button>
           </div>
         )}
@@ -406,6 +504,7 @@ function VesperaApp() {
             signingIn={signingIn}
             events={organizerEvents}
             bookings={organizerBookings}
+            queries={queries}
             loading={organizerLoading}
             programAlreadySeeded={programAlreadySeeded}
             seeding={seeding}
@@ -415,48 +514,71 @@ function VesperaApp() {
             onFetchEventTiers={fetchEventTiers}
             onDeleteEvent={handleDeleteEvent}
             onCheckIn={handleCheckIn}
+            onAdminCancelRefund={handleAdminCancelRefund}
+            onIssueRefund={handleIssueRefund}
+            onToggleQueryStatus={handleToggleQueryStatus}
             onPreviewEvent={handleSelectEvent}
           />
         )}
       </main>
 
       <footer className="border-t border-[#F4EFE6]/10 bg-[#0B0B0D] mt-auto">
-        <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-          <div>
-            <p className="font-display text-2xl tracking-[0.06em] text-[#F4EFE6]">Vespera</p>
-            <p className="text-xs text-[#6E6A61] mt-1">
-              © {new Date().getFullYear()} Vespera Cultural House. All rights reserved.
-            </p>
+        <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-10 space-y-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+            <div>
+              <p className="font-display text-2xl tracking-[0.08em] text-[#F4EFE6]">{BRAND_NAME}</p>
+              <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#D4AF6A] mt-1">
+                {BRAND_TAGLINE}
+              </p>
+              <p className="text-xs text-[#A39E93] mt-1.5">
+                Event Organizer: {DEFAULT_ORGANIZER_NAME} · {DEFAULT_CITY}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-6 text-xs text-[#A39E93]">
+              <button
+                type="button"
+                onClick={() => handleNavigate('program')}
+                className="hover:text-[#F4EFE6] transition-colors cursor-pointer"
+              >
+                Events
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNavigate('program', 'calendar')}
+                className="hover:text-[#F4EFE6] transition-colors cursor-pointer"
+              >
+                Calendar
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNavigate('program', 'venue-query')}
+                className="hover:text-[#F4EFE6] transition-colors cursor-pointer"
+              >
+                Map &amp; Query
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNavigate('tickets')}
+                className="hover:text-[#F4EFE6] transition-colors cursor-pointer"
+              >
+                My Passes
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNavigate('organizer')}
+                className="hover:text-[#F4EFE6] transition-colors cursor-pointer"
+              >
+                Organizer
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-6 text-xs text-[#A39E93]">
-            <button
-              type="button"
-              onClick={() => handleNavigate('program')}
-              className="hover:text-[#F4EFE6] transition-colors cursor-pointer"
-            >
-              Program
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('program', 'calendar')}
-              className="hover:text-[#F4EFE6] transition-colors cursor-pointer"
-            >
-              Calendar
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('tickets')}
-              className="hover:text-[#F4EFE6] transition-colors cursor-pointer"
-            >
-              My Tickets
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('organizer')}
-              className="hover:text-[#F4EFE6] transition-colors cursor-pointer"
-            >
-              Organizer Console
-            </button>
+
+          <div className="pt-5 border-t border-[#F4EFE6]/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6E6A61]">
+            <p>© {new Date().getFullYear()} {BRAND_NAME}. All rights reserved.</p>
+            <p className="text-[#D5CFC3] font-medium">
+              Developed by <span className="text-[#D4AF6A]">Rahul Yadav</span>{' '}
+              <span className="jashnika-heart" role="img" aria-label="heart">❤️</span>
+            </p>
           </div>
         </div>
       </footer>
@@ -477,7 +599,7 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <ToastProvider>
-          <VesperaApp />
+          <JashnikaApp />
         </ToastProvider>
       </AuthProvider>
     </ErrorBoundary>

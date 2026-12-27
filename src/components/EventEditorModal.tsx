@@ -85,33 +85,26 @@ export function EventEditorModal({
       title: '',
       subtitle: '',
       organizerName: defaultOrganizerName,
-      category: 'concert',
-      city: 'Mumbai',
-      venue: '',
-      dressCode: 'Evening smart',
+      category: 'festival',
+      city: 'Lalkothi, Jaipur',
+      venue: 'Lalkothi Heritage Ground',
+      dressCode: 'Traditional festive or party chic',
       startAt: toLocalDatetimeValue(),
-      doorsAt: '6:30 PM',
-      durationLabel: '2 hours',
+      doorsAt: '6:00 PM',
+      durationLabel: '4 hours',
       status: 'published',
-      artworkKey: 'candlelight',
+      artworkKey: 'kite',
       featured: false,
       summary: '',
       programNotes: '',
       highlightsText: '',
       tiers: [
         {
-          name: 'Patron Box',
-          description: 'Priority elevated seating with reception access.',
-          price: '8500',
-          capacity: '30',
-          maxPerOrder: '4',
-        },
-        {
-          name: 'Orchestra Stalls',
-          description: 'Center main-hall seating.',
-          price: '3500',
-          capacity: '120',
-          maxPerOrder: '6',
+          name: 'General Entry Pass',
+          description: 'Full event access, welcome refreshment, and live entertainment.',
+          price: '500',
+          capacity: '200',
+          maxPerOrder: '10',
         },
       ],
     };
@@ -249,6 +242,11 @@ export function EventEditorModal({
                 onChange={(e) => setDraft({ ...draft, category: e.target.value as EventCategory })}
                 className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
               >
+                <option value="festival">Kite Festival</option>
+                <option value="wedding">Wedding</option>
+                <option value="birthday">Birthday</option>
+                <option value="farewell">Farewell Party</option>
+                <option value="friends">Friends Party</option>
                 <option value="concert">Concert</option>
                 <option value="gala">Gala</option>
                 <option value="cultural">Cultural Showcase</option>

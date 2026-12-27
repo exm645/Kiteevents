@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Ticket, ArrowRight, RefreshCw } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import { formatEventDate, formatEventTime, formatINR } from '../lib/domain';
+import { BRAND_NAME, formatEventDate, formatEventTime, formatINR } from '../lib/domain';
 import type { BookingRecord } from '../types';
 
 interface MyTicketsViewProps {
@@ -50,24 +50,24 @@ export function MyTicketsView({
   if (!user) {
     return (
       <section className="max-w-[1440px] mx-auto px-5 md:px-10 py-20 md:py-28">
-        <div className="max-w-xl mx-auto border border-[#F4EFE6]/12 bg-[#121216] p-8 md:p-12 text-center">
+        <div className="max-w-xl mx-auto border border-[#F4EFE6]/12 bg-[#121216] p-8 md:p-12 text-center jashnika-reveal">
           <Ticket className="w-8 h-8 text-[#D4AF6A] mx-auto mb-5" aria-hidden="true" />
-          <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.16em] mb-3">
-            Patron Pass Wallet
+          <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.16em] mb-3 uppercase">
+            {BRAND_NAME} Pass Wallet
           </p>
           <h1 className="font-display text-3xl md:text-4xl text-[#F4EFE6] mb-3">
-            Sign in to access your tickets
+            Sign in to access your passes
           </h1>
           <p className="text-sm text-[#A39E93] leading-relaxed mb-8">
-            Your confirmed reservations, QR entry passes, and booking receipts are stored
-            privately in your Vespera cloud account across every device.
+            Your confirmed bookings, scannable QR passes, cancellations, and refund statuses are
+            stored securely in your account across every device.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <button
               type="button"
               onClick={onSignIn}
               disabled={signingIn}
-              className="bg-[#D4AF6A] text-[#0B0B0D] px-7 py-3 text-sm font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
+              className="jashnika-btn-gold bg-[#D4AF6A] text-[#0B0B0D] px-7 py-3 text-sm font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
             >
               {signingIn ? 'Signing In…' : 'Sign In with Google'}
             </button>
@@ -76,7 +76,7 @@ export function MyTicketsView({
               onClick={onBrowseProgram}
               className="text-sm text-[#A39E93] hover:text-[#F4EFE6] border-b border-[#F4EFE6]/20 pb-0.5 transition-colors cursor-pointer"
             >
-              Browse Program
+              Explore Events
             </button>
           </div>
         </div>
@@ -88,11 +88,11 @@ export function MyTicketsView({
     <section className="max-w-[1440px] mx-auto px-5 md:px-10 py-10 md:py-16">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 pb-8 border-b border-[#F4EFE6]/10 mb-10">
         <div>
-          <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.14em] mb-2">
-            Patron Pass Wallet
+          <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.14em] uppercase mb-2">
+            Guest Pass Wallet
           </p>
           <h1 className="font-display text-4xl md:text-5xl font-medium text-[#F4EFE6]">
-            My Tickets
+            My Passes
           </h1>
           <p className="text-sm text-[#A39E93] mt-2">
             Signed in as {user.email}
@@ -126,7 +126,7 @@ export function MyTicketsView({
           <button
             type="button"
             onClick={onRefresh}
-            aria-label="Refresh tickets"
+            aria-label="Refresh passes"
             className="inline-flex items-center gap-2 border border-[#F4EFE6]/15 px-3.5 py-2 text-xs text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -144,19 +144,19 @@ export function MyTicketsView({
       ) : filteredBookings.length === 0 ? (
         <div className="py-16 px-6 text-center border border-[#F4EFE6]/10 bg-[#121216]">
           <h2 className="font-display text-2xl text-[#F4EFE6] mb-2">
-            {bookings.length === 0 ? 'No reservations yet' : 'No passes match this filter'}
+            {bookings.length === 0 ? 'No passes reserved yet' : 'No passes match this filter'}
           </h2>
           <p className="text-sm text-[#A39E93] mb-6 max-w-md mx-auto">
             {bookings.length === 0
-              ? 'When you reserve seats for a concert, gala, or cultural showcase, your digital QR passes will appear here.'
-              : 'Switch to All to review your full booking history.'}
+              ? 'When you reserve passes for Kite Festival 2027, weddings, birthdays, farewells, or friends parties, your QR passes will appear here.'
+              : 'Switch to All to review your full booking & refund history.'}
           </p>
           <button
             type="button"
             onClick={bookings.length === 0 ? onBrowseProgram : () => setFilter('all')}
             className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold hover:bg-[#E2C48A] transition-colors cursor-pointer"
           >
-            {bookings.length === 0 ? 'Explore Upcoming Evenings' : 'Show All Passes'}
+            {bookings.length === 0 ? 'Explore Upcoming Events' : 'Show All Passes'}
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
@@ -167,13 +167,21 @@ export function MyTicketsView({
               booking.status === 'checked_in'
                 ? 'Checked In'
                 : booking.status === 'cancelled'
-                  ? 'Cancelled'
+                  ? booking.refundStatus === 'refunded'
+                    ? 'Cancelled · Refunded'
+                    : booking.refundStatus === 'requested'
+                      ? 'Refund Requested'
+                      : 'Cancelled'
                   : 'Confirmed';
             const statusColor =
               booking.status === 'checked_in'
                 ? 'text-[#7FB08E]'
                 : booking.status === 'cancelled'
-                  ? 'text-[#D16B6B]'
+                  ? booking.refundStatus === 'refunded'
+                    ? 'text-[#7FB08E]'
+                    : booking.refundStatus === 'requested'
+                      ? 'text-[#D9A441]'
+                      : 'text-[#D16B6B]'
                   : 'text-[#D4AF6A]';
             return (
               <article
@@ -205,7 +213,7 @@ export function MyTicketsView({
 
                 <div className="md:col-span-3 text-xs text-[#A39E93]">
                   <p className="text-[#F4EFE6] font-medium">
-                    {booking.tierName} · {booking.quantity} seat{booking.quantity > 1 ? 's' : ''}
+                    {booking.tierName} · {booking.quantity} pass{booking.quantity > 1 ? 'es' : ''}
                   </p>
                   <p className="font-mono tabular-nums mt-0.5">{formatINR(booking.totalAmount)}</p>
                 </div>
@@ -216,7 +224,7 @@ export function MyTicketsView({
                     onClick={() => onOpenPass(booking)}
                     className="inline-flex items-center gap-1.5 border border-[#D4AF6A]/60 text-[#D4AF6A] px-4 py-2 text-xs font-medium hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    Open Pass
+                    {booking.status === 'confirmed' ? 'Manage Pass' : 'View Details'}
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>

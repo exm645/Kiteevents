@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Copy, Check, Printer, X, AlertTriangle } from 'lucide-react';
 import { PassQrCode } from './PassQrCode';
-import { formatEventDate, formatEventTime, formatINR } from '../lib/domain';
+import { BRAND_NAME, formatEventDate, formatEventTime, formatINR, formatRefundLabel } from '../lib/domain';
 import type { BookingRecord } from '../types';
 
 interface DigitalPassModalProps {
@@ -43,8 +43,16 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
     booking.status === 'checked_in'
       ? { label: 'Checked In', color: 'text-[#7FB08E]' }
       : booking.status === 'cancelled'
-        ? { label: 'Cancelled', color: 'text-[#D16B6B]' }
-        : { label: 'Confirmed Reservation', color: 'text-[#D4AF6A]' };
+        ? {
+            label:
+              booking.refundStatus === 'refunded'
+                ? 'Cancelled · Refunded'
+                : booking.refundStatus === 'requested'
+                  ? 'Cancelled · Refund Requested'
+                  : 'Cancelled',
+            color: booking.refundStatus === 'refunded' ? 'text-[#7FB08E]' : 'text-[#D16B6B]',
+          }
+        : { label: 'Confirmed Pass', color: 'text-[#D4AF6A]' };
 
   return (
     <div
@@ -53,10 +61,10 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
       aria-modal="true"
       aria-labelledby="digital-pass-title"
     >
-      <div className="relative w-full max-w-2xl bg-[#121216] border border-[#D4AF6A]/35 shadow-2xl my-auto">
+      <div className="relative w-full max-w-2xl bg-[#121216] border border-[#D4AF6A]/40 shadow-2xl my-auto jashnika-modal-in">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#F4EFE6]/10">
           <p className="font-mono text-xs tracking-[0.18em] uppercase text-[#D4AF6A]">
-            Vespera Digital Pass
+            {BRAND_NAME} · Digital Pass
           </p>
           <button
             type="button"
@@ -93,9 +101,9 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#6E6A61] mb-1">Seating Tier</dt>
+                  <dt className="text-xs text-[#6E6A61] mb-1">Pass Tier</dt>
                   <dd className="text-[#F4EFE6]">
-                    {booking.tierName} · {booking.quantity} seat{booking.quantity > 1 ? 's' : ''}
+                    {booking.tierName} · {booking.quantity} pass{booking.quantity > 1 ? 'es' : ''}
                   </dd>
                 </div>
                 <div>
@@ -103,9 +111,15 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
                   <dd className="text-[#F4EFE6] truncate">{booking.attendeeName}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#6E6A61] mb-1">Reservation Total</dt>
+                  <dt className="text-xs text-[#6E6A61] mb-1">
+                    {booking.status === 'cancelled' ? 'Refund Amount' : 'Reservation Total'}
+                  </dt>
                   <dd className="font-mono text-[#F4EFE6] tabular-nums">
-                    {formatINR(booking.totalAmount)}
+                    {formatINR(
+                      booking.status === 'cancelled'
+                        ? (booking.refundAmount ?? booking.totalAmount)
+                        : booking.totalAmount
+                    )}
                   </dd>
                 </div>
               </dl>
@@ -137,7 +151,7 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
           </div>
 
           <div className="mt-6 pt-5 border-t border-[#F4EFE6]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#A39E93]">
-            <span>Simulated settlement — present this code at the venue box office desk.</span>
+            <span>Present this QR pass at the venue entry gate for quick check-in.</span>
             <span className="font-mono tabular-nums">Includes 4% fee + 18% GST</span>
           </div>
         </div>
@@ -148,7 +162,7 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
               <div className="flex items-center gap-3 flex-wrap">
                 <span className="inline-flex items-center gap-1.5 text-xs text-[#D16B6B]">
                   <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-                  Release {booking.quantity} seat{booking.quantity > 1 ? 's' : ''}?
+                  Cancel &amp; request {formatINR(booking.totalAmount)} refund?
                 </span>
                 <button
                   type="button"
@@ -156,7 +170,7 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
                   disabled={cancelling}
                   className="bg-[#D16B6B] text-[#0B0B0D] px-3 py-1.5 text-xs font-semibold hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer"
                 >
-                  {cancelling ? 'Cancelling…' : 'Confirm Cancel'}
+                  {cancelling ? 'Cancelling…' : 'Confirm Cancel & Refund'}
                 </button>
                 <button
                   type="button"
@@ -172,13 +186,13 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
                 onClick={() => setConfirmCancel(true)}
                 className="text-xs text-[#D16B6B] hover:underline cursor-pointer"
               >
-                Cancel Reservation
+                Cancel Pass &amp; Request Refund
               </button>
             )
           ) : (
             <span className="text-xs text-[#6E6A61]">
               {booking.status === 'cancelled'
-                ? 'Seats were released back to inventory.'
+                ? `${formatRefundLabel(booking)} — passes released back to inventory.`
                 : booking.status === 'checked_in'
                   ? 'Pass redeemed at venue entrance.'
                   : 'Present pass on arrival.'}

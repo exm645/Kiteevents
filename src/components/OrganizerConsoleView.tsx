@@ -10,20 +10,29 @@ import {
   Trash2,
   Sparkles,
   Search,
+  QrCode,
+  MessageSquareText,
+  RefreshCcw,
+  CheckCircle2,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
+  BRAND_NAME,
+  DEFAULT_ORGANIZER_NAME,
   buildGuestCsv,
   computeOrganizerMetrics,
+  extractBookingCodeFromQr,
   formatCategoryLabel,
   formatINR,
+  formatRefundLabel,
   formatShortDate,
 } from '../lib/domain';
 import { parseFriendlyError } from '../lib/firestoreError';
-import type { BookingRecord, EventDraftInput, EventRecord, TicketTier } from '../types';
+import type { BookingRecord, EventDraftInput, EventRecord, QueryRecord, TicketTier } from '../types';
 import { EventEditorModal } from './EventEditorModal';
+import { QrScannerModal } from './QrScannerModal';
 
-type ConsoleTab = 'overview' | 'events' | 'guests';
+type ConsoleTab = 'overview' | 'events' | 'guests' | 'queries';
 
 interface OrganizerConsoleViewProps {
   user: User | null;
@@ -31,6 +40,7 @@ interface OrganizerConsoleViewProps {
   signingIn: boolean;
   events: EventRecord[];
   bookings: BookingRecord[];
+  queries: QueryRecord[];
   loading: boolean;
   programAlreadySeeded: boolean;
   seeding: boolean;
@@ -40,6 +50,9 @@ interface OrganizerConsoleViewProps {
   onFetchEventTiers: (eventId: string) => Promise<TicketTier[]>;
   onDeleteEvent: (event: EventRecord) => Promise<void>;
   onCheckIn: (bookingId: string) => Promise<void>;
+  onAdminCancelRefund: (booking: BookingRecord) => Promise<void>;
+  onIssueRefund: (booking: BookingRecord) => Promise<void>;
+  onToggleQueryStatus: (queryId: string, nextStatus: 'open' | 'resolved') => Promise<void>;
   onPreviewEvent: (event: EventRecord) => void;
 }
 
@@ -49,6 +62,7 @@ export function OrganizerConsoleView({
   signingIn,
   events,
   bookings,
+  queries,
   loading,
   programAlreadySeeded,
   seeding,
@@ -58,10 +72,14 @@ export function OrganizerConsoleView({
   onFetchEventTiers,
   onDeleteEvent,
   onCheckIn,
+  onAdminCancelRefund,
+  onIssueRefund,
+  onToggleQueryStatus,
   onPreviewEvent,
 }: OrganizerConsoleViewProps) {
   const [tab, setTab] = useState<ConsoleTab>('overview');
   const [editorOpen, setEditorOpen] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<EventRecord | null>(null);
   const [editingTiers, setEditingTiers] = useState<TicketTier[]>([]);
   const [guestSearch, setGuestSearch] = useState('');
@@ -70,15 +88,18 @@ export function OrganizerConsoleView({
   const [checkInMsg, setCheckInMsg] = useState('');
   const [eventsError, setEventsError] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmCancelBookingId, setConfirmCancelBookingId] = useState<string | null>(null);
+  const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
 
   const metrics = useMemo(() => computeOrganizerMetrics(events, bookings), [events, bookings]);
+  const openQueriesCount = useMemo(() => queries.filter((q) => q.status === 'open').length, [queries]);
 
   const filteredGuests = useMemo(() => {
     const q = guestSearch.trim().toLowerCase();
     return bookings.filter((b) => {
       if (guestEventFilter !== 'all' && b.eventId !== guestEventFilter) return false;
       if (!q) return true;
-      return `${b.bookingCode} ${b.attendeeName} ${b.attendeeEmail} ${b.tierName} ${b.eventTitle}`
+      return `${b.bookingCode} ${b.attendeeName} ${b.attendeeEmail} ${b.tierName} ${b.eventTitle} ${b.refundStatus ?? ''}`
         .toLowerCase()
         .includes(q);
     });
@@ -98,17 +119,17 @@ export function OrganizerConsoleView({
       setEditingTiers(tiers);
       setEditorOpen(true);
     } catch (err) {
-      setEventsError(parseFriendlyError(err, 'Unable to load seating tiers for editing.'));
+      setEventsError(parseFriendlyError(err, 'Unable to load pass tiers for editing.'));
     }
   };
 
   const handleQuickCheckIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    const code = checkInInput.trim().toUpperCase();
+    const code = extractBookingCodeFromQr(checkInInput);
     if (!code) return;
     const match = bookings.find((b) => b.bookingCode.toUpperCase() === code);
     if (!match) {
-      setCheckInMsg(`No reservation found with code ${code}.`);
+      setCheckInMsg(`No pass found with code ${code}.`);
       return;
     }
     if (match.status === 'checked_in') {
@@ -116,11 +137,11 @@ export function OrganizerConsoleView({
       return;
     }
     if (match.status === 'cancelled') {
-      setCheckInMsg(`${match.bookingCode} was cancelled and cannot be admitted.`);
+      setCheckInMsg(`${match.bookingCode} was cancelled (${formatRefundLabel(match)}) and cannot be admitted.`);
       return;
     }
     await onCheckIn(match.id);
-    setCheckInMsg(`Checked in ${match.attendeeName} (${match.quantity} seat${match.quantity > 1 ? 's' : ''}).`);
+    setCheckInMsg(`Checked in ${match.attendeeName} (${match.quantity} pass${match.quantity > 1 ? 'es' : ''}).`);
     setCheckInInput('');
   };
 
@@ -130,7 +151,7 @@ export function OrganizerConsoleView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `vespera-guest-list-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `jashnika-events-guests-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -146,23 +167,23 @@ export function OrganizerConsoleView({
   if (!user) {
     return (
       <section className="max-w-[1440px] mx-auto px-5 md:px-10 py-20 md:py-28">
-        <div className="max-w-xl mx-auto border border-[#F4EFE6]/12 bg-[#121216] p-8 md:p-12 text-center">
+        <div className="max-w-xl mx-auto border border-[#F4EFE6]/12 bg-[#121216] p-8 md:p-12 text-center jashnika-reveal">
           <LayoutDashboard className="w-8 h-8 text-[#D4AF6A] mx-auto mb-5" aria-hidden="true" />
-          <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.16em] mb-3">
-            Curator &amp; Host Workspace
+          <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.16em] uppercase mb-3">
+            {BRAND_NAME} · Organizer Desk
           </p>
           <h1 className="font-display text-3xl md:text-4xl text-[#F4EFE6] mb-3">
             Sign in to open the Organizer Console
           </h1>
           <p className="text-sm text-[#A39E93] leading-relaxed mb-8">
-            Create concerts, galas, and cultural showcases, configure seating tiers, publish the
-            season program to Cloud Firestore, track revenue, and check guests in by pass code.
+            Publish Lalkothi Jaipur events, scan guest QR passes live, cancel bookings &amp; issue
+            refunds, and manage customer inquiries. Organizer: {DEFAULT_ORGANIZER_NAME}.
           </p>
           <button
             type="button"
             onClick={onSignIn}
             disabled={signingIn}
-            className="bg-[#D4AF6A] text-[#0B0B0D] px-7 py-3 text-sm font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
+            className="jashnika-btn-gold bg-[#D4AF6A] text-[#0B0B0D] px-7 py-3 text-sm font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
           >
             {signingIn ? 'Signing In…' : 'Sign In with Google'}
           </button>
@@ -171,23 +192,24 @@ export function OrganizerConsoleView({
     );
   }
 
-  const navItems: { id: ConsoleTab; label: string; icon: typeof LayoutDashboard }[] = [
+  const navItems: { id: ConsoleTab; label: string; icon: typeof LayoutDashboard; badge?: number }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'events', label: 'Events', icon: CalendarRange },
     { id: 'guests', label: 'Guest List', icon: Users },
+    { id: 'queries', label: 'Queries', icon: MessageSquareText, badge: openQueriesCount },
   ];
 
   return (
     <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-8 md:py-12">
       <div className="flex flex-col lg:flex-row gap-8 lg:gap-10">
-        {/* Sidebar Navigation (240px desktop) */}
+        {/* Sidebar Navigation */}
         <aside className="lg:w-60 shrink-0">
           <div className="pb-5 mb-5 border-b border-[#F4EFE6]/10">
-            <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.14em] mb-1">
+            <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.14em] uppercase mb-1">
               Organizer Console
             </p>
             <p className="text-sm text-[#F4EFE6] font-medium truncate">
-              {user.displayName || 'Event Host'}
+              {DEFAULT_ORGANIZER_NAME}
             </p>
             <p className="text-xs text-[#6E6A61] truncate">{user.email}</p>
           </div>
@@ -201,20 +223,36 @@ export function OrganizerConsoleView({
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id)}
-                  className={`inline-flex items-center gap-3 px-3.5 py-2.5 text-sm whitespace-nowrap transition-colors text-left cursor-pointer ${
+                  className={`inline-flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm whitespace-nowrap transition-colors text-left cursor-pointer ${
                     active
                       ? 'bg-[#18181E] text-[#D4AF6A] border border-[#D4AF6A]/40'
                       : 'text-[#A39E93] border border-transparent hover:text-[#F4EFE6] hover:bg-[#121216]'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  {item.label}
+                  <span className="inline-flex items-center gap-3">
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    {item.label}
+                  </span>
+                  {typeof item.badge === 'number' && item.badge > 0 && (
+                    <span className="font-mono text-[11px] bg-[#D4AF6A] text-[#0B0B0D] px-1.5 py-0.5 leading-none font-semibold">
+                      {item.badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </nav>
 
           <div className="mt-6 pt-6 border-t border-[#F4EFE6]/10 space-y-2.5">
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              className="w-full inline-flex items-center justify-center gap-2 border border-[#D4AF6A]/60 text-[#D4AF6A] px-4 py-2.5 text-xs font-semibold hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+              Scan QR Pass
+            </button>
+
             <button
               type="button"
               onClick={handleOpenCreate}
@@ -232,7 +270,7 @@ export function OrganizerConsoleView({
                 className="w-full inline-flex items-center justify-center gap-2 border border-[#F4EFE6]/20 text-[#F4EFE6] px-4 py-2.5 text-xs font-medium hover:border-[#D4AF6A] hover:text-[#D4AF6A] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                {seeding ? 'Publishing…' : 'Load Sample Program'}
+                {seeding ? 'Publishing…' : 'Load Jashnika Demo Events'}
               </button>
             )}
           </div>
@@ -243,25 +281,39 @@ export function OrganizerConsoleView({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#F4EFE6]/10">
             <div>
               <p className="text-xs text-[#A39E93] mb-1">
-                Organizer / <span className="text-[#F4EFE6] capitalize">{tab}</span>
+                {BRAND_NAME} / <span className="text-[#F4EFE6] capitalize">{tab}</span>
               </p>
               <h1 className="font-display text-3xl md:text-4xl font-medium text-[#F4EFE6]">
                 {tab === 'overview'
                   ? 'Box Office Overview'
                   : tab === 'events'
                     ? 'Manage Events'
-                    : 'Guest List & Check-In'}
+                    : tab === 'guests'
+                      ? 'Guest List, QR Check-In & Refunds'
+                      : 'Customer Queries & Inquiries'}
               </h1>
             </div>
-            {tab === 'guests' && filteredGuests.length > 0 && (
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="inline-flex items-center gap-2 border border-[#F4EFE6]/20 px-4 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                Export CSV
-              </button>
+            {tab === 'guests' && (
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setScannerOpen(true)}
+                  className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-4 py-2 text-xs font-semibold hover:bg-[#E2C48A] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                  Scan QR
+                </button>
+                {filteredGuests.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="inline-flex items-center gap-2 border border-[#F4EFE6]/20 px-4 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                    Export CSV
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
@@ -273,17 +325,17 @@ export function OrganizerConsoleView({
             </div>
           ) : tab === 'overview' ? (
             <div className="space-y-8">
-              {/* Flat 4-Column KPI Grid */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Flat KPI Grid with Refund Metrics */}
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="bg-[#121216] border border-[#F4EFE6]/10 p-5">
-                  <p className="text-xs text-[#A39E93] mb-2">Gross Revenue</p>
+                  <p className="text-xs text-[#A39E93] mb-2">Net Revenue</p>
                   <p className="font-mono text-2xl text-[#F4EFE6] tabular-nums">
                     {formatINR(metrics.grossRevenue)}
                   </p>
-                  <p className="text-xs text-[#6E6A61] mt-1">Excludes cancelled orders</p>
+                  <p className="text-xs text-[#6E6A61] mt-1">Excludes cancelled passes</p>
                 </div>
                 <div className="bg-[#121216] border border-[#F4EFE6]/10 p-5">
-                  <p className="text-xs text-[#A39E93] mb-2">Tickets Sold</p>
+                  <p className="text-xs text-[#A39E93] mb-2">Passes Sold</p>
                   <p className="font-mono text-2xl text-[#F4EFE6] tabular-nums">
                     {metrics.ticketsSold}
                     <span className="text-sm text-[#6E6A61]"> / {metrics.totalCapacity}</span>
@@ -293,49 +345,62 @@ export function OrganizerConsoleView({
                   </p>
                 </div>
                 <div className="bg-[#121216] border border-[#F4EFE6]/10 p-5">
-                  <p className="text-xs text-[#A39E93] mb-2">Active Listings</p>
-                  <p className="font-mono text-2xl text-[#F4EFE6] tabular-nums">
-                    {metrics.publishedEvents}
-                    <span className="text-sm text-[#6E6A61]"> / {metrics.totalEvents}</span>
-                  </p>
-                  <p className="text-xs text-[#6E6A61] mt-1">Published programs</p>
-                </div>
-                <div className="bg-[#121216] border border-[#F4EFE6]/10 p-5">
                   <p className="text-xs text-[#A39E93] mb-2">Checked In</p>
-                  <p className="font-mono text-2xl text-[#F4EFE6] tabular-nums">
+                  <p className="font-mono text-2xl text-[#7FB08E] tabular-nums">
                     {metrics.checkedInCount}
                   </p>
-                  <p className="text-xs text-[#6E6A61] mt-1">Redeemed door seats</p>
+                  <p className="text-xs text-[#6E6A61] mt-1">Redeemed gate passes</p>
+                </div>
+                <div className="bg-[#121216] border border-[#F4EFE6]/10 p-5">
+                  <p className="text-xs text-[#A39E93] mb-2">Pending Refunds</p>
+                  <p className="font-mono text-2xl text-[#D9A441] tabular-nums">
+                    {formatINR(metrics.pendingRefunds)}
+                  </p>
+                  <p className="text-xs text-[#6E6A61] mt-1">Requested by guests</p>
+                </div>
+                <div className="bg-[#121216] border border-[#F4EFE6]/10 p-5">
+                  <p className="text-xs text-[#A39E93] mb-2">Total Refunded</p>
+                  <p className="font-mono text-2xl text-[#D16B6B] tabular-nums">
+                    {formatINR(metrics.totalRefunded)}
+                  </p>
+                  <p className="text-xs text-[#6E6A61] mt-1">{metrics.cancelledCount} cancelled orders</p>
+                </div>
+                <div className="bg-[#121216] border border-[#F4EFE6]/10 p-5">
+                  <p className="text-xs text-[#A39E93] mb-2">Open Queries</p>
+                  <p className="font-mono text-2xl text-[#F4EFE6] tabular-nums">
+                    {openQueriesCount}
+                  </p>
+                  <p className="text-xs text-[#6E6A61] mt-1">{queries.length} total inquiries</p>
                 </div>
               </div>
 
               {events.length === 0 ? (
                 <div className="border border-[#F4EFE6]/10 bg-[#121216] p-10 text-center">
                   <h2 className="font-display text-2xl text-[#F4EFE6] mb-2">
-                    Your organizer workspace is empty
+                    Your Lalkothi Jaipur lineup is ready to publish
                   </h2>
                   <p className="text-sm text-[#A39E93] max-w-md mx-auto mb-6">
-                    Create your first event listing or load the curated 6-event Vespera sample
-                    program into Cloud Firestore to start taking real ticket bookings.
+                    Load all 6 curated Jashnika Events (including Kite Festival 2027 on 16 January
+                    2027 with 200 max passes at ₹500) directly into Cloud Firestore.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onClick={handleOpenCreate}
-                      className="bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold hover:bg-[#E2C48A] transition-colors cursor-pointer"
-                    >
-                      Create First Event
-                    </button>
                     {!programAlreadySeeded && (
                       <button
                         type="button"
                         onClick={onSeedSampleProgram}
                         disabled={seeding}
-                        className="border border-[#F4EFE6]/20 text-[#F4EFE6] px-6 py-2.5 text-xs font-medium hover:border-[#D4AF6A] hover:text-[#D4AF6A] disabled:opacity-60 transition-colors cursor-pointer"
+                        className="bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
                       >
-                        {seeding ? 'Publishing…' : 'Load Sample Program'}
+                        {seeding ? 'Publishing…' : 'Load Jashnika Demo Events'}
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={handleOpenCreate}
+                      className="border border-[#F4EFE6]/20 text-[#F4EFE6] px-6 py-2.5 text-xs font-medium hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
+                    >
+                      Create Custom Event
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -351,7 +416,7 @@ export function OrganizerConsoleView({
                           <th className="py-3 px-4 font-medium">Date</th>
                           <th className="py-3 px-4 font-medium">Status</th>
                           <th className="py-3 px-4 font-medium text-right">Sold</th>
-                          <th className="py-3 px-4 font-medium text-right">Starting Price</th>
+                          <th className="py-3 px-4 font-medium text-right">Pass Price</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#F4EFE6]/10">
@@ -435,7 +500,7 @@ export function OrganizerConsoleView({
                         </p>
                         <h3 className="font-display text-2xl text-[#F4EFE6] truncate">{ev.title}</h3>
                         <p className="text-xs text-[#6E6A61] mt-1">
-                          {ev.venue}, {ev.city} · {ev.totalSold} / {ev.totalCapacity} seats sold
+                          {ev.venue}, {ev.city} · {ev.totalSold} / {ev.totalCapacity} passes sold
                         </p>
                       </div>
 
@@ -486,7 +551,7 @@ export function OrganizerConsoleView({
                 </div>
               )}
             </div>
-          ) : (
+          ) : tab === 'guests' ? (
             <div className="space-y-6">
               {/* Rapid Pass Check-In Bar */}
               <form
@@ -497,7 +562,7 @@ export function OrganizerConsoleView({
                   type="text"
                   value={checkInInput}
                   onChange={(e) => setCheckInInput(e.target.value)}
-                  placeholder="Enter pass code (e.g. VSP-4F9K-2B7M)"
+                  placeholder="Enter pass code (e.g. JSK-4F9K-2B7M) or scan QR"
                   aria-label="Booking pass code for check-in"
                   className="flex-1 bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2 text-sm font-mono uppercase text-[#F4EFE6] placeholder:text-[#6E6A61] focus:border-[#D4AF6A]"
                 />
@@ -525,7 +590,7 @@ export function OrganizerConsoleView({
                     type="search"
                     value={guestSearch}
                     onChange={(e) => setGuestSearch(e.target.value)}
-                    placeholder="Filter guests by name, email, or code"
+                    placeholder="Filter guests by name, email, code, or refund status"
                     aria-label="Filter guests"
                     className="w-full bg-[#121216] border border-[#F4EFE6]/15 pl-9 pr-3 py-2 text-xs text-[#F4EFE6] placeholder:text-[#6E6A61] focus:border-[#D4AF6A]"
                   />
@@ -559,7 +624,7 @@ export function OrganizerConsoleView({
                         <th className="py-3 px-4 font-medium">Event / Tier</th>
                         <th className="py-3 px-4 font-medium text-right">Total</th>
                         <th className="py-3 px-4 font-medium">Status</th>
-                        <th className="py-3 px-4 font-medium text-right">Action</th>
+                        <th className="py-3 px-4 font-medium text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F4EFE6]/10">
@@ -575,7 +640,7 @@ export function OrganizerConsoleView({
                           <td className="py-3 px-4 min-w-[180px]">
                             <p className="text-xs text-[#F4EFE6] truncate max-w-[220px]">{b.eventTitle}</p>
                             <p className="text-[11px] text-[#A39E93]">
-                              {b.tierName} · {b.quantity} seat{b.quantity > 1 ? 's' : ''}
+                              {b.tierName} · {b.quantity} pass{b.quantity > 1 ? 'es' : ''}
                             </p>
                           </td>
                           <td className="py-3 px-4 font-mono text-xs text-right tabular-nums whitespace-nowrap">
@@ -587,26 +652,85 @@ export function OrganizerConsoleView({
                                 b.status === 'checked_in'
                                   ? 'text-[#7FB08E]'
                                   : b.status === 'cancelled'
-                                    ? 'text-[#D16B6B]'
+                                    ? b.refundStatus === 'refunded'
+                                      ? 'text-[#7FB08E]'
+                                      : b.refundStatus === 'requested'
+                                        ? 'text-[#D9A441]'
+                                        : 'text-[#D16B6B]'
                                     : 'text-[#D4AF6A]'
                               }
                             >
                               {b.status === 'checked_in'
                                 ? 'Checked In'
                                 : b.status === 'cancelled'
-                                  ? 'Cancelled'
+                                  ? formatRefundLabel(b)
                                   : 'Confirmed'}
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
                             {b.status === 'confirmed' ? (
+                              confirmCancelBookingId === b.id ? (
+                                <div className="inline-flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={busyBookingId === b.id}
+                                    onClick={async () => {
+                                      setBusyBookingId(b.id);
+                                      try {
+                                        await onAdminCancelRefund(b);
+                                        setConfirmCancelBookingId(null);
+                                      } finally {
+                                        setBusyBookingId(null);
+                                      }
+                                    }}
+                                    className="bg-[#D16B6B] text-[#0B0B0D] px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                                  >
+                                    Confirm Refund
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmCancelBookingId(null)}
+                                    className="text-xs text-[#A39E93] hover:text-[#F4EFE6] cursor-pointer"
+                                  >
+                                    No
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="inline-flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => onCheckIn(b.id)}
+                                    className="inline-flex items-center gap-1 border border-[#D4AF6A]/60 text-[#D4AF6A] px-2.5 py-1 text-xs hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                                  >
+                                    <Check className="w-3 h-3" aria-hidden="true" />
+                                    Check In
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmCancelBookingId(b.id)}
+                                    className="inline-flex items-center gap-1 border border-[#D16B6B]/50 text-[#D16B6B] px-2.5 py-1 text-xs hover:bg-[#D16B6B] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                                  >
+                                    <RefreshCcw className="w-3 h-3" aria-hidden="true" />
+                                    Cancel &amp; Refund
+                                  </button>
+                                </div>
+                              )
+                            ) : b.status === 'cancelled' && b.refundStatus === 'requested' ? (
                               <button
                                 type="button"
-                                onClick={() => onCheckIn(b.id)}
-                                className="inline-flex items-center gap-1 border border-[#D4AF6A]/60 text-[#D4AF6A] px-3 py-1 text-xs hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                                disabled={busyBookingId === b.id}
+                                onClick={async () => {
+                                  setBusyBookingId(b.id);
+                                  try {
+                                    await onIssueRefund(b);
+                                  } finally {
+                                    setBusyBookingId(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 border border-[#7FB08E]/60 text-[#7FB08E] px-2.5 py-1 text-xs hover:bg-[#7FB08E] hover:text-[#0B0B0D] transition-colors cursor-pointer"
                               >
-                                <Check className="w-3 h-3" aria-hidden="true" />
-                                Check In
+                                <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                                Issue Refund
                               </button>
                             ) : (
                               <span className="text-xs text-[#6E6A61]">—</span>
@@ -619,6 +743,56 @@ export function OrganizerConsoleView({
                 </div>
               )}
             </div>
+          ) : (
+            <div className="space-y-4">
+              {queries.length === 0 ? (
+                <div className="border border-[#F4EFE6]/10 bg-[#121216] p-10 text-center text-sm text-[#A39E93]">
+                  No customer queries submitted yet. Inquiries sent via the Venue &amp; Query form
+                  appear right here.
+                </div>
+              ) : (
+                <div className="divide-y divide-[#F4EFE6]/10 border border-[#F4EFE6]/10">
+                  {queries.map((q) => (
+                    <article
+                      key={q.id}
+                      className="p-5 flex flex-col md:flex-row md:items-start justify-between gap-4 hover:bg-[#121216]/70 transition-colors"
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <span
+                            className={`font-mono uppercase ${
+                              q.status === 'resolved' ? 'text-[#7FB08E]' : 'text-[#D4AF6A]'
+                            }`}
+                          >
+                            {q.status}
+                          </span>
+                          <span aria-hidden="true" className="text-[#6E6A61]">·</span>
+                          <span className="text-[#D5CFC3]">{q.eventType}</span>
+                        </div>
+                        <h3 className="font-display text-2xl text-[#F4EFE6]">{q.name}</h3>
+                        <p className="text-xs text-[#A39E93]">
+                          {q.phone} · {q.email}
+                        </p>
+                        <p className="text-sm text-[#D5CFC3] leading-relaxed pt-1 max-w-2xl">
+                          {q.message}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onToggleQueryStatus(q.id, q.status === 'open' ? 'resolved' : 'open')}
+                        className={`shrink-0 px-4 py-2 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                          q.status === 'open'
+                            ? 'border-[#7FB08E]/60 text-[#7FB08E] hover:bg-[#7FB08E] hover:text-[#0B0B0D]'
+                            : 'border-[#F4EFE6]/20 text-[#A39E93] hover:text-[#F4EFE6]'
+                        }`}
+                      >
+                        {q.status === 'open' ? 'Mark Resolved' : 'Reopen Query'}
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -627,9 +801,18 @@ export function OrganizerConsoleView({
         <EventEditorModal
           existingEvent={editingEvent}
           existingTiers={editingTiers}
-          defaultOrganizerName={user.displayName || 'Vespera Presenting House'}
+          defaultOrganizerName={DEFAULT_ORGANIZER_NAME}
           onClose={() => setEditorOpen(false)}
           onSave={onSaveEvent}
+        />
+      )}
+
+      {scannerOpen && (
+        <QrScannerModal
+          bookings={bookings}
+          onClose={() => setScannerOpen(false)}
+          onCheckIn={onCheckIn}
+          onAdminCancelRefund={onAdminCancelRefund}
         />
       )}
     </div>

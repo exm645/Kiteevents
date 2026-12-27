@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Menu, X, LogOut } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { BRAND_NAME, BRAND_TAGLINE } from '../lib/domain';
 
 export type AppView = 'program' | 'detail' | 'tickets' | 'organizer';
 
@@ -24,9 +25,10 @@ export function Header({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems: { label: string; view: AppView; anchor?: string }[] = [
-    { label: 'Program', view: 'program' },
-    { label: 'Upcoming', view: 'program', anchor: 'calendar' },
-    { label: 'My Tickets', view: 'tickets' },
+    { label: 'Events', view: 'program' },
+    { label: 'Calendar', view: 'program', anchor: 'calendar' },
+    { label: 'Venue & Query', view: 'program', anchor: 'venue-query' },
+    { label: 'My Passes', view: 'tickets' },
     { label: 'Organizer', view: 'organizer' },
   ];
 
@@ -39,18 +41,24 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-40 h-16 bg-[#0B0B0D]/95 backdrop-blur-md border-b border-[#F4EFE6]/10">
-      <div className="max-w-[1440px] mx-auto h-full px-5 md:px-10 flex items-center justify-between gap-8">
-        {/* Zone 1: Single-element brand wordmark */}
+      <div className="max-w-[1440px] mx-auto h-full px-5 md:px-10 flex items-center justify-between gap-6">
+        {/* Zone 1: Brand wordmark + tagline title */}
         <button
           type="button"
           onClick={() => handleNav('program')}
-          className="font-display text-2xl md:text-[26px] font-medium tracking-[0.06em] text-[#F4EFE6] hover:text-[#D4AF6A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          title={BRAND_TAGLINE}
+          className="flex flex-col items-start text-left whitespace-nowrap shrink-0 group cursor-pointer"
         >
-          Vespera
+          <span className="font-display text-xl sm:text-[23px] font-semibold tracking-[0.09em] text-[#F4EFE6] group-hover:text-[#D4AF6A] transition-colors leading-none">
+            {BRAND_NAME}
+          </span>
+          <span className="font-mono text-[8.5px] sm:text-[9.5px] tracking-[0.14em] uppercase text-[#D4AF6A]/85 leading-none mt-1">
+            {BRAND_TAGLINE}
+          </span>
         </button>
 
-        {/* Zone 2: 4 concise single-line nav links */}
-        <nav aria-label="Primary" className="hidden md:flex items-center gap-8">
+        {/* Zone 2: Concise single-line nav links */}
+        <nav aria-label="Primary" className="hidden lg:flex items-center gap-7">
           {navItems.map((item) => {
             const isActive =
               !item.anchor &&
@@ -73,7 +81,7 @@ export function Header({
         </nav>
 
         {/* Zone 3: 1 primary action */}
-        <div className="hidden md:flex items-center shrink-0">
+        <div className="hidden lg:flex items-center shrink-0">
           {user ? (
             <button
               type="button"
@@ -89,7 +97,7 @@ export function Header({
               type="button"
               onClick={onSignIn}
               disabled={signingIn}
-              className="bg-[#D4AF6A] text-[#0B0B0D] px-5 py-2 text-xs font-semibold tracking-[0.05em] hover:bg-[#E2C48A] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="jashnika-btn-gold bg-[#D4AF6A] text-[#0B0B0D] px-5 py-2 text-xs font-semibold tracking-[0.05em] hover:bg-[#E2C48A] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {signingIn ? 'Signing In…' : 'Join / Sign In'}
             </button>
@@ -102,7 +110,7 @@ export function Header({
           onClick={() => setMobileOpen((open) => !open)}
           aria-expanded={mobileOpen}
           aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          className="md:hidden p-2 text-[#F4EFE6] hover:text-[#D4AF6A] transition-colors cursor-pointer"
+          className="lg:hidden p-2 text-[#F4EFE6] hover:text-[#D4AF6A] transition-colors cursor-pointer"
         >
           {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
@@ -112,7 +120,7 @@ export function Header({
       {mobileOpen && (
         <nav
           aria-label="Mobile"
-          className="md:hidden bg-[#121216] border-b border-[#F4EFE6]/10 px-5 py-4 flex flex-col gap-1"
+          className="lg:hidden bg-[#121216] border-b border-[#F4EFE6]/10 px-5 py-4 flex flex-col gap-1 jashnika-modal-in"
         >
           {navItems.map((item) => (
             <button

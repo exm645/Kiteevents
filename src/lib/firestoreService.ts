@@ -24,14 +24,23 @@ import {
 } from './domain';
 import { handleFirestoreError, OperationType } from './firestoreError';
 import { CURATED_PROGRAM } from './seedData';
-import type { BookingRecord, EventDraftInput, EventRecord, TicketTier } from '../types';
+import type {
+  BookingRecord,
+  EventDraftInput,
+  EventRecord,
+  QueryDraftInput,
+  QueryRecord,
+  TicketTier,
+} from '../types';
+
+const SEED_SENTINEL_ID = 'jashnika_seed_v2';
 
 export async function syncUserProfile(user: User): Promise<void> {
   const path = `users/${user.uid}`;
   const ref = doc(db, 'users', user.uid);
   try {
     const snap = await getDoc(ref);
-    const displayName = (user.displayName || user.email?.split('@')[0] || 'Vespera Guest').slice(0, 100);
+    const displayName = (user.displayName || user.email?.split('@')[0] || 'Jashnika Guest').slice(0, 100);
     const photoUrl = (user.photoURL || '').slice(0, 500);
     if (!snap.exists()) {
       await setDoc(ref, {
@@ -181,7 +190,7 @@ export async function createBookingTransaction(params: {
 
       const tierSnap = await tx.get(tierRef);
       if (!tierSnap.exists()) {
-        throw new Error('Selected seating tier could not be found.');
+        throw new Error('Selected pass tier could not be found.');
       }
       const tierData = tierSnap.data() as Omit<TicketTier, 'id'>;
       const remaining = tierData.capacity - tierData.soldCount;
@@ -189,11 +198,11 @@ export async function createBookingTransaction(params: {
         throw new Error(
           remaining <= 0
             ? `${tierData.name} just sold out.`
-            : `Only ${remaining} seat${remaining === 1 ? '' : 's'} remain in ${tierData.name}.`
+            : `Only ${remaining} pass${remaining === 1 ? '' : 'es'} remain in ${tierData.name}.`
         );
       }
       if (params.quantity > tierData.maxPerOrder) {
-        throw new Error(`Maximum ${tierData.maxPerOrder} seats allowed per order for ${tierData.name}.`);
+        throw new Error(`Maximum ${tierData.maxPerOrder} passes allowed per order for ${tierData.name}.`);
       }
 
       const pricing = calculatePricing(tierData.price, params.quantity);
@@ -223,6 +232,10 @@ export async function createBookingTransaction(params: {
         taxAmount: pricing.taxAmount,
         totalAmount: pricing.totalAmount,
         status: 'confirmed' as const,
+        refundStatus: 'none' as const,
+        refundAmount: 0,
+        refundedAt: null,
+        cancelledBy: '' as const,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
         checkedInAt: null,
@@ -256,7 +269,10 @@ export async function createBookingTransaction(params: {
   }
 }
 
-export async function cancelBookingTransaction(booking: BookingRecord): Promise<void> {
+export async function cancelBookingTransaction(
+  booking: BookingRecord,
+  cancelledBy: 'attendee' | 'organizer' = 'attendee'
+): Promise<void> {
   const bookingRef = doc(db, 'bookings', booking.id);
   const eventRef = doc(db, 'events', booking.eventId);
   const tierRef = doc(db, 'events', booking.eventId, 'tiers', booking.tierId);
@@ -281,10 +297,24 @@ export async function cancelBookingTransaction(booking: BookingRecord): Promise<
       const nextEventSold = Math.max(0, eventData.totalSold - currentBooking.quantity);
       const nextTierSold = Math.max(0, tierData.soldCount - currentBooking.quantity);
 
-      tx.update(bookingRef, {
-        status: 'cancelled',
-        updatedAt: serverTimestamp(),
-      });
+      if (cancelledBy === 'organizer') {
+        tx.update(bookingRef, {
+          status: 'cancelled',
+          refundStatus: 'refunded',
+          refundAmount: currentBooking.totalAmount,
+          refundedAt: serverTimestamp(),
+          cancelledBy: 'organizer',
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.update(bookingRef, {
+          status: 'cancelled',
+          refundStatus: 'requested',
+          refundAmount: currentBooking.totalAmount,
+          cancelledBy: 'attendee',
+          updatedAt: serverTimestamp(),
+        });
+      }
       tx.update(tierRef, {
         soldCount: nextTierSold,
         lastBookingId: booking.id,
@@ -303,12 +333,75 @@ export async function cancelBookingTransaction(booking: BookingRecord): Promise<
   }
 }
 
+export async function issueBookingRefund(booking: BookingRecord): Promise<void> {
+  const path = `bookings/${booking.id}`;
+  try {
+    await updateDoc(doc(db, 'bookings', booking.id), {
+      refundStatus: 'refunded',
+      refundAmount: booking.totalAmount,
+      refundedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function checkInBooking(bookingId: string): Promise<void> {
   const path = `bookings/${bookingId}`;
   try {
     await updateDoc(doc(db, 'bookings', bookingId), {
       status: 'checked_in',
       checkedInAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function submitQuery(draft: QueryDraftInput): Promise<string> {
+  const queryId = `qry-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const path = `queries/${queryId}`;
+  try {
+    await setDoc(doc(db, 'queries', queryId), {
+      name: draft.name.trim().slice(0, 100),
+      email: draft.email.trim().slice(0, 160),
+      phone: draft.phone.trim().slice(0, 20),
+      eventType: draft.eventType.trim().slice(0, 60),
+      message: draft.message.trim().slice(0, 1500),
+      status: 'open',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return queryId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchQueries(): Promise<QueryRecord[]> {
+  const path = 'queries';
+  try {
+    const q = query(collection(db, path), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ ...(d.data() as Omit<QueryRecord, 'id'>), id: d.id }))
+      .sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        return tb - ta;
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateQueryStatus(queryId: string, status: 'open' | 'resolved'): Promise<void> {
+  const path = `queries/${queryId}`;
+  try {
+    await updateDoc(doc(db, 'queries', queryId), {
+      status,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -447,9 +540,9 @@ export async function deleteUnusedEvent(eventId: string, tiers: TicketTier[]): P
 }
 
 export async function checkIfProgramSeeded(): Promise<boolean> {
-  const path = 'meta/seed_v1';
+  const path = `meta/${SEED_SENTINEL_ID}`;
   try {
-    const snap = await getDoc(doc(db, 'meta', 'seed_v1'));
+    const snap = await getDoc(doc(db, 'meta', SEED_SENTINEL_ID));
     return snap.exists();
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -457,7 +550,7 @@ export async function checkIfProgramSeeded(): Promise<boolean> {
 }
 
 export async function seedCuratedProgramOnce(organizerId: string): Promise<{ seeded: boolean; alreadySeeded: boolean }> {
-  const metaRef = doc(db, 'meta', 'seed_v1');
+  const metaRef = doc(db, 'meta', SEED_SENTINEL_ID);
   try {
     const existingMeta = await getDoc(metaRef);
     if (existingMeta.exists()) {
@@ -468,7 +561,7 @@ export async function seedCuratedProgramOnce(organizerId: string): Promise<{ see
     batch.set(metaRef, {
       seededBy: organizerId,
       seededAt: serverTimestamp(),
-      version: 1,
+      version: 2,
     });
 
     for (const item of CURATED_PROGRAM) {
@@ -493,6 +586,6 @@ export async function seedCuratedProgramOnce(organizerId: string): Promise<{ see
     await batch.commit();
     return { seeded: true, alreadySeeded: false };
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'meta/seed_v1');
+    handleFirestoreError(error, OperationType.WRITE, `meta/${SEED_SENTINEL_ID}`);
   }
 }

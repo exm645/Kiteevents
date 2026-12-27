@@ -38,7 +38,7 @@ export function ArtworkFrame({
         />
         <div className="relative z-10">
           <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.18em] mb-2">
-            Vespera Edition
+            Jashnika Edition
           </p>
           <p className="font-display text-2xl md:text-3xl text-[#F4EFE6] leading-tight">
             {title}

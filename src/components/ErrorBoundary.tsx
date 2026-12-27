@@ -18,7 +18,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    console.error('Vespera ErrorBoundary:', error, info);
+    console.error('Jashnika Events ErrorBoundary:', error, info);
   }
 
   handleReset = () => {
@@ -57,7 +57,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
                 className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-sm font-medium hover:bg-[#E2C48A] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                Reload Vespera
+                Reload Jashnika Events
               </button>
               <button
                 type="button"

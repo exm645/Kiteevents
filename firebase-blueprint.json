@@ -50,7 +50,7 @@
     },
     "Event": {
       "title": "Event",
-      "description": "Curated concert, gala, or cultural showcase listed on Vespera.",
+      "description": "Curated celebration, festival, wedding, party, or showcase listed on Jashnika Events.",
       "type": "object",
       "properties": {
         "organizerId": {
@@ -79,7 +79,7 @@
         },
         "category": {
           "type": "string",
-          "enum": ["concert", "gala", "cultural"],
+          "enum": ["concert", "gala", "cultural", "festival", "wedding", "birthday", "farewell", "friends"],
           "description": "Event category."
         },
         "city": {
@@ -90,7 +90,7 @@
         },
         "venue": {
           "type": "string",
-          "description": "Auditorium, hall, or venue name.",
+          "description": "Auditorium, hall, lawn, or venue name.",
           "minLength": 2,
           "maxLength": 120
         },
@@ -122,7 +122,21 @@
         },
         "artworkKey": {
           "type": "string",
-          "enum": ["symphony", "candlelight", "gala", "sitar", "opera", "atrium", "poster"],
+          "enum": [
+            "symphony",
+            "candlelight",
+            "gala",
+            "sitar",
+            "opera",
+            "atrium",
+            "poster",
+            "kite",
+            "wedding",
+            "birthday",
+            "farewell",
+            "friends",
+            "sangeet"
+          ],
           "description": "Artwork slot key mapped to generated assets or editorial poster."
         },
         "featured": {
@@ -212,7 +226,7 @@
         },
         "name": {
           "type": "string",
-          "description": "Tier title such as Patron Box or Orchestra.",
+          "description": "Tier title such as General Kite Pass or VIP Table.",
           "minLength": 2,
           "maxLength": 60
         },
@@ -266,10 +280,10 @@
       "properties": {
         "bookingCode": {
           "type": "string",
-          "description": "Human-readable pass code formatted VSP-XXXX-XXXX.",
+          "description": "Human-readable pass code formatted JSK-XXXX-XXXX (or legacy VSP-XXXX-XXXX).",
           "minLength": 8,
           "maxLength": 20,
-          "pattern": "^VSP-[A-Z0-9]{4}-[A-Z0-9]{4}$"
+          "pattern": "^(VSP|JSK)-[A-Z0-9]{4}-[A-Z0-9]{4}$"
         },
         "eventId": {
           "type": "string",
@@ -360,6 +374,24 @@
           "enum": ["confirmed", "checked_in", "cancelled"],
           "description": "Lifecycle state of the reservation."
         },
+        "refundStatus": {
+          "type": "string",
+          "enum": ["none", "requested", "refunded"],
+          "description": "Optional refund state for cancelled reservations."
+        },
+        "refundAmount": {
+          "type": "integer",
+          "description": "Optional refund amount in INR."
+        },
+        "refundedAt": {
+          "type": "string",
+          "description": "Timestamp when refund was issued, or null."
+        },
+        "cancelledBy": {
+          "type": "string",
+          "enum": ["", "attendee", "organizer"],
+          "description": "Actor who cancelled the pass."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -397,6 +429,52 @@
         "updatedAt",
         "checkedInAt"
       ]
+    },
+    "QueryRecord": {
+      "title": "QueryRecord",
+      "description": "Customer event inquiry submitted via the Jashnika Events query form.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20
+        },
+        "eventType": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "message": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "email", "phone", "eventType", "message", "status", "createdAt", "updatedAt"]
     },
     "MetaSeed": {
       "title": "MetaSeed",
@@ -436,6 +514,10 @@
     "/bookings/{bookingId}": {
       "schema": { "$ref": "#/entities/Booking" },
       "description": "Private attendee reservations scoped to attendee and event organizer."
+    },
+    "/queries/{queryId}": {
+      "schema": { "$ref": "#/entities/QueryRecord" },
+      "description": "Customer inquiries managed inside the Organizer Console."
     },
     "/meta/{docId}": {
       "schema": { "$ref": "#/entities/MetaSeed" },

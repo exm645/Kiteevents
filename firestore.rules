@@ -77,7 +77,7 @@ service cloud.firestore {
         && data.organizerName is string && data.organizerName.size() >= 1 && data.organizerName.size() <= 120
         && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
         && data.subtitle is string && data.subtitle.size() <= 200
-        && data.category is string && data.category in ['concert', 'gala', 'cultural']
+        && data.category is string && data.category in ['concert', 'gala', 'cultural', 'festival', 'wedding', 'birthday', 'farewell', 'friends']
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
         && data.venue is string && data.venue.size() >= 2 && data.venue.size() <= 120
         && data.dressCode is string && data.dressCode.size() <= 80
@@ -85,7 +85,7 @@ service cloud.firestore {
         && data.doorsAt is string && data.doorsAt.size() <= 40
         && data.durationLabel is string && data.durationLabel.size() <= 40
         && data.status is string && data.status in ['draft', 'published', 'archived']
-        && data.artworkKey is string && data.artworkKey in ['symphony', 'candlelight', 'gala', 'sitar', 'opera', 'atrium', 'poster']
+        && data.artworkKey is string && data.artworkKey in ['symphony', 'candlelight', 'gala', 'sitar', 'opera', 'atrium', 'poster', 'kite', 'wedding', 'birthday', 'farewell', 'friends', 'sangeet']
         && data.featured is bool
         && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 1200
         && data.programNotes is string && data.programNotes.size() <= 2400
@@ -131,9 +131,10 @@ service cloud.firestore {
           'eventStartAt', 'organizerId', 'attendeeUid', 'attendeeName',
           'attendeeEmail', 'tierId', 'tierName', 'quantity', 'unitPrice',
           'subtotal', 'serviceFee', 'taxAmount', 'totalAmount', 'status',
+          'refundStatus', 'refundAmount', 'refundedAt', 'cancelledBy',
           'createdAt', 'updatedAt', 'checkedInAt'
         ])
-        && data.bookingCode is string && data.bookingCode.size() == 13 && data.bookingCode.matches('^VSP-[A-Z0-9]{4}-[A-Z0-9]{4}$')
+        && data.bookingCode is string && data.bookingCode.size() == 13 && data.bookingCode.matches('^(VSP|JSK)-[A-Z0-9]{4}-[A-Z0-9]{4}$')
         && isValidId(data.eventId)
         && data.eventTitle is string && data.eventTitle.size() >= 1 && data.eventTitle.size() <= 120
         && data.eventVenue is string && data.eventVenue.size() >= 1 && data.eventVenue.size() <= 120
@@ -152,9 +153,26 @@ service cloud.firestore {
         && isIntInRange(data.taxAmount, 0, 30000000)
         && isIntInRange(data.totalAmount, 0, 150000000)
         && data.status is string && data.status in ['confirmed', 'checked_in', 'cancelled']
+        && (!('refundStatus' in data) || (data.refundStatus is string && data.refundStatus in ['none', 'requested', 'refunded']))
+        && (!('refundAmount' in data) || isIntInRange(data.refundAmount, 0, 150000000))
+        && (!('refundedAt' in data) || data.refundedAt == null || data.refundedAt is timestamp)
+        && (!('cancelledBy' in data) || (data.cancelledBy is string && data.cancelledBy in ['', 'attendee', 'organizer']))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
         && (data.checkedInAt == null || data.checkedInAt is timestamp);
+    }
+
+    function isValidQuery(data) {
+      return data.keys().hasAll(['name', 'email', 'phone', 'eventType', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'email', 'phone', 'eventType', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && isValidEmail(data.email)
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20
+        && data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 60
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 1500
+        && data.status is string && data.status in ['open', 'resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidMetaSeed(data) {
@@ -254,14 +272,17 @@ service cloud.firestore {
             && getAfter(bookingPath(incoming().lastBookingId)).data.status == 'confirmed'
             && (incoming().totalSold - existing().totalSold) == getAfter(bookingPath(incoming().lastBookingId)).data.quantity
           )
-          // Action 3: Atomic cancellation decrements totalSold alongside cancelled booking
+          // Action 3: Atomic cancellation (by attendee OR organizer) decrements totalSold alongside cancelled booking
           || (
             incoming().diff(existing()).affectedKeys().hasOnly(['totalSold', 'lastBookingId', 'updatedAt'])
             && isValidId(incoming().lastBookingId)
             && incoming().totalSold < existing().totalSold
             && exists(bookingPath(incoming().lastBookingId))
             && get(bookingPath(incoming().lastBookingId)).data.eventId == eventId
-            && get(bookingPath(incoming().lastBookingId)).data.attendeeUid == request.auth.uid
+            && (
+              get(bookingPath(incoming().lastBookingId)).data.attendeeUid == request.auth.uid
+              || existing().organizerId == request.auth.uid
+            )
             && get(bookingPath(incoming().lastBookingId)).data.status == 'confirmed'
             && getAfter(bookingPath(incoming().lastBookingId)).data.status == 'cancelled'
             && (existing().totalSold - incoming().totalSold) == get(bookingPath(incoming().lastBookingId)).data.quantity
@@ -314,7 +335,7 @@ service cloud.firestore {
               && getAfter(bookingPath(incoming().lastBookingId)).data.status == 'confirmed'
               && (incoming().soldCount - existing().soldCount) == getAfter(bookingPath(incoming().lastBookingId)).data.quantity
             )
-            // Action 3: Atomic booking cancellation decrements soldCount
+            // Action 3: Atomic booking cancellation (by attendee OR organizer) decrements soldCount
             || (
               incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'lastBookingId'])
               && isValidId(incoming().lastBookingId)
@@ -322,7 +343,10 @@ service cloud.firestore {
               && exists(bookingPath(incoming().lastBookingId))
               && get(bookingPath(incoming().lastBookingId)).data.eventId == eventId
               && get(bookingPath(incoming().lastBookingId)).data.tierId == tierId
-              && get(bookingPath(incoming().lastBookingId)).data.attendeeUid == request.auth.uid
+              && (
+                get(bookingPath(incoming().lastBookingId)).data.attendeeUid == request.auth.uid
+                || get(eventPath(eventId)).data.organizerId == request.auth.uid
+              )
               && get(bookingPath(incoming().lastBookingId)).data.status == 'confirmed'
               && getAfter(bookingPath(incoming().lastBookingId)).data.status == 'cancelled'
               && (existing().soldCount - incoming().soldCount) == get(bookingPath(incoming().lastBookingId)).data.quantity
@@ -352,6 +376,10 @@ service cloud.firestore {
         && incoming().attendeeUid == request.auth.uid
         && incoming().status == 'confirmed'
         && incoming().checkedInAt == null
+        && (!('refundStatus' in incoming()) || incoming().refundStatus == 'none')
+        && (!('refundAmount' in incoming()) || incoming().refundAmount == 0)
+        && (!('refundedAt' in incoming()) || incoming().refundedAt == null)
+        && (!('cancelledBy' in incoming()) || incoming().cancelledBy == '')
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && isBookingMathValid(incoming())
@@ -366,7 +394,6 @@ service cloud.firestore {
       allow update: if isVerified()
         && isValidId(bookingId)
         && isValidBooking(incoming())
-        && existing().status == 'confirmed'
         && incoming().bookingCode == existing().bookingCode
         && incoming().eventId == existing().eventId
         && incoming().organizerId == existing().organizerId
@@ -378,22 +405,73 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Attendee cancels upcoming reservation (restores inventory atomically)
+          // Action 1: Attendee cancels upcoming reservation & requests refund (restores inventory atomically)
           (
-            existing().attendeeUid == request.auth.uid
+            existing().status == 'confirmed'
+            && existing().attendeeUid == request.auth.uid
             && incoming().status == 'cancelled'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().refundStatus == 'requested'
+            && incoming().refundAmount == existing().totalAmount
+            && incoming().cancelledBy == 'attendee'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'refundStatus', 'refundAmount', 'cancelledBy', 'updatedAt'])
             && getAfter(eventPath(existing().eventId)).data.lastBookingId == bookingId
             && getAfter(tierPath(existing().eventId, existing().tierId)).data.lastBookingId == bookingId
           )
           // Action 2: Event organizer checks in confirmed attendee
           || (
-            existing().organizerId == request.auth.uid
+            existing().status == 'confirmed'
+            && existing().organizerId == request.auth.uid
             && incoming().status == 'checked_in'
             && incoming().checkedInAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'checkedInAt', 'updatedAt'])
           )
+          // Action 3: Event organizer cancels confirmed reservation & issues refund (restores inventory atomically)
+          || (
+            existing().status == 'confirmed'
+            && existing().organizerId == request.auth.uid
+            && incoming().status == 'cancelled'
+            && incoming().refundStatus == 'refunded'
+            && incoming().refundAmount == existing().totalAmount
+            && incoming().refundedAt == request.time
+            && incoming().cancelledBy == 'organizer'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'refundStatus', 'refundAmount', 'refundedAt', 'cancelledBy', 'updatedAt'])
+            && getAfter(eventPath(existing().eventId)).data.lastBookingId == bookingId
+            && getAfter(tierPath(existing().eventId, existing().tierId)).data.lastBookingId == bookingId
+          )
+          // Action 4: Event organizer approves & completes refund for a cancelled reservation
+          || (
+            existing().status == 'cancelled'
+            && existing().organizerId == request.auth.uid
+            && incoming().status == 'cancelled'
+            && incoming().refundStatus == 'refunded'
+            && incoming().refundAmount == existing().totalAmount
+            && incoming().refundedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['refundStatus', 'refundAmount', 'refundedAt', 'updatedAt'])
+          )
         );
+      allow delete: if false;
+    }
+
+    // ---------- /queries/{queryId} (Public Inquiry Drop-box; Signed-in Management) ----------
+    match /queries/{queryId} {
+      allow get: if isSignedIn() && isValidId(queryId);
+      allow list: if isSignedIn();
+      allow create: if isValidId(queryId)
+        && isValidQuery(incoming())
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(queryId)
+        && isValidQuery(incoming())
+        && incoming().name == existing().name
+        && incoming().email == existing().email
+        && incoming().phone == existing().phone
+        && incoming().eventType == existing().eventType
+        && incoming().message == existing().message
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
       allow delete: if false;
     }
 

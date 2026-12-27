@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Minus, Plus, Calendar, MapPin, Clock, CheckCircle2, Lock } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { ArtworkFrame } from './ArtworkFrame';
+import { JaipurVenueMap } from './JaipurVenueMap';
 import {
   calculatePricing,
   formatCategoryLabel,
@@ -203,7 +204,7 @@ export function EventDetailView({
 
           {Array.isArray(event.highlights) && event.highlights.length > 0 && (
             <div className="pt-4 border-t border-[#F4EFE6]/10 max-w-prose">
-              <h2 className="font-display text-2xl text-[#F4EFE6] mb-4">Evening Highlights</h2>
+              <h2 className="font-display text-2xl text-[#F4EFE6] mb-4">Event Highlights</h2>
               <ul className="space-y-3">
                 {event.highlights.map((item, idx) => (
                   <li key={idx} className="flex items-start gap-3 text-sm text-[#D5CFC3]">
@@ -216,6 +217,16 @@ export function EventDetailView({
               </ul>
             </div>
           )}
+
+          <div className="pt-6 border-t border-[#F4EFE6]/10">
+            <h2 className="font-display text-2xl text-[#F4EFE6] mb-4">Venue Location Map</h2>
+            <JaipurVenueMap
+              query={`${event.venue}, ${event.city}, India`}
+              venueLabel={`${event.venue} — ${event.city}`}
+              subtitle={`Organized by ${event.organizerName}`}
+              heightClassName="h-[320px]"
+            />
+          </div>
         </div>
 
         {/* Right: Ticket Reservation Box (Tariffs revealed only after Sign-In / Registration) */}

@@ -1,7 +1,33 @@
-export type EventCategory = 'concert' | 'gala' | 'cultural';
+export type EventCategory =
+  | 'festival'
+  | 'wedding'
+  | 'birthday'
+  | 'farewell'
+  | 'friends'
+  | 'concert'
+  | 'gala'
+  | 'cultural';
+
 export type EventStatus = 'draft' | 'published' | 'archived';
-export type ArtworkKey = 'symphony' | 'candlelight' | 'gala' | 'sitar' | 'opera' | 'atrium' | 'poster';
+
+export type ArtworkKey =
+  | 'kite'
+  | 'wedding'
+  | 'birthday'
+  | 'farewell'
+  | 'friends'
+  | 'sangeet'
+  | 'symphony'
+  | 'candlelight'
+  | 'gala'
+  | 'sitar'
+  | 'opera'
+  | 'atrium'
+  | 'poster';
+
 export type BookingStatus = 'confirmed' | 'checked_in' | 'cancelled';
+export type RefundStatus = 'none' | 'requested' | 'refunded';
+export type QueryStatus = 'open' | 'resolved';
 
 export interface EventRecord {
   id: string;
@@ -65,9 +91,33 @@ export interface BookingRecord {
   taxAmount: number;
   totalAmount: number;
   status: BookingStatus;
+  refundStatus?: RefundStatus;
+  refundAmount?: number;
+  refundedAt?: unknown;
+  cancelledBy?: '' | 'attendee' | 'organizer';
   createdAt?: unknown;
   updatedAt?: unknown;
   checkedInAt?: unknown;
+}
+
+export interface QueryRecord {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  eventType: string;
+  message: string;
+  status: QueryStatus;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface QueryDraftInput {
+  name: string;
+  email: string;
+  phone: string;
+  eventType: string;
+  message: string;
 }
 
 export interface PricingBreakdown {
