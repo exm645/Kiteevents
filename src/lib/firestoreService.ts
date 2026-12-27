@@ -20,6 +20,7 @@ import { db } from './firebase';
 import {
   calculatePricing,
   generateBookingCode,
+  generateQueryRefCode,
   isEventEnded,
   parseHighlights,
   parseISTDatetimeLocalToIso,
@@ -28,12 +29,26 @@ import {
 import { handleFirestoreError, OperationType } from './firestoreError';
 import { CURATED_PROGRAM } from './seedData';
 import type {
+  AccountRequestRecord,
+  AccountRole,
+  AuditLogRecord,
   BookingRecord,
+  ConsentRecord,
   EventDraftInput,
   EventRecord,
+  EventStatus,
+  PaymentStatus,
+  PolicyDocument,
+  PolicyVersionRecord,
   QueryDraftInput,
+  QueryMessageRecord,
   QueryRecord,
+  QueryStatus,
+  SiteConfigRecord,
+  StaffPermission,
+  StaffRecord,
   TicketTier,
+  UserProfileRecord,
 } from '../types';
 
 const SEED_SENTINEL_ID = 'jashnika_seed_v2';
@@ -52,6 +67,7 @@ export async function syncUserProfile(user: User): Promise<void> {
         email: (user.email || '').slice(0, 160),
         photoUrl,
         role: 'member',
+        accountStatus: 'active',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -67,6 +83,60 @@ export async function syncUserProfile(user: User): Promise<void> {
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchOwnProfile(uid: string): Promise<UserProfileRecord | null> {
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (!snap.exists()) return null;
+    return snap.data() as UserProfileRecord;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function updateOwnProfile(uid: string, updates: { displayName: string; phone?: string }): Promise<void> {
+  const path = `users/${uid}`;
+  const payload: Record<string, unknown> = {
+    displayName: updates.displayName.trim().slice(0, 100),
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof updates.phone === 'string') {
+    payload.phone = updates.phone.trim().slice(0, 20);
+  }
+  try {
+    await updateDoc(doc(db, 'users', uid), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fetchAllUsers(): Promise<UserProfileRecord[]> {
+  const path = 'users';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(250)));
+    return snap.docs
+      .map((d) => d.data() as UserProfileRecord)
+      .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateUserAccountStatus(
+  uid: string,
+  accountStatus: 'active' | 'deactivated'
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      accountStatus,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -86,6 +156,18 @@ export async function fetchOrganizerEvents(organizerId: string): Promise<EventRe
   try {
     const q = query(collection(db, path), where('organizerId', '==', organizerId), limit(50));
     const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ ...(d.data() as Omit<EventRecord, 'id'>), id: d.id }))
+      .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllEventsForAdmin(): Promise<EventRecord[]> {
+  const path = 'events';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(100)));
     return snap.docs
       .map((d) => ({ ...(d.data() as Omit<EventRecord, 'id'>), id: d.id }))
       .sort((a, b) => new Date(a.startAt).getTime() - new Date(b.startAt).getTime());
@@ -166,6 +248,22 @@ export async function fetchOrganizerBookings(organizerId: string): Promise<Booki
   }
 }
 
+export async function fetchAllBookingsForAdmin(): Promise<BookingRecord[]> {
+  const path = 'bookings';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(300)));
+    return snap.docs
+      .map((d) => ({ ...(d.data() as Omit<BookingRecord, 'id'>), id: d.id }))
+      .sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        return tb - ta;
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export async function fetchBookingsForEvent(
   eventId: string,
   organizerId: string
@@ -215,6 +313,16 @@ export async function fetchBookingByCode(
   }
 }
 
+export interface BookingConsentPayload {
+  policyVersions: Record<string, string>;
+  termsAccepted: boolean;
+  bookingPolicyAccepted: boolean;
+  refundPolicyAccepted: boolean;
+  privacyNoticeAccepted: boolean;
+  eventRulesAccepted: boolean;
+  marketingOptIn: boolean;
+}
+
 export async function createBookingTransaction(params: {
   eventId: string;
   tierId: string;
@@ -222,12 +330,17 @@ export async function createBookingTransaction(params: {
   attendeeUid: string;
   attendeeName: string;
   attendeeEmail: string;
+  paymentStatus?: PaymentStatus;
+  paymentRef?: string;
+  consent?: BookingConsentPayload;
 }): Promise<BookingRecord> {
   const bookingId = `bkg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const bookingCode = generateBookingCode();
+  const consentId = params.consent ? `cns-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` : '';
   const eventRef = doc(db, 'events', params.eventId);
   const tierRef = doc(db, 'events', params.eventId, 'tiers', params.tierId);
   const bookingRef = doc(db, 'bookings', bookingId);
+  const consentRef = consentId ? doc(db, 'consents', consentId) : null;
 
   try {
     const created = await runTransaction(db, async (tx) => {
@@ -286,6 +399,9 @@ export async function createBookingTransaction(params: {
         serviceFee: pricing.serviceFee,
         taxAmount: pricing.taxAmount,
         totalAmount: pricing.totalAmount,
+        paymentStatus: params.paymentStatus ?? ('preview' as PaymentStatus),
+        paymentRef: (params.paymentRef ?? '').slice(0, 80),
+        consentId,
         status: 'confirmed' as const,
         refundStatus: 'none' as const,
         refundAmount: 0,
@@ -297,6 +413,25 @@ export async function createBookingTransaction(params: {
       };
 
       tx.set(bookingRef, bookingPayload);
+      if (consentRef && params.consent) {
+        tx.set(consentRef, {
+          uid: params.attendeeUid,
+          email: params.attendeeEmail.trim().slice(0, 160),
+          bookingId,
+          bookingCode,
+          eventId: params.eventId,
+          eventTitle: eventData.title.slice(0, 120),
+          policyVersions: params.consent.policyVersions,
+          termsAccepted: params.consent.termsAccepted,
+          bookingPolicyAccepted: params.consent.bookingPolicyAccepted,
+          refundPolicyAccepted: params.consent.refundPolicyAccepted,
+          privacyNoticeAccepted: params.consent.privacyNoticeAccepted,
+          eventRulesAccepted: params.consent.eventRulesAccepted,
+          marketingOptIn: params.consent.marketingOptIn,
+          acceptedAt: serverTimestamp(),
+          userAgent: (typeof navigator !== 'undefined' ? navigator.userAgent : 'web').slice(0, 300),
+        });
+      }
       tx.update(tierRef, {
         soldCount: nextTierSold,
         lastBookingId: bookingId,
@@ -502,21 +637,32 @@ export async function bulkDeleteCancelledBookings(bookingsToDelete: BookingRecor
   }
 }
 
-export async function submitQuery(draft: QueryDraftInput): Promise<string> {
+export async function submitQuery(
+  draft: QueryDraftInput,
+  submitterUid?: string
+): Promise<{ id: string; refCode: string }> {
   const queryId = `qry-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const refCode = generateQueryRefCode();
   const path = `queries/${queryId}`;
+  const payload: Record<string, unknown> = {
+    refCode,
+    name: draft.name.trim().slice(0, 100),
+    email: draft.email.trim().slice(0, 160),
+    phone: draft.phone.trim().slice(0, 20),
+    eventType: draft.eventType.trim().slice(0, 60),
+    subject: (draft.subject || draft.eventType).trim().slice(0, 120),
+    message: draft.message.trim().slice(0, 1500),
+    status: 'open',
+    escalated: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (submitterUid) {
+    payload.submitterUid = submitterUid;
+  }
   try {
-    await setDoc(doc(db, 'queries', queryId), {
-      name: draft.name.trim().slice(0, 100),
-      email: draft.email.trim().slice(0, 160),
-      phone: draft.phone.trim().slice(0, 20),
-      eventType: draft.eventType.trim().slice(0, 60),
-      message: draft.message.trim().slice(0, 1500),
-      status: 'open',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    return queryId;
+    await setDoc(doc(db, 'queries', queryId), payload);
+    return { id: queryId, refCode };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -539,7 +685,24 @@ export async function fetchQueries(): Promise<QueryRecord[]> {
   }
 }
 
-export async function updateQueryStatus(queryId: string, status: 'open' | 'resolved'): Promise<void> {
+export async function fetchCustomerQueries(submitterUid: string): Promise<QueryRecord[]> {
+  const path = 'queries';
+  try {
+    const q = query(collection(db, path), where('submitterUid', '==', submitterUid), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ ...(d.data() as Omit<QueryRecord, 'id'>), id: d.id }))
+      .sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        return tb - ta;
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateQueryStatus(queryId: string, status: QueryStatus): Promise<void> {
   const path = `queries/${queryId}`;
   try {
     await updateDoc(doc(db, 'queries', queryId), {
@@ -551,10 +714,41 @@ export async function updateQueryStatus(queryId: string, status: 'open' | 'resol
   }
 }
 
+export async function assignQueryToStaff(
+  queryId: string,
+  assignedToUid: string,
+  assignedToName: string
+): Promise<void> {
+  const path = `queries/${queryId}`;
+  try {
+    await updateDoc(doc(db, 'queries', queryId), {
+      assignedToUid: assignedToUid.trim(),
+      assignedToName: assignedToName.trim().slice(0, 100),
+      status: assignedToUid ? 'in_progress' : 'open',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function toggleQueryEscalation(queryId: string, escalated: boolean): Promise<void> {
+  const path = `queries/${queryId}`;
+  try {
+    await updateDoc(doc(db, 'queries', queryId), {
+      escalated,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function replyToQuery(
   queryId: string,
   replyMessage: string,
-  repliedBy: string
+  repliedBy: string,
+  nextStatus: QueryStatus = 'resolved'
 ): Promise<void> {
   const path = `queries/${queryId}`;
   try {
@@ -562,11 +756,67 @@ export async function replyToQuery(
       replyMessage: replyMessage.trim().slice(0, 1500),
       repliedBy: repliedBy.trim().slice(0, 120),
       repliedAt: serverTimestamp(),
-      status: 'resolved',
+      status: nextStatus,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fetchQueryMessages(queryId: string): Promise<QueryMessageRecord[]> {
+  const path = `queries/${queryId}/messages`;
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(100)));
+    return snap.docs
+      .map((d) => ({ ...(d.data() as Omit<QueryMessageRecord, 'id'>), id: d.id }))
+      .sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        return ta - tb;
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addQueryMessage(params: {
+  queryId: string;
+  senderUid: string;
+  senderName: string;
+  senderRole: AccountRole;
+  body: string;
+  nextStatus?: QueryStatus;
+}): Promise<string> {
+  const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const path = `queries/${params.queryId}/messages/${msgId}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'queries', params.queryId, 'messages', msgId), {
+      queryId: params.queryId,
+      senderUid: params.senderUid,
+      senderName: params.senderName.trim().slice(0, 100),
+      senderRole: params.senderRole,
+      body: params.body.trim().slice(0, 1500),
+      createdAt: serverTimestamp(),
+    });
+    if (params.nextStatus) {
+      batch.update(doc(db, 'queries', params.queryId), {
+        status: params.nextStatus,
+        ...(params.senderRole !== 'customer'
+          ? {
+              replyMessage: params.body.trim().slice(0, 1500),
+              repliedBy: params.senderName.trim().slice(0, 120),
+              repliedAt: serverTimestamp(),
+            }
+          : {}),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    return msgId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
@@ -580,7 +830,7 @@ export async function deleteQueryRecord(queryId: string): Promise<void> {
 }
 
 export async function bulkDeleteResolvedQueries(queriesToDelete: QueryRecord[]): Promise<number> {
-  const resolvedOnly = queriesToDelete.filter((q) => q.status === 'resolved');
+  const resolvedOnly = queriesToDelete.filter((q) => q.status === 'resolved' || q.status === 'closed');
   if (resolvedOnly.length === 0) return 0;
   try {
     const chunkSize = 400;
@@ -599,14 +849,19 @@ export async function bulkDeleteResolvedQueries(queriesToDelete: QueryRecord[]):
 
 export async function updateEventStatus(
   eventId: string,
-  status: 'draft' | 'published' | 'archived'
+  status: EventStatus,
+  statusNote?: string
 ): Promise<void> {
   const path = `events/${eventId}`;
+  const payload: Record<string, unknown> = {
+    status,
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof statusNote === 'string') {
+    payload.statusNote = statusNote.trim().slice(0, 300);
+  }
   try {
-    await updateDoc(doc(db, 'events', eventId), {
-      status,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'events', eventId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -980,5 +1235,310 @@ export async function seedCuratedProgramOnce(
     return { seeded: createdCount > 0, alreadySeeded: false };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `meta/${SEED_SENTINEL_ID}`);
+  }
+}
+
+// ---------- Staff Permission Management (/staff/{uid}) ----------
+export async function fetchStaffRecord(uid: string): Promise<StaffRecord | null> {
+  const path = `staff/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'staff', uid));
+    if (!snap.exists()) return null;
+    return { ...(snap.data() as Omit<StaffRecord, 'uid'>), uid: snap.id };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function fetchAllStaff(): Promise<StaffRecord[]> {
+  const path = 'staff';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(100)));
+    return snap.docs
+      .map((d) => ({ ...(d.data() as Omit<StaffRecord, 'uid'>), uid: d.id }))
+      .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function upsertStaffRecord(params: {
+  uid: string;
+  email: string;
+  displayName: string;
+  title: string;
+  active: boolean;
+  permissions: StaffPermission[];
+  assignedBy: string;
+  assignedByEmail: string;
+}): Promise<void> {
+  const path = `staff/${params.uid}`;
+  const ref = doc(db, 'staff', params.uid);
+  try {
+    const snap = await getDoc(ref);
+    await setDoc(ref, {
+      uid: params.uid,
+      email: params.email.trim().slice(0, 160),
+      displayName: params.displayName.trim().slice(0, 100),
+      title: params.title.trim().slice(0, 80) || 'Event Staff',
+      active: params.active,
+      permissions: params.permissions,
+      assignedBy: params.assignedBy,
+      assignedByEmail: params.assignedByEmail.trim().slice(0, 160),
+      createdAt: snap.exists() ? (snap.data().createdAt ?? serverTimestamp()) : serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteStaffRecord(uid: string): Promise<void> {
+  const path = `staff/${uid}`;
+  try {
+    await deleteDoc(doc(db, 'staff', uid));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---------- Immutable Consent Records (/consents/{consentId}) ----------
+export async function fetchAllConsents(): Promise<ConsentRecord[]> {
+  const path = 'consents';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(250)));
+    return snap.docs
+      .map((d) => ({ ...(d.data() as Omit<ConsentRecord, 'id'>), id: d.id }))
+      .sort((a, b) => {
+        const ta = (a.acceptedAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        const tb = (b.acceptedAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        return tb - ta;
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+// ---------- Immutable Audit Logs (/auditLogs/{logId}) ----------
+export async function writeAuditLog(params: {
+  actorUid: string;
+  actorEmail: string;
+  actorRole: AccountRole;
+  action: string;
+  entityType: AuditLogRecord['entityType'];
+  entityId: string;
+  summary: string;
+  details?: string;
+}): Promise<void> {
+  const logId = `aud-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const path = `auditLogs/${logId}`;
+  try {
+    await setDoc(doc(db, 'auditLogs', logId), {
+      actorUid: params.actorUid,
+      actorEmail: params.actorEmail.trim().slice(0, 160),
+      actorRole: params.actorRole,
+      action: params.action.trim().slice(0, 80),
+      entityType: params.entityType,
+      entityId: params.entityId.trim().slice(0, 128),
+      summary: params.summary.trim().slice(0, 280),
+      details: (params.details ?? '').trim().slice(0, 800),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn('Audit log write deferred:', err);
+  }
+}
+
+export async function fetchAuditLogs(): Promise<AuditLogRecord[]> {
+  const path = 'auditLogs';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(250)));
+    return snap.docs
+      .map((d) => ({ ...(d.data() as Omit<AuditLogRecord, 'id'>), id: d.id }))
+      .sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        return tb - ta;
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+// ---------- Policies & Version History (/policies/{slug}, /policyVersions/{id}) ----------
+export async function fetchPoliciesOverrides(): Promise<Record<string, Partial<PolicyDocument>>> {
+  const path = 'policies';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(50)));
+    const result: Record<string, Partial<PolicyDocument>> = {};
+    snap.docs.forEach((d) => {
+      result[d.id] = d.data() as Partial<PolicyDocument>;
+    });
+    return result;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function savePolicyWithVersion(params: {
+  policy: PolicyDocument;
+  updatedByUid: string;
+  updatedByEmail: string;
+}): Promise<string> {
+  const { policy, updatedByUid, updatedByEmail } = params;
+  const versionId = `${policy.slug}-v${policy.version.replace(/[^a-zA-Z0-9]/g, '_')}-${Date.now().toString(36)}`;
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'policies', policy.slug), {
+      slug: policy.slug,
+      title: policy.title.trim().slice(0, 140),
+      shortTitle: policy.shortTitle.trim().slice(0, 60),
+      category: policy.category,
+      version: policy.version.trim().slice(0, 20),
+      effectiveDate: policy.effectiveDate.trim().slice(0, 20),
+      summary: policy.summary.trim().slice(0, 400),
+      statutoryReferences: policy.statutoryReferences.slice(0, 8),
+      isDraftPendingLegalReview: policy.isDraftPendingLegalReview,
+      sections: policy.sections,
+      updatedBy: updatedByEmail.trim().slice(0, 160),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'policyVersions', versionId), {
+      slug: policy.slug,
+      version: policy.version.trim().slice(0, 20),
+      effectiveDate: policy.effectiveDate.trim().slice(0, 20),
+      summary: policy.summary.trim().slice(0, 400),
+      updatedBy: updatedByUid,
+      updatedByEmail: updatedByEmail.trim().slice(0, 160),
+      sections: policy.sections,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return versionId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `policies/${policy.slug}`);
+  }
+}
+
+export async function fetchPolicyVersions(slug?: string): Promise<PolicyVersionRecord[]> {
+  const path = 'policyVersions';
+  try {
+    const q = slug
+      ? query(collection(db, path), where('slug', '==', slug), limit(50))
+      : query(collection(db, path), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ ...(d.data() as Omit<PolicyVersionRecord, 'id'>), id: d.id }))
+      .sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        return tb - ta;
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+// ---------- Website Content Config (/siteConfig/main) ----------
+export async function fetchSiteConfig(): Promise<SiteConfigRecord | null> {
+  const path = 'siteConfig/main';
+  try {
+    const snap = await getDoc(doc(db, 'siteConfig', 'main'));
+    if (!snap.exists()) return null;
+    return snap.data() as SiteConfigRecord;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveSiteConfig(config: SiteConfigRecord, updatedByEmail: string): Promise<void> {
+  const path = 'siteConfig/main';
+  try {
+    await setDoc(doc(db, 'siteConfig', 'main'), {
+      brandTagline: config.brandTagline.trim().slice(0, 100),
+      heroEyebrow: config.heroEyebrow.trim().slice(0, 100),
+      heroHeadline: config.heroHeadline.trim().slice(0, 160),
+      heroDescription: config.heroDescription.trim().slice(0, 400),
+      supportEmail: config.supportEmail.trim().slice(0, 160),
+      supportPhoneDisplay: config.supportPhoneDisplay.trim().slice(0, 40),
+      officeAddress: config.officeAddress.trim().slice(0, 200),
+      announcementBanner: config.announcementBanner.trim().slice(0, 240),
+      updatedBy: updatedByEmail.trim().slice(0, 160),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+// ---------- Customer Data / Account Closure Requests (/accountRequests/{id}) ----------
+export async function submitAccountRequest(params: {
+  uid: string;
+  email: string;
+  displayName: string;
+  requestType: AccountRequestRecord['requestType'];
+  reason: string;
+}): Promise<string> {
+  const reqId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const path = `accountRequests/${reqId}`;
+  try {
+    await setDoc(doc(db, 'accountRequests', reqId), {
+      uid: params.uid,
+      email: params.email.trim().slice(0, 160),
+      displayName: params.displayName.trim().slice(0, 100),
+      requestType: params.requestType,
+      reason: params.reason.trim().slice(0, 600),
+      status: 'open',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return reqId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchOwnAccountRequests(uid: string): Promise<AccountRequestRecord[]> {
+  const path = 'accountRequests';
+  try {
+    const snap = await getDocs(query(collection(db, path), where('uid', '==', uid), limit(50)));
+    return snap.docs.map((d) => ({ ...(d.data() as Omit<AccountRequestRecord, 'id'>), id: d.id }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllAccountRequests(): Promise<AccountRequestRecord[]> {
+  const path = 'accountRequests';
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(100)));
+    return snap.docs
+      .map((d) => ({ ...(d.data() as Omit<AccountRequestRecord, 'id'>), id: d.id }))
+      .sort((a, b) => {
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        return tb - ta;
+      });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function updateAccountRequestStatus(params: {
+  id: string;
+  status: AccountRequestRecord['status'];
+  resolutionNote: string;
+  handledBy: string;
+}): Promise<void> {
+  const path = `accountRequests/${params.id}`;
+  try {
+    await updateDoc(doc(db, 'accountRequests', params.id), {
+      status: params.status,
+      resolutionNote: params.resolutionNote.trim().slice(0, 400),
+      handledBy: params.handledBy.trim().slice(0, 120),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

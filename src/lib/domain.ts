@@ -38,7 +38,7 @@ export const BLUEPRINT_LIMITS = {
 } as const;
 
 export const FOUNDER_NAME = 'Narendra Singh Kajla';
-export const CEO_NAME = 'Sourabh Singh';
+export const CEO_NAME = 'Sourabh Singh Chouhan';
 export const DEFAULT_ORGANIZER_NAME = FOUNDER_NAME;
 export const DEFAULT_CITY = 'Jaipur, Rajasthan';
 export const BRAND_NAME = 'JASHNIKA EVENTS';
@@ -546,7 +546,22 @@ export function buildGuestCsv(bookings: BookingRecord[]): string {
     }
     return str;
   };
-  const header = ['Booking Code', 'Event', 'Guest Name', 'Email', 'Tier', 'Qty', 'Total (INR)', 'Status', 'Refund Status'];
+  const header = [
+    'Booking Code',
+    'Event',
+    'Guest Name',
+    'Email',
+    'Tier',
+    'Qty',
+    'Subtotal (INR)',
+    'Service Fee (INR)',
+    'GST (INR)',
+    'Total (INR)',
+    'Payment Status',
+    'Status',
+    'Refund Status',
+    'Refund Amount (INR)',
+  ];
   const rows = bookings.map((b) => [
     escapeCell(b.bookingCode),
     escapeCell(b.eventTitle),
@@ -554,9 +569,134 @@ export function buildGuestCsv(bookings: BookingRecord[]): string {
     escapeCell(b.attendeeEmail),
     escapeCell(b.tierName),
     b.quantity,
+    b.subtotal,
+    b.serviceFee,
+    b.taxAmount,
     b.totalAmount,
+    escapeCell(b.paymentStatus ?? 'preview'),
     escapeCell(b.status),
     escapeCell(b.refundStatus ?? 'none'),
+    b.refundAmount ?? 0,
   ]);
   return [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
 }
+
+export const STAFF_PERMISSION_META: {
+  key: import('../types').StaffPermission;
+  label: string;
+  description: string;
+}[] = [
+  { key: 'events.view', label: 'View Events', description: 'Browse published and draft events inside Staff Dashboard.' },
+  { key: 'events.manage', label: 'Manage Events', description: 'Update event operational status (draft/publish/postpone/archive).' },
+  { key: 'bookings.view', label: 'View Bookings', description: 'Inspect attendee bookings and guest rosters.' },
+  { key: 'checkin.manage', label: 'QR Check-In', description: 'Scan QR passes and check guests in / undo check-in.' },
+  { key: 'queries.view', label: 'View Queries', description: 'Read assigned customer and partner support queries.' },
+  { key: 'queries.reply', label: 'Reply to Queries', description: 'Post threaded replies and update query status.' },
+  { key: 'refunds.view', label: 'View Refunds', description: 'View cancellation and refund request statuses.' },
+  { key: 'refunds.process', label: 'Process Refunds', description: 'Mark approved refund workflow records completed.' },
+  { key: 'reports.view', label: 'View Reports', description: 'View summary financial breakdown totals.' },
+];
+
+export function hasStaffPermission(
+  isAdmin: boolean,
+  staffRecord: import('../types').StaffRecord | null,
+  permission: import('../types').StaffPermission
+): boolean {
+  if (isAdmin) return true;
+  if (!staffRecord || !staffRecord.active) return false;
+  return Array.isArray(staffRecord.permissions) && staffRecord.permissions.includes(permission);
+}
+
+export function generateQueryRefCode(seed?: number): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let value = '';
+  if (typeof seed === 'number') {
+    let state = Math.abs(Math.floor(seed)) || 4242;
+    for (let i = 0; i < 6; i++) {
+      state = (state * 1664525 + 1013904223) >>> 0;
+      value += alphabet[state % alphabet.length];
+    }
+  } else {
+    const bytes = new Uint32Array(6);
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < 6; i++) bytes[i] = Math.floor(Math.random() * 0xffffffff);
+    }
+    for (let i = 0; i < 6; i++) {
+      value += alphabet[bytes[i] % alphabet.length];
+    }
+  }
+  return `QRY-${value}`;
+}
+
+export interface CheckoutConsentState {
+  termsAccepted: boolean;
+  bookingPolicyAccepted: boolean;
+  refundPolicyAccepted: boolean;
+  privacyNoticeAccepted: boolean;
+  eventRulesAccepted: boolean;
+  marketingOptIn: boolean;
+}
+
+export function areMandatoryConsentsChecked(consent: CheckoutConsentState): boolean {
+  return Boolean(
+    consent.termsAccepted &&
+      consent.bookingPolicyAccepted &&
+      consent.refundPolicyAccepted &&
+      consent.privacyNoticeAccepted &&
+      consent.eventRulesAccepted
+  );
+}
+
+export function computeFinancialSummary(bookings: BookingRecord[]): {
+  grossSubtotal: number;
+  serviceFees: number;
+  gstAmount: number;
+  grossTotal: number;
+  totalRefunded: number;
+  pendingRefunds: number;
+  netTotal: number;
+} {
+  const active = bookings.filter((b) => b.status !== 'cancelled');
+  const cancelled = bookings.filter((b) => b.status === 'cancelled');
+  const grossSubtotal = active.reduce((s, b) => s + (b.subtotal || 0), 0);
+  const serviceFees = active.reduce((s, b) => s + (b.serviceFee || 0), 0);
+  const gstAmount = active.reduce((s, b) => s + (b.taxAmount || 0), 0);
+  const grossTotal = active.reduce((s, b) => s + (b.totalAmount || 0), 0);
+  const totalRefunded = cancelled
+    .filter((b) => b.refundStatus === 'refunded')
+    .reduce((s, b) => s + (b.refundAmount ?? b.totalAmount), 0);
+  const pendingRefunds = cancelled
+    .filter((b) => b.refundStatus === 'requested')
+    .reduce((s, b) => s + (b.refundAmount ?? b.totalAmount), 0);
+  const netTotal = Math.max(0, grossTotal - totalRefunded);
+  return { grossSubtotal, serviceFees, gstAmount, grossTotal, totalRefunded, pendingRefunds, netTotal };
+}
+
+export function formatTimestampIST(value: unknown): string {
+  if (!value) return '—';
+  let date: Date | null = null;
+  if (typeof value === 'string') {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) date = parsed;
+  } else if (typeof value === 'object' && value !== null) {
+    const ts = value as { toDate?: () => Date; seconds?: number };
+    if (typeof ts.toDate === 'function') {
+      date = ts.toDate();
+    } else if (typeof ts.seconds === 'number') {
+      date = new Date(ts.seconds * 1000);
+    }
+  }
+  if (!date || Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  }).format(date);
+}
+

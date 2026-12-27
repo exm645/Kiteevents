@@ -1,0 +1,1181 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  BarChart3,
+  Calendar,
+  Download,
+  Edit3,
+  FileText,
+  Globe,
+  MessageSquare,
+  Plus,
+  QrCode,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Ticket,
+  Trash2,
+  Undo2,
+  UserCog,
+  Users,
+} from 'lucide-react';
+import type { User } from 'firebase/auth';
+import {
+  BRAND_TAGLINE,
+  DEFAULT_CITY,
+  STAFF_PERMISSION_META,
+  SUPPORT_EMAIL,
+  SUPPORT_PHONE_DISPLAY,
+  buildGuestCsv,
+  computeFinancialSummary,
+  formatEventDisplayDate,
+  formatINR,
+  formatTimestampIST,
+} from '../lib/domain';
+import { LEGAL_POLICIES, mergePolicyWithOverride } from '../lib/legalPolicies';
+import {
+  addQueryMessage,
+  assignQueryToStaff,
+  bulkDeleteCancelledBookings,
+  deleteStaffRecord,
+  fetchAllAccountRequests,
+  fetchAllConsents,
+  fetchAllStaff,
+  fetchAllUsers,
+  fetchAuditLogs,
+  fetchEventTiers,
+  fetchPoliciesOverrides,
+  fetchPolicyVersions,
+  fetchQueryMessages,
+  fetchSiteConfig,
+  savePolicyWithVersion,
+  saveSiteConfig,
+  toggleQueryEscalation,
+  updateAccountRequestStatus,
+  updateQueryStatus,
+  updateUserAccountStatus,
+  upsertStaffRecord,
+  writeAuditLog,
+} from '../lib/firestoreService';
+import { parseFriendlyError } from '../lib/firestoreError';
+import { useToast } from '../contexts/ToastContext';
+import { EventEditorModal } from './EventEditorModal';
+import { QrScannerModal } from './QrScannerModal';
+import type {
+  AccountRequestRecord,
+  AuditLogRecord,
+  BookingRecord,
+  ConsentRecord,
+  EventDraftInput,
+  EventRecord,
+  EventStatus,
+  PolicyDocument,
+  PolicyVersionRecord,
+  QueryMessageRecord,
+  QueryRecord,
+  QueryStatus,
+  SiteConfigRecord,
+  StaffPermission,
+  StaffRecord,
+  TicketTier,
+  UserProfileRecord,
+} from '../types';
+
+type AdminTab =
+  | 'overview'
+  | 'events'
+  | 'bookings'
+  | 'customers'
+  | 'staff'
+  | 'queries'
+  | 'policies'
+  | 'content'
+  | 'audit'
+  | 'reports';
+
+interface AdminDashboardViewProps {
+  user: User;
+  events: EventRecord[];
+  bookings: BookingRecord[];
+  queries: QueryRecord[];
+  loading: boolean;
+  programAlreadySeeded: boolean;
+  seeding: boolean;
+  openScannerOnLoad?: boolean;
+  onScannerOpened?: () => void;
+  onRefresh: () => Promise<void>;
+  onSeedSampleProgram: () => Promise<void>;
+  onSaveEvent: (draft: EventDraftInput, existingEventId?: string, existingTiers?: TicketTier[]) => Promise<void>;
+  onUpdateEventStatus: (event: EventRecord, status: EventStatus, statusNote?: string) => Promise<void>;
+  onDuplicateEvent: (event: EventRecord) => Promise<void>;
+  onDeleteEvent: (event: EventRecord) => Promise<void>;
+  onCheckIn: (bookingId: string) => Promise<void>;
+  onUndoCheckIn: (bookingId: string) => Promise<void>;
+  onCancelRefundBooking: (booking: BookingRecord) => Promise<void>;
+  onIssueRefund: (booking: BookingRecord) => Promise<void>;
+  onDeleteBooking: (booking: BookingRecord) => Promise<void>;
+  onLookupBookingByCode: (code: string, eventId?: string) => Promise<BookingRecord | null>;
+  onDeleteQuery: (queryId: string) => Promise<void>;
+  onSiteConfigSaved: (config: SiteConfigRecord) => void;
+  onPoliciesSaved: (overrides: Record<string, Partial<PolicyDocument>>) => void;
+}
+
+const DEFAULT_SITE_CONFIG: SiteConfigRecord = {
+  brandTagline: BRAND_TAGLINE,
+  heroEyebrow: 'JAIPUR · FLAGSHIP EXPERIENCES',
+  heroHeadline: 'Experiences Worth Celebrating',
+  heroDescription:
+    'Curated kite festivals, heritage weddings, milestone birthdays, farewell nights, and live rooftop gatherings across Jaipur.',
+  supportEmail: SUPPORT_EMAIL,
+  supportPhoneDisplay: SUPPORT_PHONE_DISPLAY,
+  officeAddress: DEFAULT_CITY,
+  announcementBanner: '',
+};
+
+const TABS: { id: AdminTab; label: string; icon: typeof Activity }[] = [
+  { id: 'overview', label: 'Overview', icon: Activity },
+  { id: 'events', label: 'Events', icon: Calendar },
+  { id: 'bookings', label: 'Bookings & Refunds', icon: Ticket },
+  { id: 'customers', label: 'Customers', icon: Users },
+  { id: 'staff', label: 'Staff Permissions', icon: UserCog },
+  { id: 'queries', label: 'Queries', icon: MessageSquare },
+  { id: 'policies', label: 'Policies & Consents', icon: FileText },
+  { id: 'content', label: 'Site Content', icon: Globe },
+  { id: 'audit', label: 'Audit Logs', icon: ShieldCheck },
+  { id: 'reports', label: 'Reports', icon: BarChart3 },
+];
+
+export function AdminDashboardView({
+  user,
+  events,
+  bookings,
+  queries,
+  loading,
+  programAlreadySeeded,
+  seeding,
+  openScannerOnLoad,
+  onScannerOpened,
+  onRefresh,
+  onSeedSampleProgram,
+  onSaveEvent,
+  onUpdateEventStatus,
+  onDuplicateEvent,
+  onDeleteEvent,
+  onCheckIn,
+  onUndoCheckIn,
+  onCancelRefundBooking,
+  onIssueRefund,
+  onDeleteBooking,
+  onLookupBookingByCode,
+  onDeleteQuery,
+  onSiteConfigSaved,
+  onPoliciesSaved,
+}: AdminDashboardViewProps) {
+  const { notify } = useToast();
+  const logoSrc = `${import.meta.env.BASE_URL}logo-mark-192.png`;
+
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<EventRecord | null>(null);
+  const [editingTiers, setEditingTiers] = useState<TicketTier[]>([]);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [bookingSearch, setBookingSearch] = useState('');
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<'all' | BookingRecord['status']>('all');
+  const [statusNoteInput, setStatusNoteInput] = useState('');
+
+  // Admin-exclusive collections
+  const [users, setUsers] = useState<UserProfileRecord[]>([]);
+  const [accountRequests, setAccountRequests] = useState<AccountRequestRecord[]>([]);
+  const [staffList, setStaffList] = useState<StaffRecord[]>([]);
+  const [consents, setConsents] = useState<ConsentRecord[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
+  const [policyOverrides, setPolicyOverrides] = useState<Record<string, Partial<PolicyDocument>>>({});
+  const [policyVersions, setPolicyVersions] = useState<PolicyVersionRecord[]>([]);
+  const [siteConfig, setSiteConfig] = useState<SiteConfigRecord>(DEFAULT_SITE_CONFIG);
+  const [savingConfig, setSavingConfig] = useState(false);
+
+  // Staff form
+  const [staffUid, setStaffUid] = useState('');
+  const [staffEmail, setStaffEmail] = useState('');
+  const [staffName, setStaffName] = useState('');
+  const [staffTitle, setStaffTitle] = useState('Event Operations');
+  const [staffActive, setStaffActive] = useState(true);
+  const [staffPerms, setStaffPerms] = useState<StaffPermission[]>(['events.view', 'bookings.view', 'checkin.manage']);
+  const [savingStaff, setSavingStaff] = useState(false);
+
+  // Policy editor
+  const [selectedPolicySlug, setSelectedPolicySlug] = useState('terms');
+  const [policyVersionInput, setPolicyVersionInput] = useState('1.1');
+  const [policyEffectiveInput, setPolicyEffectiveInput] = useState('2026-12-27');
+  const [policySummaryInput, setPolicySummaryInput] = useState('');
+  const [policyBodyInput, setPolicyBodyInput] = useState('');
+  const [policyDraftFlag, setPolicyDraftFlag] = useState(true);
+  const [savingPolicy, setSavingPolicy] = useState(false);
+
+  // Query threads
+  const [expandedQueryId, setExpandedQueryId] = useState<string | null>(null);
+  const [queryMessages, setQueryMessages] = useState<Record<string, QueryMessageRecord[]>>({});
+  const [queryReplyText, setQueryReplyText] = useState('');
+  const [queryNextStatus, setQueryNextStatus] = useState<QueryStatus>('resolved');
+
+  useEffect(() => {
+    if (openScannerOnLoad) {
+      setScannerOpen(true);
+      onScannerOpened?.();
+    }
+  }, [openScannerOnLoad, onScannerOpened]);
+
+  const loadAdminModules = useCallback(async () => {
+    const [usrList, reqList, stfList, cnsList, logList, polOv, polVer, cfg] = await Promise.all([
+      fetchAllUsers().catch(() => []),
+      fetchAllAccountRequests().catch(() => []),
+      fetchAllStaff().catch(() => []),
+      fetchAllConsents().catch(() => []),
+      fetchAuditLogs().catch(() => []),
+      fetchPoliciesOverrides().catch(() => ({})),
+      fetchPolicyVersions().catch(() => []),
+      fetchSiteConfig().catch(() => null),
+    ]);
+    setUsers(usrList);
+    setAccountRequests(reqList);
+    setStaffList(stfList);
+    setConsents(cnsList);
+    setAuditLogs(logList);
+    setPolicyOverrides(polOv);
+    setPolicyVersions(polVer);
+    if (cfg) setSiteConfig({ ...DEFAULT_SITE_CONFIG, ...cfg });
+  }, []);
+
+  useEffect(() => {
+    void loadAdminModules();
+  }, [loadAdminModules]);
+
+  // Populate policy editor when switching policy
+  useEffect(() => {
+    const base = LEGAL_POLICIES.find((p) => p.slug === selectedPolicySlug) ?? LEGAL_POLICIES[0];
+    const merged = mergePolicyWithOverride(base, policyOverrides[base.slug]);
+    setPolicyVersionInput(merged.version);
+    setPolicyEffectiveInput(merged.effectiveDate);
+    setPolicySummaryInput(merged.summary);
+    setPolicyDraftFlag(merged.isDraftPendingLegalReview);
+    setPolicyBodyInput(
+      merged.sections
+        .map((s) => `## ${s.heading}\n${s.paragraphs.join('\n\n')}${s.bullets ? `\n${s.bullets.map((b) => `- ${b}`).join('\n')}` : ''}`)
+        .join('\n\n')
+    );
+  }, [selectedPolicySlug, policyOverrides]);
+
+  const audit = useCallback(
+    async (action: string, entityType: AuditLogRecord['entityType'], entityId: string, summary: string) => {
+      await writeAuditLog({
+        actorUid: user.uid,
+        actorEmail: user.email || '',
+        actorRole: 'admin',
+        action,
+        entityType,
+        entityId,
+        summary,
+      });
+    },
+    [user.uid, user.email]
+  );
+
+  const finance = useMemo(() => computeFinancialSummary(bookings), [bookings]);
+  const openQueriesCount = useMemo(
+    () => queries.filter((q) => q.status === 'open' || q.status === 'in_progress').length,
+    [queries]
+  );
+  const filteredBookings = useMemo(() => {
+    const q = bookingSearch.trim().toLowerCase();
+    return bookings.filter((b) => {
+      if (bookingStatusFilter !== 'all' && b.status !== bookingStatusFilter) return false;
+      if (!q) return true;
+      return `${b.bookingCode} ${b.attendeeName} ${b.attendeeEmail} ${b.eventTitle}`.toLowerCase().includes(q);
+    });
+  }, [bookings, bookingSearch, bookingStatusFilter]);
+
+  const handleOpenCreateEvent = () => {
+    setEditingEvent(null);
+    setEditingTiers([]);
+    setEditorOpen(true);
+  };
+
+  const handleOpenEditEvent = async (ev: EventRecord) => {
+    const tiers = await fetchEventTiers(ev.id).catch(() => []);
+    setEditingEvent(ev);
+    setEditingTiers(tiers);
+    setEditorOpen(true);
+  };
+
+  const handleEventStatusAction = async (ev: EventRecord, status: EventStatus) => {
+    const label = status.toUpperCase();
+    if ((status === 'cancelled' || status === 'postponed' || status === 'archived') && !window.confirm(`Mark "${ev.title}" as ${label}?`)) {
+      return;
+    }
+    await onUpdateEventStatus(ev, status, statusNoteInput.trim() || undefined);
+    await audit(`event.status.${status}`, 'event', ev.id, `Changed "${ev.title}" status to ${status}`);
+    setStatusNoteInput('');
+    void loadAdminModules();
+  };
+
+  const handleExportCsv = () => {
+    const csv = buildGuestCsv(bookings);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `jashnika-bookings-financial-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    notify('Exported full booking & financial CSV.', 'success');
+  };
+
+  const handleSaveStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staffUid.trim() || !staffEmail.trim()) {
+      notify('Enter an existing Firebase User UID and email from the Customers tab.', 'error');
+      return;
+    }
+    setSavingStaff(true);
+    try {
+      await upsertStaffRecord({
+        uid: staffUid.trim(),
+        email: staffEmail.trim(),
+        displayName: staffName.trim() || staffEmail.split('@')[0],
+        title: staffTitle.trim() || 'Event Staff',
+        active: staffActive,
+        permissions: staffPerms,
+        assignedBy: user.uid,
+        assignedByEmail: user.email || '',
+      });
+      await audit('staff.upsert', 'staff', staffUid.trim(), `Saved staff permissions (${staffPerms.join(', ')}) for ${staffEmail}`);
+      notify('Staff permission record saved.', 'success');
+      setStaffUid('');
+      setStaffEmail('');
+      setStaffName('');
+      await loadAdminModules();
+    } catch (err) {
+      notify(parseFriendlyError(err, 'Could not save staff record.'), 'error');
+    } finally {
+      setSavingStaff(false);
+    }
+  };
+
+  const handleRevokeStaff = async (s: StaffRecord) => {
+    if (!window.confirm(`Revoke all staff permissions for ${s.email}?`)) return;
+    try {
+      await deleteStaffRecord(s.uid);
+      await audit('staff.revoke', 'staff', s.uid, `Revoked staff access for ${s.email}`);
+      notify(`Revoked staff access for ${s.email}.`, 'info');
+      await loadAdminModules();
+    } catch (err) {
+      notify(parseFriendlyError(err, 'Could not revoke staff record.'), 'error');
+    }
+  };
+
+  const handleSavePolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const base = LEGAL_POLICIES.find((p) => p.slug === selectedPolicySlug);
+    if (!base) return;
+    setSavingPolicy(true);
+    try {
+      const blocks = policyBodyInput.split(/\n##\s+/).filter(Boolean);
+      const sections = blocks.map((block, idx) => {
+        const lines = block.replace(/^##\s+/, '').split('\n');
+        const heading = (lines[0] || `Section ${idx + 1}`).trim();
+        const rest = lines.slice(1).map((l) => l.trim()).filter(Boolean);
+        const bullets = rest.filter((l) => l.startsWith('- ')).map((l) => l.slice(2).trim());
+        const paragraphs = rest.filter((l) => !l.startsWith('- '));
+        return {
+          heading,
+          paragraphs: paragraphs.length > 0 ? paragraphs : ['Updated policy clause.'],
+          ...(bullets.length > 0 ? { bullets } : {}),
+        };
+      });
+      const updatedPolicy: PolicyDocument = {
+        ...base,
+        version: policyVersionInput.trim() || base.version,
+        effectiveDate: policyEffectiveInput.trim() || base.effectiveDate,
+        summary: policySummaryInput.trim() || base.summary,
+        isDraftPendingLegalReview: policyDraftFlag,
+        sections: sections.length > 0 ? sections : base.sections,
+      };
+      await savePolicyWithVersion({
+        policy: updatedPolicy,
+        updatedByUid: user.uid,
+        updatedByEmail: user.email || '',
+      });
+      await audit('policy.update', 'policy', base.slug, `Updated ${base.shortTitle} to v${updatedPolicy.version}`);
+      const fresh = await fetchPoliciesOverrides();
+      setPolicyOverrides(fresh);
+      onPoliciesSaved(fresh);
+      notify(`Saved ${base.shortTitle} v${updatedPolicy.version} with version snapshot.`, 'success');
+      await loadAdminModules();
+    } catch (err) {
+      notify(parseFriendlyError(err, 'Could not save policy update.'), 'error');
+    } finally {
+      setSavingPolicy(false);
+    }
+  };
+
+  const handleSaveSiteConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingConfig(true);
+    try {
+      await saveSiteConfig(siteConfig, user.email || '');
+      await audit('siteConfig.update', 'siteConfig', 'main', 'Updated public website copy & announcement banner');
+      onSiteConfigSaved(siteConfig);
+      notify('Website content updated live!', 'success');
+      await loadAdminModules();
+    } catch (err) {
+      notify(parseFriendlyError(err, 'Could not save website content.'), 'error');
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleToggleUserStatus = async (u: UserProfileRecord) => {
+    const next = u.accountStatus === 'deactivated' ? 'active' : 'deactivated';
+    if (!window.confirm(`Set account ${u.email} to ${next.toUpperCase()}?`)) return;
+    try {
+      await updateUserAccountStatus(u.uid, next);
+      await audit(`user.${next}`, 'user', u.uid, `Marked ${u.email} as ${next}`);
+      notify(`${u.email} marked ${next}.`, 'info');
+      await loadAdminModules();
+    } catch (err) {
+      notify(parseFriendlyError(err, 'Could not update user status.'), 'error');
+    }
+  };
+
+  const handleExpandQuery = async (queryId: string) => {
+    if (expandedQueryId === queryId) {
+      setExpandedQueryId(null);
+      return;
+    }
+    setExpandedQueryId(queryId);
+    const msgs = await fetchQueryMessages(queryId).catch(() => []);
+    setQueryMessages((prev) => ({ ...prev, [queryId]: msgs }));
+  };
+
+  const handleSendAdminReply = async (q: QueryRecord) => {
+    if (!queryReplyText.trim()) return;
+    try {
+      await addQueryMessage({
+        queryId: q.id,
+        senderUid: user.uid,
+        senderName: user.displayName || user.email || 'Admin',
+        senderRole: 'admin',
+        body: queryReplyText.trim(),
+        nextStatus: queryNextStatus,
+      });
+      await audit('query.reply', 'query', q.id, `Replied to ${q.refCode || q.id} (status: ${queryNextStatus})`);
+      setQueryReplyText('');
+      const msgs = await fetchQueryMessages(q.id).catch(() => []);
+      setQueryMessages((prev) => ({ ...prev, [q.id]: msgs }));
+      await onRefresh();
+      await loadAdminModules();
+      notify('Reply posted & status updated.', 'success');
+    } catch (err) {
+      notify(parseFriendlyError(err, 'Could not send reply.'), 'error');
+    }
+  };
+
+  const handleAssignStaffToQuery = async (q: QueryRecord, targetUid: string) => {
+    const member = staffList.find((s) => s.uid === targetUid);
+    await assignQueryToStaff(q.id, targetUid, member?.displayName || '');
+    await audit('query.assign', 'query', q.id, `Assigned ${q.refCode || q.id} to ${member?.email || 'unassigned'}`);
+    await onRefresh();
+    notify(member ? `Assigned to ${member.displayName}.` : 'Query unassigned.', 'info');
+  };
+
+  const handleUpdateAccountReq = async (req: AccountRequestRecord, status: AccountRequestRecord['status']) => {
+    const note = window.prompt('Optional Admin resolution note:', req.resolutionNote || '') ?? '';
+    await updateAccountRequestStatus({
+      id: req.id,
+      status,
+      resolutionNote: note,
+      handledBy: user.email || 'Admin',
+    });
+    await audit('accountRequest.update', 'accountRequest', req.id, `Set ${req.requestType} request for ${req.email} to ${status}`);
+    await loadAdminModules();
+    notify('Privacy request updated.', 'success');
+  };
+
+  const handleBulkClearCancelled = async () => {
+    if (!window.confirm('Permanently delete all cancelled booking records?')) return;
+    const count = await bulkDeleteCancelledBookings(bookings);
+    await audit('booking.bulkDeleteCancelled', 'booking', 'bulk', `Cleared ${count} cancelled bookings`);
+    await onRefresh();
+    notify(`Cleared ${count} cancelled booking(s).`, 'info');
+  };
+
+  return (
+    <section className="max-w-[1380px] mx-auto px-5 md:px-10 py-8 md:py-12 space-y-6">
+      {/* Unified Admin Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#F6F1F8]/10">
+        <div className="flex items-center gap-4">
+          <img
+            src={logoSrc}
+            alt="JASHNIKA EVENTS logo"
+            width={52}
+            height={52}
+            className="w-13 h-13 rounded-lg border border-[#F3BF48]/45 bg-[#14091E] object-cover shrink-0"
+          />
+          <div>
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48] flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              Unified Admin Dashboard (All Organiser Controls Included)
+            </p>
+            <h1 className="font-display text-3xl md:text-4xl font-bold text-[#F6F1F8]">
+              JASHNIKA Control Center
+            </h1>
+            <p className="text-xs text-[#B8A9C7]">
+              Signed in as <strong>{user.email}</strong> · Zero separate Organiser role
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setScannerOpen(true)}
+            className="inline-flex items-center gap-1.5 border border-[#F3BF48]/40 text-[#F3BF48] px-3.5 py-2 text-xs hover:bg-[#F3BF48]/10 cursor-pointer"
+          >
+            <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+            QR Scanner
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void onRefresh();
+              void loadAdminModules();
+            }}
+            className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/20 text-[#E3D9EC] px-3.5 py-2 text-xs hover:border-[#F3BF48] cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenCreateEvent}
+            className="inline-flex items-center gap-1.5 bg-[#E00087] hover:bg-[#F51D9E] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            New Event
+          </button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <nav aria-label="Admin sections" className="flex flex-wrap gap-1.5 pb-2 border-b border-[#F6F1F8]/10">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveTab(t.id)}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold border transition-colors cursor-pointer ${
+              activeTab === t.id
+                ? 'bg-[#E00087] border-[#E00087] text-white'
+                : 'bg-[#281035] border-[#F6F1F8]/12 text-[#E3D9EC] hover:border-[#F3BF48]'
+            }`}
+          >
+            <t.icon className="w-3.5 h-3.5" aria-hidden="true" />
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      {loading && <p className="font-mono text-xs text-[#B8A9C7]">Syncing live Firestore data…</p>}
+
+      {/* TAB: OVERVIEW */}
+      {activeTab === 'overview' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+            {[
+              { label: 'Total Events', value: events.length },
+              { label: 'Published Events', value: events.filter((e) => e.status === 'published').length },
+              { label: 'Total Bookings', value: bookings.length },
+              { label: 'Tickets Sold', value: events.reduce((s, e) => s + e.totalSold, 0) },
+              { label: 'Gross Revenue (incl. fee/GST)', value: formatINR(finance.grossTotal) },
+              { label: 'Total Refunded', value: formatINR(finance.totalRefunded) },
+              { label: 'Net Collected', value: formatINR(finance.netTotal) },
+              { label: 'Open Queries', value: openQueriesCount },
+              { label: 'Registered Customers', value: users.length },
+              { label: 'Active Staff', value: staffList.filter((s) => s.active).length },
+              { label: 'Consent Records', value: consents.length },
+              { label: 'Open DPDP Requests', value: accountRequests.filter((r) => r.status === 'open').length },
+            ].map((m) => (
+              <div key={m.label} className="bg-[#281035]/80 border border-[#F6F1F8]/10 p-4 space-y-1">
+                <p className="text-[11px] text-[#B8A9C7]">{m.label}</p>
+                <p className="font-mono text-xl font-bold text-[#F6F1F8] tabular-nums">{m.value}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-start gap-2.5 bg-[#14091E] border border-[#F3BF48]/30 p-4 text-xs text-[#E3D9EC] leading-relaxed">
+            <ShieldAlert className="w-4 h-4 text-[#F3BF48] shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              <strong>Preview &amp; Honesty Disclosure:</strong> Payment captures, gateway refunds,
+              automated email/SMS dispatch, and brand-new Staff Auth email/password creation require
+              external backend credentials (Razorpay / SendGrid / Admin SDK Cloud Function). All
+              metrics above reflect real Firestore records — zero fabricated figures.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: EVENTS */}
+      {activeTab === 'events' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <input
+              type="text"
+              value={statusNoteInput}
+              onChange={(e) => setStatusNoteInput(e.target.value)}
+              placeholder="Optional public note for Postpone / Cancel action…"
+              className="bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8] w-full md:w-96"
+            />
+            {!programAlreadySeeded && (
+              <button
+                type="button"
+                disabled={seeding}
+                onClick={() => void onSeedSampleProgram()}
+                className="inline-flex items-center gap-1.5 border border-[#F3BF48]/40 text-[#F3BF48] px-3.5 py-2 text-xs cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                {seeding ? 'Seeding…' : 'Seed Curated 6 Events'}
+              </button>
+            )}
+          </div>
+          <div className="space-y-3">
+            {events.map((ev) => (
+              <div key={ev.id} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+                    <span className="border border-[#F3BF48]/40 px-2 py-0.5 text-[#F3BF48] uppercase">{ev.status}</span>
+                    {ev.featured && <span className="bg-[#E00087]/25 border border-[#E00087] px-2 py-0.5 text-white">FEATURED</span>}
+                    <span className="text-[#B8A9C7]">Sold {ev.totalSold}/{ev.totalCapacity}</span>
+                  </div>
+                  <p className="font-display text-xl font-bold text-[#F6F1F8]">{ev.title}</p>
+                  <p className="text-xs text-[#B8A9C7]">{formatEventDisplayDate(ev)} · {ev.venue}, {ev.city}</p>
+                  {ev.statusNote && <p className="text-[11px] text-[#F3BF48]">Status Note: {ev.statusNote}</p>}
+                </div>
+                <div className="flex flex-wrap gap-1.5 text-[11px]">
+                  <button type="button" onClick={() => void handleOpenEditEvent(ev)} className="border border-[#F6F1F8]/20 px-2.5 py-1.5 text-[#F6F1F8] hover:border-[#F3BF48] cursor-pointer">Edit</button>
+                  <button type="button" onClick={() => void onDuplicateEvent(ev)} className="border border-[#F6F1F8]/20 px-2.5 py-1.5 text-[#E3D9EC] cursor-pointer">Duplicate</button>
+                  {ev.status !== 'published' && <button type="button" onClick={() => void handleEventStatusAction(ev, 'published')} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1.5 cursor-pointer">Publish</button>}
+                  {ev.status === 'published' && <button type="button" onClick={() => void handleEventStatusAction(ev, 'draft')} className="border border-[#F6F1F8]/20 text-[#B8A9C7] px-2.5 py-1.5 cursor-pointer">Unpublish</button>}
+                  <button type="button" onClick={() => void handleEventStatusAction(ev, 'postponed')} className="border border-[#F3BF48]/40 text-[#F3BF48] px-2.5 py-1.5 cursor-pointer">Postpone</button>
+                  <button type="button" onClick={() => void handleEventStatusAction(ev, 'cancelled')} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1.5 cursor-pointer">Cancel</button>
+                  <button type="button" onClick={() => void handleEventStatusAction(ev, 'archived')} className="border border-[#F6F1F8]/15 text-[#9582AA] px-2.5 py-1.5 cursor-pointer">Archive</button>
+                  <button type="button" onClick={() => void onDeleteEvent(ev)} className="inline-flex items-center gap-1 border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1.5 cursor-pointer"><Trash2 className="w-3 h-3" aria-hidden="true" />Delete</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: BOOKINGS & REFUNDS */}
+      {activeTab === 'bookings' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="search"
+                value={bookingSearch}
+                onChange={(e) => setBookingSearch(e.target.value)}
+                placeholder="Search booking code, name, email…"
+                className="bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8] w-64"
+              />
+              <select
+                value={bookingStatusFilter}
+                onChange={(e) => setBookingStatusFilter(e.target.value as 'all' | BookingRecord['status'])}
+                className="bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
+              >
+                <option value="all">All Statuses</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="checked_in">Checked In</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={handleExportCsv} className="inline-flex items-center gap-1.5 border border-[#F3BF48]/40 text-[#F3BF48] px-3 py-2 text-xs cursor-pointer">
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />Export CSV
+              </button>
+              <button type="button" onClick={() => void handleBulkClearCancelled()} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-3 py-2 text-xs cursor-pointer">
+                Clear Cancelled
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {filteredBookings.map((b) => (
+              <div key={b.id} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap gap-2 font-mono text-[10px]">
+                    <span className="border border-[#F3BF48]/40 px-2 py-0.5 text-[#F3BF48]">{b.bookingCode}</span>
+                    <span className="border border-[#F6F1F8]/15 px-2 py-0.5 uppercase">{b.status}</span>
+                    <span className="border border-[#8E24DB]/40 px-2 py-0.5">{b.paymentStatus ?? 'preview'}</span>
+                    {b.refundStatus && b.refundStatus !== 'none' && <span className="text-[#FF6B8B]">Refund: {b.refundStatus}</span>}
+                  </div>
+                  <p className="text-sm text-[#F6F1F8] font-semibold">{b.attendeeName} · {b.attendeeEmail}</p>
+                  <p className="text-[#B8A9C7]">{b.eventTitle} — {b.tierName} × {b.quantity} · Total {formatINR(b.totalAmount)}</p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {b.status === 'confirmed' && (
+                    <>
+                      <button type="button" onClick={() => void onCheckIn(b.id)} className="bg-emerald-500 text-[#14091E] px-2.5 py-1.5 font-semibold cursor-pointer">Check In</button>
+                      <button type="button" onClick={() => void onCancelRefundBooking(b)} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1.5 cursor-pointer">Cancel &amp; Refund</button>
+                    </>
+                  )}
+                  {b.status === 'checked_in' && (
+                    <button type="button" onClick={() => void onUndoCheckIn(b.id)} className="inline-flex items-center gap-1 border border-[#F6F1F8]/20 px-2.5 py-1.5 cursor-pointer"><Undo2 className="w-3 h-3" aria-hidden="true" />Undo Check-In</button>
+                  )}
+                  {b.status === 'cancelled' && b.refundStatus !== 'refunded' && (
+                    <button type="button" onClick={() => void onIssueRefund(b)} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1.5 cursor-pointer">Mark Refunded</button>
+                  )}
+                  {b.status !== 'checked_in' && (
+                    <button type="button" onClick={() => void onDeleteBooking(b)} className="border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1.5 cursor-pointer">Delete</button>
+                  )}
+                </div>
+              </div>
+            ))}
+            {filteredBookings.length === 0 && <p className="text-xs text-[#B8A9C7] py-6">No bookings found.</p>}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: CUSTOMERS & DPDP REQUESTS */}
+      {activeTab === 'customers' && (
+        <div className="space-y-6">
+          <div className="space-y-3">
+            <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">Registered Users ({users.length})</h2>
+            <div className="overflow-x-auto border border-[#F6F1F8]/12">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#14091E] text-[#F3BF48] font-mono uppercase text-[10px]">
+                  <tr>
+                    <th className="p-3">Name</th>
+                    <th className="p-3">Email</th>
+                    <th className="p-3">UID (for Staff Assignment)</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F6F1F8]/10 bg-[#281035]/70">
+                  {users.map((u) => (
+                    <tr key={u.uid}>
+                      <td className="p-3 text-[#F6F1F8] font-medium">{u.displayName}</td>
+                      <td className="p-3 text-[#E3D9EC]">{u.email}</td>
+                      <td className="p-3 font-mono text-[10px] text-[#B8A9C7]">{u.uid}</td>
+                      <td className="p-3 font-mono uppercase text-[10px]">
+                        <span className={u.accountStatus === 'deactivated' ? 'text-[#FF6B8B]' : 'text-emerald-300'}>
+                          {u.accountStatus || 'active'}
+                        </span>
+                      </td>
+                      <td className="p-3 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleUserStatus(u)}
+                          className="border border-[#F6F1F8]/20 px-2.5 py-1 text-[11px] cursor-pointer hover:border-[#F3BF48]"
+                        >
+                          {u.accountStatus === 'deactivated' ? 'Reactivate' : 'Deactivate'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStaffUid(u.uid);
+                            setStaffEmail(u.email);
+                            setStaffName(u.displayName);
+                            setActiveTab('staff');
+                          }}
+                          className="border border-[#F3BF48]/35 text-[#F3BF48] px-2.5 py-1 text-[11px] cursor-pointer"
+                        >
+                          Assign Staff
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">DPDP Privacy &amp; Closure Requests ({accountRequests.length})</h2>
+            <div className="space-y-2">
+              {accountRequests.map((r) => (
+                <div key={r.id} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div>
+                    <p className="font-mono text-[#F3BF48] uppercase text-[10px]">{r.requestType.replace('_', ' ')} · {r.status}</p>
+                    <p className="text-[#F6F1F8] font-semibold">{r.displayName} ({r.email})</p>
+                    <p className="text-[#B8A9C7]">{r.reason}</p>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={() => void handleUpdateAccountReq(r, 'in_review')} className="border border-[#F3BF48]/40 text-[#F3BF48] px-2.5 py-1 cursor-pointer">Review</button>
+                    <button type="button" onClick={() => void handleUpdateAccountReq(r, 'completed')} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1 cursor-pointer">Complete</button>
+                    <button type="button" onClick={() => void handleUpdateAccountReq(r, 'rejected')} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1 cursor-pointer">Reject</button>
+                  </div>
+                </div>
+              ))}
+              {accountRequests.length === 0 && <p className="text-xs text-[#B8A9C7]">No privacy requests submitted yet.</p>}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: STAFF PERMISSIONS */}
+      {activeTab === 'staff' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form onSubmit={handleSaveStaff} className="lg:col-span-5 bg-[#281035]/80 border border-[#F6F1F8]/12 p-5 space-y-4">
+            <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">Assign / Edit Staff Permissions</h2>
+            <p className="text-[11px] text-[#F3BF48] bg-[#14091E] border border-[#F3BF48]/30 p-3 leading-relaxed">
+              <strong>Honest Note:</strong> Creating brand-new email/password Auth accounts from the browser requires a server-side Firebase Admin SDK Cloud Function. Assign permissions to any verified Google user from the Customers tab below.
+            </p>
+            <input type="text" value={staffUid} onChange={(e) => setStaffUid(e.target.value)} placeholder="Firebase User UID" className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8] font-mono" />
+            <input type="email" value={staffEmail} onChange={(e) => setStaffEmail(e.target.value)} placeholder="Google Email" className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]" />
+            <input type="text" value={staffName} onChange={(e) => setStaffName(e.target.value)} placeholder="Display Name" className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]" />
+            <input type="text" value={staffTitle} onChange={(e) => setStaffTitle(e.target.value)} placeholder="Role Title (e.g. Gate Check-In Lead)" className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]" />
+            <label className="flex items-center gap-2 text-xs text-[#E3D9EC] cursor-pointer">
+              <input type="checkbox" checked={staffActive} onChange={(e) => setStaffActive(e.target.checked)} className="accent-[#E00087]" />
+              Account Active (can access Staff Dashboard)
+            </label>
+            <div className="space-y-1.5 pt-2 border-t border-[#F6F1F8]/10">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">Granular Module Permissions</p>
+              {STAFF_PERMISSION_META.map((pm) => (
+                <label key={pm.key} className="flex items-start gap-2 text-xs text-[#E3D9EC] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={staffPerms.includes(pm.key)}
+                    onChange={(e) =>
+                      setStaffPerms((prev) =>
+                        e.target.checked ? Array.from(new Set([...prev, pm.key])) : prev.filter((x) => x !== pm.key)
+                      )
+                    }
+                    className="mt-0.5 accent-[#E00087]"
+                  />
+                  <span><strong>{pm.label}</strong> — <span className="text-[#B8A9C7]">{pm.description}</span></span>
+                </label>
+              ))}
+            </div>
+            <button type="submit" disabled={savingStaff} className="w-full bg-[#E00087] text-white py-2.5 text-xs font-semibold cursor-pointer">
+              {savingStaff ? 'Saving…' : 'Save Staff Permissions'}
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 space-y-3">
+            <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">Authorized Staff ({staffList.length})</h2>
+            {staffList.map((s) => (
+              <div key={s.uid} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-4 space-y-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-sm text-[#F6F1F8]">{s.displayName} — {s.title}</p>
+                    <p className="text-[#B8A9C7]">{s.email} · UID: <span className="font-mono">{s.uid}</span></p>
+                  </div>
+                  <span className={`font-mono text-[10px] border px-2 py-0.5 ${s.active ? 'border-emerald-400/40 text-emerald-300' : 'border-[#FF6B8B]/40 text-[#FF6B8B]'}`}>
+                    {s.active ? 'ACTIVE' : 'PAUSED'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {s.permissions.map((p) => (
+                    <span key={p} className="font-mono text-[10px] bg-[#14091E] border border-[#F6F1F8]/15 px-2 py-0.5 text-[#F3BF48]">{p}</span>
+                  ))}
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStaffUid(s.uid);
+                      setStaffEmail(s.email);
+                      setStaffName(s.displayName);
+                      setStaffTitle(s.title);
+                      setStaffActive(s.active);
+                      setStaffPerms(s.permissions);
+                    }}
+                    className="border border-[#F6F1F8]/20 px-2.5 py-1 cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => void handleRevokeStaff(s)} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1 cursor-pointer">
+                    Revoke
+                  </button>
+                </div>
+              </div>
+            ))}
+            {staffList.length === 0 && <p className="text-xs text-[#B8A9C7]">No staff accounts assigned yet.</p>}
+          </div>
+        </div>
+      )}
+
+      {/* TAB: QUERIES */}
+      {activeTab === 'queries' && (
+        <div className="space-y-3">
+          {queries.map((q) => {
+            const expanded = expandedQueryId === q.id;
+            const msgs = queryMessages[q.id] || [];
+            return (
+              <div key={q.id} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-4 space-y-3 text-xs">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+                      <span className="border border-[#F3BF48]/40 px-2 py-0.5 text-[#F3BF48]">{q.refCode || q.id}</span>
+                      <span className="border border-[#F6F1F8]/15 px-2 py-0.5 uppercase">{q.status.replace('_', ' ')}</span>
+                      {q.escalated && <span className="bg-[#E00087]/25 border border-[#E00087] px-2 py-0.5 text-white">ESCALATED</span>}
+                      {q.assignedToName && <span className="text-emerald-300">Assigned: {q.assignedToName}</span>}
+                    </div>
+                    <p className="text-sm font-semibold text-[#F6F1F8]">{q.name} ({q.email} · {q.phone}) — {q.subject || q.eventType}</p>
+                    <p className="text-[#B8A9C7]">{q.message}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <select
+                      value={q.assignedToUid || ''}
+                      onChange={(e) => void handleAssignStaffToQuery(q, e.target.value)}
+                      className="bg-[#14091E] border border-[#F6F1F8]/15 px-2 py-1 text-[11px] text-[#F6F1F8]"
+                    >
+                      <option value="">Unassigned</option>
+                      {staffList.filter((s) => s.active).map((s) => (
+                        <option key={s.uid} value={s.uid}>{s.displayName}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await toggleQueryEscalation(q.id, !q.escalated);
+                        await onRefresh();
+                      }}
+                      className="border border-[#E00087]/40 text-[#F51D9E] px-2.5 py-1 cursor-pointer"
+                    >
+                      {q.escalated ? 'De-escalate' : 'Escalate'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await updateQueryStatus(q.id, q.status === 'closed' ? 'open' : 'closed');
+                        await onRefresh();
+                      }}
+                      className="border border-[#F6F1F8]/20 px-2.5 py-1 cursor-pointer"
+                    >
+                      {q.status === 'closed' ? 'Reopen' : 'Close'}
+                    </button>
+                    <button type="button" onClick={() => void handleExpandQuery(q.id)} className="border border-[#F3BF48]/40 text-[#F3BF48] px-2.5 py-1 cursor-pointer">
+                      {expanded ? 'Hide' : 'Thread / Reply'}
+                    </button>
+                    <button type="button" onClick={() => void onDeleteQuery(q.id)} className="border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1 cursor-pointer">
+                      Delete
+                    </button>
+                  </div>
+                </div>
+
+                {expanded && (
+                  <div className="pt-3 border-t border-[#F6F1F8]/10 space-y-2.5">
+                    {msgs.map((m) => (
+                      <div key={m.id} className="bg-[#14091E] border border-[#F6F1F8]/12 p-3">
+                        <p className="font-mono text-[10px] text-[#F3BF48]">{m.senderName} ({m.senderRole}) · {formatTimestampIST(m.createdAt)}</p>
+                        <p className="text-[#E3D9EC] mt-0.5">{m.body}</p>
+                      </div>
+                    ))}
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={queryReplyText}
+                        onChange={(e) => setQueryReplyText(e.target.value)}
+                        placeholder="Write threaded reply…"
+                        className="flex-1 bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
+                      />
+                      <select
+                        value={queryNextStatus}
+                        onChange={(e) => setQueryNextStatus(e.target.value as QueryStatus)}
+                        className="bg-[#14091E] border border-[#F6F1F8]/15 px-2.5 py-2 text-xs text-[#F6F1F8]"
+                      >
+                        <option value="in_progress">in_progress</option>
+                        <option value="awaiting_customer">awaiting_customer</option>
+                        <option value="resolved">resolved</option>
+                        <option value="closed">closed</option>
+                      </select>
+                      <button type="button" onClick={() => void handleSendAdminReply(q)} className="bg-[#E00087] text-white px-4 py-2 text-xs font-semibold cursor-pointer">
+                        Send
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {queries.length === 0 && <p className="text-xs text-[#B8A9C7]">No support queries yet.</p>}
+        </div>
+      )}
+
+      {/* TAB: POLICIES & CONSENTS */}
+      {activeTab === 'policies' && (
+        <div className="space-y-6">
+          <form onSubmit={handleSavePolicy} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-2xl font-bold text-[#F6F1F8] flex items-center gap-2">
+                <Edit3 className="w-5 h-5 text-[#F3BF48]" aria-hidden="true" />
+                Edit Legal Policy (Versioned)
+              </h2>
+              <select
+                value={selectedPolicySlug}
+                onChange={(e) => setSelectedPolicySlug(e.target.value)}
+                className="bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
+              >
+                {LEGAL_POLICIES.map((p) => (
+                  <option key={p.slug} value={p.slug}>{p.shortTitle} ({p.slug})</option>
+                ))}
+              </select>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] text-[#B8A9C7] mb-1">Version</label>
+                <input type="text" value={policyVersionInput} onChange={(e) => setPolicyVersionInput(e.target.value)} className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]" />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#B8A9C7] mb-1">Effective Date</label>
+                <input type="date" value={policyEffectiveInput} onChange={(e) => setPolicyEffectiveInput(e.target.value)} className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]" />
+              </div>
+            </div>
+            <input type="text" value={policySummaryInput} onChange={(e) => setPolicySummaryInput(e.target.value)} placeholder="Policy summary" className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]" />
+            <textarea rows={9} value={policyBodyInput} onChange={(e) => setPolicyBodyInput(e.target.value)} className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs font-mono text-[#F6F1F8]" />
+            <label className="flex items-center gap-2 text-xs text-[#E3D9EC]">
+              <input type="checkbox" checked={policyDraftFlag} onChange={(e) => setPolicyDraftFlag(e.target.checked)} className="accent-[#F3BF48]" />
+              Display &ldquo;Starter Draft — Pending Legal Review&rdquo; warning banner
+            </label>
+            <button type="submit" disabled={savingPolicy} className="bg-[#E00087] text-white px-5 py-2.5 text-xs font-semibold cursor-pointer">
+              {savingPolicy ? 'Publishing Version…' : 'Publish New Policy Version'}
+            </button>
+          </form>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="bg-[#281035]/70 border border-[#F6F1F8]/12 p-4 space-y-2">
+              <h3 className="font-display text-xl font-bold text-[#F6F1F8]">Policy Version History ({policyVersions.length})</h3>
+              <div className="max-h-72 overflow-y-auto space-y-2 text-xs">
+                {policyVersions.map((v) => (
+                  <div key={v.id} className="bg-[#14091E] border border-[#F6F1F8]/10 p-3">
+                    <p className="font-mono text-[#F3BF48]">{v.slug} · v{v.version} · {v.effectiveDate}</p>
+                    <p className="text-[#B8A9C7]">{v.updatedByEmail} · {formatTimestampIST(v.createdAt)}</p>
+                  </div>
+                ))}
+                {policyVersions.length === 0 && <p className="text-[#B8A9C7]">No policy overrides published yet (using default 16 templates v1.0).</p>}
+              </div>
+            </div>
+            <div className="bg-[#281035]/70 border border-[#F6F1F8]/12 p-4 space-y-2">
+              <h3 className="font-display text-xl font-bold text-[#F6F1F8]">Immutable Checkout Consents ({consents.length})</h3>
+              <div className="max-h-72 overflow-y-auto space-y-2 text-xs">
+                {consents.map((c) => (
+                  <div key={c.id} className="bg-[#14091E] border border-[#F6F1F8]/10 p-3">
+                    <p className="font-mono text-[#F3BF48]">{c.bookingCode} · {c.email}</p>
+                    <p className="text-[#E3D9EC]">{c.eventTitle} · Marketing: {c.marketingOptIn ? 'YES' : 'NO'}</p>
+                    <p className="text-[#9582AA] text-[10px]">Accepted: {formatTimestampIST(c.acceptedAt)}</p>
+                  </div>
+                ))}
+                {consents.length === 0 && <p className="text-[#B8A9C7]">No booking consents recorded yet.</p>}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: SITE CONTENT CMS */}
+      {activeTab === 'content' && (
+        <form onSubmit={handleSaveSiteConfig} className="max-w-3xl bg-[#281035]/80 border border-[#F6F1F8]/12 p-6 space-y-4">
+          <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">Website Content &amp; Announcement Banner</h2>
+          <input type="text" value={siteConfig.announcementBanner} onChange={(e) => setSiteConfig((s) => ({ ...s, announcementBanner: e.target.value }))} placeholder="Top announcement banner (leave empty to hide)" className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2.5 text-xs text-[#F6F1F8]" />
+          <input type="text" value={siteConfig.brandTagline} onChange={(e) => setSiteConfig((s) => ({ ...s, brandTagline: e.target.value }))} placeholder="Brand tagline" className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2.5 text-xs text-[#F6F1F8]" />
+          <input type="text" value={siteConfig.heroEyebrow} onChange={(e) => setSiteConfig((s) => ({ ...s, heroEyebrow: e.target.value }))} placeholder="Hero eyebrow" className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2.5 text-xs text-[#F6F1F8]" />
+          <input type="text" value={siteConfig.heroHeadline} onChange={(e) => setSiteConfig((s) => ({ ...s, heroHeadline: e.target.value }))} placeholder="Hero headline" className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2.5 text-xs text-[#F6F1F8]" />
+          <textarea rows={3} value={siteConfig.heroDescription} onChange={(e) => setSiteConfig((s) => ({ ...s, heroDescription: e.target.value }))} placeholder="Hero description" className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2.5 text-xs text-[#F6F1F8]" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input type="email" value={siteConfig.supportEmail} onChange={(e) => setSiteConfig((s) => ({ ...s, supportEmail: e.target.value }))} placeholder="Support Email" className="bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2.5 text-xs text-[#F6F1F8]" />
+            <input type="text" value={siteConfig.supportPhoneDisplay} onChange={(e) => setSiteConfig((s) => ({ ...s, supportPhoneDisplay: e.target.value }))} placeholder="Support Phone" className="bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2.5 text-xs text-[#F6F1F8]" />
+          </div>
+          <input type="text" value={siteConfig.officeAddress} onChange={(e) => setSiteConfig((s) => ({ ...s, officeAddress: e.target.value }))} placeholder="Office City / Address" className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2.5 text-xs text-[#F6F1F8]" />
+          <button type="submit" disabled={savingConfig} className="bg-[#E00087] text-white px-5 py-2.5 text-xs font-semibold cursor-pointer">
+            {savingConfig ? 'Saving…' : 'Save Live Website Content'}
+          </button>
+        </form>
+      )}
+
+      {/* TAB: AUDIT LOGS */}
+      {activeTab === 'audit' && (
+        <div className="space-y-2.5">
+          <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">Immutable Audit Logs ({auditLogs.length})</h2>
+          {auditLogs.map((log) => (
+            <div key={log.id} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-3.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="font-mono text-[#F3BF48] text-[10px]">{log.action} · {log.entityType}/{log.entityId}</p>
+                <p className="text-[#F6F1F8]">{log.summary}</p>
+                <p className="text-[#9582AA] text-[10px]">{log.actorEmail} ({log.actorRole})</p>
+              </div>
+              <span className="font-mono text-[10px] text-[#B8A9C7] shrink-0">{formatTimestampIST(log.createdAt)}</span>
+            </div>
+          ))}
+          {auditLogs.length === 0 && <p className="text-xs text-[#B8A9C7]">Audit events will appear here as Admin and Staff perform actions.</p>}
+        </div>
+      )}
+
+      {/* TAB: REPORTS */}
+      {activeTab === 'reports' && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">Financial Breakdown Report</h2>
+            <button type="button" onClick={handleExportCsv} className="inline-flex items-center gap-1.5 bg-[#F3BF48] text-[#14091E] px-4 py-2 text-xs font-semibold cursor-pointer">
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              Export Full Financial CSV
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[
+              { label: 'Ticket Subtotal (Gross)', value: formatINR(finance.grossSubtotal), tone: 'text-[#F6F1F8]' },
+              { label: 'Platform Service Fees (4%)', value: formatINR(finance.serviceFees), tone: 'text-[#F3BF48]' },
+              { label: 'GST (18% indicative)', value: formatINR(finance.gstAmount), tone: 'text-[#F3BF48]' },
+              { label: 'Gross Total', value: formatINR(finance.grossTotal), tone: 'text-[#F6F1F8]' },
+              { label: 'Pending Refund Requests', value: formatINR(finance.pendingRefunds), tone: 'text-[#F51D9E]' },
+              { label: 'Refunds Marked Completed', value: formatINR(finance.totalRefunded), tone: 'text-[#FF6B8B]' },
+              { label: 'Net Revenue (After Refunds)', value: formatINR(finance.netTotal), tone: 'text-emerald-300' },
+            ].map((item) => (
+              <div key={item.label} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-5 space-y-1">
+                <p className="text-xs text-[#B8A9C7]">{item.label}</p>
+                <p className={`font-mono text-2xl font-bold tabular-nums ${item.tone}`}>{item.value}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Event Editor Modal */}
+      {editorOpen && (
+        <EventEditorModal
+          existingEvent={editingEvent}
+          existingTiers={editingTiers}
+          defaultOrganizerName={user.displayName || 'JASHNIKA EVENTS'}
+          onClose={() => setEditorOpen(false)}
+          onSave={async (draft) => {
+            await onSaveEvent(draft, editingEvent?.id, editingTiers);
+            await audit(editingEvent ? 'event.update' : 'event.create', 'event', editingEvent?.id || 'new', `${editingEvent ? 'Updated' : 'Created'} event "${draft.title}"`);
+            setEditorOpen(false);
+            void loadAdminModules();
+          }}
+        />
+      )}
+
+      {/* QR Scanner Modal */}
+      {scannerOpen && (
+        <QrScannerModal
+          bookings={bookings}
+          events={events}
+          onClose={() => setScannerOpen(false)}
+          onLookupBookingByCode={onLookupBookingByCode}
+          onAdminCancelRefund={onCancelRefundBooking}
+          onUndoCheckIn={onUndoCheckIn}
+          onDeleteBooking={onDeleteBooking}
+          onCheckIn={async (id) => {
+            await onCheckIn(id);
+            await audit('booking.checkin', 'booking', id, `Checked in booking ${id} via QR scanner`);
+          }}
+        />
+      )}
+    </section>
+  );
+}

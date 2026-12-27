@@ -333,7 +333,7 @@ export function ProgramView({
               onClick={onOpenOrganizer}
               className="text-[#F3BF48] hover:text-[#F8D477] underline underline-offset-4 transition-colors cursor-pointer"
             >
-              Preview catalog · Manage in Organizer Console
+              Preview catalog · Manage in Admin Dashboard
             </button>
           ) : (
             <span className="font-mono text-[#5CD69C]">Live public pricing enabled</span>
@@ -609,7 +609,7 @@ export function ProgramView({
 
                       <dl className="grid grid-cols-2 gap-4 pt-5 border-t border-[#F6F1F8]/10 text-xs">
                         <div>
-                          <dt className="text-[#9582AA] mb-0.5">Organizer</dt>
+                          <dt className="text-[#9582AA] mb-0.5">Hosted By</dt>
                           <dd className="text-[#E3D9EC]">{leadEvent.organizerName}</dd>
                         </div>
                         <div>
@@ -910,7 +910,7 @@ export function ProgramView({
               </blockquote>
               <p className="text-sm text-[#B8A9C7] leading-[1.75] mb-7 max-w-[46ch]">
                 Manage events, scan guest QR passes live, handle refunds, and reply to incoming
-                customer &amp; partner enquiries directly inside the {BRAND_NAME} Organizer Console.
+                customer &amp; partner enquiries directly inside the {BRAND_NAME} Admin Dashboard.
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <button
@@ -918,7 +918,7 @@ export function ProgramView({
                   onClick={onOpenOrganizer}
                   className="inline-flex items-center gap-2 border border-[#F3BF48]/60 text-[#F3BF48] px-5 py-3 text-xs uppercase tracking-[0.1em] font-semibold hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  Open Organizer Console
+                  Open Admin Dashboard
                   <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
                 {onOpenScanner && (
