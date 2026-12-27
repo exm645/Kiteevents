@@ -13,14 +13,13 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { EventGalleryCarousel } from './EventGalleryCarousel';
-import { EventCard, SectionHeading } from './ui';
-import { Reveal } from './Reveal';
 import { getEventGallery } from '../lib/artwork';
 
 const JaipurVenueMap = lazy(() =>
   import('./JaipurVenueMap').then((mod) => ({ default: mod.JaipurVenueMap }))
 );
 import {
+  areMandatoryConsentsChecked,
   calculatePricing,
   formatCategoryLabel,
   formatEventDisplayDate,
@@ -31,11 +30,22 @@ import {
   isEventEnded,
   isEventTba,
   validateBookingForm,
+  type CheckoutConsentState,
 } from '../lib/domain';
+import { MANDATORY_CHECKOUT_POLICIES } from '../lib/legalPolicies';
 import { resolvePaymentGateway } from '../lib/payments';
 import { parseFriendlyError } from '../lib/firestoreError';
 import { buildHashUrl, type PolicySlug } from '../lib/router';
 import type { EventRecord, TicketTier } from '../types';
+
+const INITIAL_CONSENT: CheckoutConsentState = {
+  termsAccepted: false,
+  bookingPolicyAccepted: false,
+  refundPolicyAccepted: false,
+  privacyNoticeAccepted: false,
+  eventRulesAccepted: false,
+  marketingOptIn: false,
+};
 
 interface EventDetailViewProps {
   event: EventRecord;
@@ -44,8 +54,6 @@ interface EventDetailViewProps {
   user: User | null;
   signingIn: boolean;
   submitting: boolean;
-  relatedEvents?: EventRecord[];
-  onSelectEvent?: (event: EventRecord) => void;
   onBack: () => void;
   onSignIn: () => void;
   onOpenEnquiry?: () => void;
@@ -56,6 +64,7 @@ interface EventDetailViewProps {
     quantity: number;
     attendeeName: string;
     attendeeEmail: string;
+    consent: CheckoutConsentState;
   }) => Promise<void>;
 }
 
@@ -66,8 +75,6 @@ export function EventDetailView({
   user,
   signingIn,
   submitting,
-  relatedEvents = [],
-  onSelectEvent,
   onBack,
   onSignIn,
   onOpenEnquiry,
@@ -79,7 +86,7 @@ export function EventDetailView({
   const [quantity, setQuantity] = useState<number>(1);
   const [attendeeName, setAttendeeName] = useState<string>(user?.displayName ?? '');
   const [attendeeEmail, setAttendeeEmail] = useState<string>(user?.email ?? '');
-  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
+  const [consent, setConsent] = useState<CheckoutConsentState>(INITIAL_CONSENT);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string>('');
 
@@ -89,7 +96,7 @@ export function EventDetailView({
   useEffect(() => {
     setSelectedTierId('');
     setQuantity(1);
-    setAcceptedPolicies(false);
+    setConsent(INITIAL_CONSENT);
     setErrors({});
     setSubmitError('');
   }, [event.id]);
@@ -154,8 +161,8 @@ export function EventDetailView({
       quantity: clampedQty,
       tier: selectedTier,
     });
-    if (!acceptedPolicies) {
-      validationErrors.policies = 'Please accept the Terms, Refund Policy, and Event Rules to continue.';
+    if (!areMandatoryConsentsChecked(consent)) {
+      validationErrors.policies = 'Please review and tick all 5 mandatory policy checkboxes before booking.';
     }
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0 || !selectedTier) return;
@@ -166,6 +173,7 @@ export function EventDetailView({
         quantity: clampedQty,
         attendeeName: attendeeName.trim(),
         attendeeEmail: attendeeEmail.trim(),
+        consent,
       });
     } catch (err) {
       setSubmitError(parseFriendlyError(err, 'Unable to complete pass purchase.'));
@@ -177,7 +185,7 @@ export function EventDetailView({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-2 text-xs text-[#B8ADA0] hover:text-[#FAF5EE] mb-8 transition-colors cursor-pointer"
+        className="inline-flex items-center gap-2 text-xs text-[#B8A9C7] hover:text-[#F6F1F8] mb-8 transition-colors cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" aria-hidden="true" />
         Back to Program
@@ -187,29 +195,29 @@ export function EventDetailView({
         {/* Left: Editorial Program Details */}
         <div className="lg:col-span-7 space-y-10">
           <div>
-            <p className="text-xs text-[#B8ADA0] mb-3">
-              <span className="text-[#E9B95C]">{formatCategoryLabel(event.category)}</span>
+            <p className="text-xs text-[#B8A9C7] mb-3">
+              <span className="text-[#F3BF48]">{formatCategoryLabel(event.category)}</span>
               <span aria-hidden="true"> · </span>
               <span>{event.organizerName}</span>
               {eventTba ? (
                 <>
                   <span aria-hidden="true"> · </span>
-                  <span className="text-[#E9B95C] font-medium">Details TBA</span>
+                  <span className="text-[#F3BF48] font-medium">Details TBA</span>
                 </>
               ) : (
                 event.isPreview && (
                   <>
                     <span aria-hidden="true"> · </span>
-                    <span className="text-[#E9B95C]">Preview Edition</span>
+                    <span className="text-[#F3BF48]">Preview Edition</span>
                   </>
                 )
               )}
             </p>
-            <h1 className="font-display text-4xl md:text-5xl font-medium leading-[1.08] text-[#FAF5EE] mb-3">
+            <h1 className="font-display text-4xl md:text-5xl font-medium leading-[1.08] text-[#F6F1F8] mb-3">
               {event.title}
             </h1>
             {event.subtitle && (
-              <p className="text-base md:text-lg text-[#EAE2D8] leading-relaxed max-w-2xl">
+              <p className="text-base md:text-lg text-[#E3D9EC] leading-relaxed max-w-2xl">
                 {event.subtitle}
               </p>
             )}
@@ -222,15 +230,15 @@ export function EventDetailView({
             aspectClassName="aspect-[16/10]"
           />
 
-          <dl className="grid grid-cols-1 sm:grid-cols-3 gap-6 py-6 border-y border-[#FAF5EE]/10 text-sm">
+          <dl className="grid grid-cols-1 sm:grid-cols-3 gap-6 py-6 border-y border-[#F6F1F8]/10 text-sm">
             <div className="flex items-start gap-3">
-              <Calendar className="w-4 h-4 text-[#E9B95C] mt-0.5 shrink-0" aria-hidden="true" />
+              <Calendar className="w-4 h-4 text-[#F3BF48] mt-0.5 shrink-0" aria-hidden="true" />
               <div>
-                <dt className="text-xs text-[#8B7E70] mb-0.5">Date &amp; Schedule</dt>
-                <dd className="font-mono text-[#FAF5EE] tabular-nums">
+                <dt className="text-xs text-[#9582AA] mb-0.5">Date &amp; Schedule</dt>
+                <dd className="font-mono text-[#F6F1F8] tabular-nums">
                   {formatEventDisplayDate(event)}
                 </dd>
-                <dd className="font-mono text-xs text-[#B8ADA0] tabular-nums">
+                <dd className="font-mono text-xs text-[#B8A9C7] tabular-nums">
                   {eventTba
                     ? 'Timings to be announced'
                     : `${formatEventTime(event.startAt)}${event.doorsAt ? ` · Doors ${event.doorsAt}` : ''}`}
@@ -238,48 +246,48 @@ export function EventDetailView({
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <MapPin className="w-4 h-4 text-[#E9B95C] mt-0.5 shrink-0" aria-hidden="true" />
+              <MapPin className="w-4 h-4 text-[#F3BF48] mt-0.5 shrink-0" aria-hidden="true" />
               <div>
-                <dt className="text-xs text-[#8B7E70] mb-0.5">Venue</dt>
-                <dd className="text-[#FAF5EE]">
+                <dt className="text-xs text-[#9582AA] mb-0.5">Venue</dt>
+                <dd className="text-[#F6F1F8]">
                   {eventTba ? formatEventDisplayVenue(event) : event.venue}
                 </dd>
-                <dd className="text-xs text-[#B8ADA0]">
+                <dd className="text-xs text-[#B8A9C7]">
                   {eventTba ? 'Exact location shared upon confirmation' : event.city}
                 </dd>
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <Clock className="w-4 h-4 text-[#E9B95C] mt-0.5 shrink-0" aria-hidden="true" />
+              <Clock className="w-4 h-4 text-[#F3BF48] mt-0.5 shrink-0" aria-hidden="true" />
               <div>
-                <dt className="text-xs text-[#8B7E70] mb-0.5">Runtime &amp; Attire</dt>
-                <dd className="text-[#FAF5EE]">
+                <dt className="text-xs text-[#9582AA] mb-0.5">Runtime &amp; Attire</dt>
+                <dd className="text-[#F6F1F8]">
                   {eventTba ? 'Provisional · TBA' : event.durationLabel || '2 hours'}
                 </dd>
-                <dd className="text-xs text-[#B8ADA0]">{event.dressCode || 'Evening smart'}</dd>
+                <dd className="text-xs text-[#B8A9C7]">{event.dressCode || 'Evening smart'}</dd>
               </div>
             </div>
           </dl>
 
           <div className="space-y-4 max-w-prose">
-            <h2 className="font-display text-2xl text-[#FAF5EE]">
+            <h2 className="font-display text-2xl text-[#F6F1F8]">
               {eventTba ? 'About This Edition' : 'About the Evening'}
             </h2>
-            <p className="text-[15px] text-[#EAE2D8] leading-[1.75]">{event.summary}</p>
+            <p className="text-[15px] text-[#E3D9EC] leading-[1.75]">{event.summary}</p>
             {event.programNotes && (
-              <p className="text-[15px] text-[#B8ADA0] leading-[1.75]">{event.programNotes}</p>
+              <p className="text-[15px] text-[#B8A9C7] leading-[1.75]">{event.programNotes}</p>
             )}
           </div>
 
           {Array.isArray(event.highlights) && event.highlights.length > 0 && (
-            <div className="pt-4 border-t border-[#FAF5EE]/10 max-w-prose">
-              <h2 className="font-display text-2xl text-[#FAF5EE] mb-4">
+            <div className="pt-4 border-t border-[#F6F1F8]/10 max-w-prose">
+              <h2 className="font-display text-2xl text-[#F6F1F8] mb-4">
                 {eventTba ? 'Planned Experience Highlights' : 'Event Highlights'}
               </h2>
               <ul className="space-y-3">
                 {event.highlights.map((item, idx) => (
-                  <li key={idx} className="flex items-start gap-3 text-sm text-[#EAE2D8]">
-                    <span className="font-mono text-xs text-[#E9B95C] pt-0.5 tabular-nums">
+                  <li key={idx} className="flex items-start gap-3 text-sm text-[#E3D9EC]">
+                    <span className="font-mono text-xs text-[#F3BF48] pt-0.5 tabular-nums">
                       0{idx + 1}.
                     </span>
                     <span className="leading-relaxed">{item}</span>
@@ -289,21 +297,21 @@ export function EventDetailView({
             </div>
           )}
 
-          <div className="pt-6 border-t border-[#FAF5EE]/10">
-            <h2 className="font-display text-2xl text-[#FAF5EE] mb-4">Venue Location Map</h2>
+          <div className="pt-6 border-t border-[#F6F1F8]/10">
+            <h2 className="font-display text-2xl text-[#F6F1F8] mb-4">Venue Location Map</h2>
             {eventTba ? (
-              <div className="border border-[#E9B95C]/30 bg-[#141210] p-8 text-center space-y-2">
-                <MapPin className="w-7 h-7 text-[#E9B95C] mx-auto" aria-hidden="true" />
-                <p className="font-display text-xl text-[#FAF5EE]">Venue To Be Announced</p>
-                <p className="text-sm text-[#B8ADA0] max-w-md mx-auto leading-relaxed">
+              <div className="border border-[#F3BF48]/30 bg-[#281035] p-8 text-center space-y-2">
+                <MapPin className="w-7 h-7 text-[#F3BF48] mx-auto" aria-hidden="true" />
+                <p className="font-display text-xl text-[#F6F1F8]">Venue To Be Announced</p>
+                <p className="text-sm text-[#B8A9C7] max-w-md mx-auto leading-relaxed">
                   Exact Jaipur venue &amp; interactive map will be published once confirmed.
                 </p>
               </div>
             ) : (
               <Suspense
                 fallback={
-                  <div className="h-[320px] border border-[#FAF5EE]/12 bg-[#141210] flex items-center justify-center">
-                    <p className="font-mono text-xs text-[#B8ADA0] tracking-[0.12em]">
+                  <div className="h-[320px] border border-[#F6F1F8]/12 bg-[#281035] flex items-center justify-center">
+                    <p className="font-mono text-xs text-[#B8A9C7] tracking-[0.12em]">
                       Loading venue map…
                     </p>
                   </div>
@@ -321,24 +329,24 @@ export function EventDetailView({
         </div>
 
         {/* Right: Ticket Reservation Box (Public Pricing / TBA Waitlist Mode) */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-24 atelier-glass rounded-3xl p-6 md:p-8">
-          <div className="mb-6 pb-4 border-b border-[#FAF5EE]/10">
-            <p className="font-mono text-xs text-[#E9B95C] tracking-[0.14em] uppercase mb-1">
+        <aside className="lg:col-span-5 lg:sticky lg:top-24 bg-[#281035] border border-[#F6F1F8]/12 p-6 md:p-8">
+          <div className="mb-6 pb-4 border-b border-[#F6F1F8]/10">
+            <p className="font-mono text-xs text-[#F3BF48] tracking-[0.14em] uppercase mb-1">
               {eventTba ? 'Official Announcement Pending' : 'Transparent Public Pricing'}
             </p>
-            <h2 className="font-display text-2xl md:text-3xl text-[#FAF5EE]">
+            <h2 className="font-display text-2xl md:text-3xl text-[#F6F1F8]">
               {eventTba ? 'Join Waitlist & Enquiries' : 'Select Pass & Book'}
             </h2>
           </div>
 
           {eventTba ? (
             <div className="space-y-5">
-              <div className="rounded-2xl border border-[#E9B95C]/35 bg-[#0B0A09]/70 p-6 space-y-3">
-                <BellRing className="w-6 h-6 text-[#E9B95C]" aria-hidden="true" />
-                <h3 className="font-display text-2xl text-[#FAF5EE]">
+              <div className="border border-[#F3BF48]/35 bg-[#14091E]/70 p-6 space-y-3">
+                <BellRing className="w-6 h-6 text-[#F3BF48]" aria-hidden="true" />
+                <h3 className="font-display text-2xl text-[#F6F1F8]">
                   Date, Venue &amp; Price — TBA
                 </h3>
-                <p className="text-sm text-[#B8ADA0] leading-relaxed">
+                <p className="text-sm text-[#B8A9C7] leading-relaxed">
                   We will not charge or issue paid passes until official date, Jaipur venue,
                   capacity, and pricing are confirmed. Register your interest so our team notifies
                   you first.
@@ -349,7 +357,7 @@ export function EventDetailView({
                 <button
                   type="button"
                   onClick={onOpenEnquiry}
-                  className="jashnika-btn-magenta rounded-full w-full bg-[#D93860] hover:bg-[#EC4A72] text-white py-3.5 text-xs uppercase tracking-[0.12em] font-semibold transition-all cursor-pointer"
+                  className="jashnika-btn-magenta w-full bg-[#E00087] hover:bg-[#F51D9E] text-white py-3.5 text-xs uppercase tracking-[0.12em] font-semibold transition-colors cursor-pointer"
                 >
                   Join Waitlist / Send Enquiry
                 </button>
@@ -357,7 +365,7 @@ export function EventDetailView({
                   <button
                     type="button"
                     onClick={onOpenPartners}
-                    className="rounded-full w-full inline-flex items-center justify-center gap-2 border border-[#E9B95C]/55 text-[#E9B95C] hover:bg-[#E9B95C] hover:text-[#0B0A09] py-3 text-xs uppercase tracking-[0.1em] font-semibold transition-all cursor-pointer"
+                    className="w-full inline-flex items-center justify-center gap-2 border border-[#F3BF48]/60 text-[#F3BF48] hover:bg-[#F3BF48] hover:text-[#14091E] py-3 text-xs uppercase tracking-[0.1em] font-semibold transition-colors cursor-pointer"
                   >
                     <Handshake className="w-3.5 h-3.5" aria-hidden="true" />
                     Sponsor / Stall / Artist Enquiry
@@ -365,24 +373,24 @@ export function EventDetailView({
                 )}
               </div>
 
-              <p className="text-[11px] text-[#8B7E70] text-center leading-relaxed">
-                No charges apply while details remain To Be Announced.
+              <p className="text-[11px] text-[#9582AA] text-center leading-relaxed">
+                {paymentGateway.adapter.getStatusLabel(paymentGateway.config)}
               </p>
             </div>
           ) : tiersLoading ? (
             <div className="space-y-3 mb-6">
               {[0, 1].map((i) => (
-                <div key={i} className="h-20 bg-[#1C1915] animate-pulse" />
+                <div key={i} className="h-20 bg-[#311542] animate-pulse" />
               ))}
             </div>
           ) : tiers.length === 0 ? (
-            <p className="text-sm text-[#B8ADA0] py-6">
+            <p className="text-sm text-[#B8A9C7] py-6">
               No seating tiers are configured for this event yet.
             </p>
           ) : (
             <form onSubmit={handleSubmit} noValidate className="space-y-6">
-              <div className="flex items-center gap-2 text-[11px] text-[#EAE2D8] bg-[#0B0A09]/70 border border-[#C88A3B]/40 px-3 py-2">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#4CC38A] shrink-0" aria-hidden="true" />
+              <div className="flex items-center gap-2 text-[11px] text-[#E3D9EC] bg-[#14091E]/70 border border-[#8E24DB]/40 px-3 py-2">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#5CD69C] shrink-0" aria-hidden="true" />
                 <span>{paymentGateway.adapter.getStatusLabel(paymentGateway.config)}</span>
               </div>
               <fieldset className="space-y-2.5">
@@ -392,10 +400,10 @@ export function EventDetailView({
                   const isSelected = selectedTier?.id === tier.id;
                   const toneColor =
                     avail.tone === 'soldout'
-                      ? 'text-[#F26D7D]'
+                      ? 'text-[#FF6B8B]'
                       : avail.tone === 'low'
-                        ? 'text-[#E9B95C]'
-                        : 'text-[#4CC38A]';
+                        ? 'text-[#F3BF48]'
+                        : 'text-[#5CD69C]';
                   return (
                     <button
                       key={tier.id}
@@ -408,20 +416,20 @@ export function EventDetailView({
                       }}
                       className={`w-full text-left p-4 border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                         isSelected
-                          ? 'border-[#E9B95C] bg-[#1C1915]'
-                          : 'border-[#FAF5EE]/10 bg-[#0B0A09]/40 hover:border-[#FAF5EE]/30'
+                          ? 'border-[#F3BF48] bg-[#311542]'
+                          : 'border-[#F6F1F8]/10 bg-[#14091E]/40 hover:border-[#F6F1F8]/30'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="text-sm font-semibold text-[#FAF5EE]">{tier.name}</span>
+                            <span className="text-sm font-semibold text-[#F6F1F8]">{tier.name}</span>
                             {isSelected && (
-                              <CheckCircle2 className="w-3.5 h-3.5 text-[#E9B95C] shrink-0" aria-hidden="true" />
+                              <CheckCircle2 className="w-3.5 h-3.5 text-[#F3BF48] shrink-0" aria-hidden="true" />
                             )}
                           </div>
                           {tier.description && (
-                            <p className="text-xs text-[#B8ADA0] mt-1 leading-relaxed">
+                            <p className="text-xs text-[#B8A9C7] mt-1 leading-relaxed">
                               {tier.description}
                             </p>
                           )}
@@ -429,41 +437,41 @@ export function EventDetailView({
                             {avail.label} · Max {tier.maxPerOrder} per order
                           </p>
                         </div>
-                        <span className="font-mono text-sm text-[#FAF5EE] whitespace-nowrap shrink-0 tabular-nums">
+                        <span className="font-mono text-sm text-[#F6F1F8] whitespace-nowrap shrink-0 tabular-nums">
                           {formatINR(tier.price)}
                         </span>
                       </div>
                     </button>
                   );
                 })}
-                {errors.tier && <p className="text-xs text-[#F26D7D]">{errors.tier}</p>}
+                {errors.tier && <p className="text-xs text-[#FF6B8B]">{errors.tier}</p>}
               </fieldset>
 
               {/* Quantity stepper */}
-              <div className="flex items-center justify-between py-4 border-y border-[#FAF5EE]/10">
+              <div className="flex items-center justify-between py-4 border-y border-[#F6F1F8]/10">
                 <div>
-                  <label htmlFor="seat-quantity" className="text-sm font-medium text-[#FAF5EE] block">
+                  <label htmlFor="seat-quantity" className="text-sm font-medium text-[#F6F1F8] block">
                     Number of Passes
                   </label>
-                  <p className="text-xs text-[#8B7E70]">
+                  <p className="text-xs text-[#9582AA]">
                     {availability
                       ? `Up to ${availability.maxSelectable} passes for ${selectedTier?.name}`
                       : ''}
                   </p>
                 </div>
-                <div className="inline-flex items-center border border-[#FAF5EE]/20 bg-[#0B0A09]">
+                <div className="inline-flex items-center border border-[#F6F1F8]/20 bg-[#14091E]">
                   <button
                     type="button"
                     aria-label="Decrease seat quantity"
                     disabled={!availability || clampedQty <= 1}
                     onClick={() => setQuantity(Math.max(1, clampedQty - 1))}
-                    className="p-2.5 text-[#FAF5EE] hover:text-[#E9B95C] disabled:opacity-35 transition-colors cursor-pointer"
+                    className="p-2.5 text-[#F6F1F8] hover:text-[#F3BF48] disabled:opacity-35 transition-colors cursor-pointer"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
                   <output
                     id="seat-quantity"
-                    className="w-10 text-center font-mono text-sm text-[#FAF5EE] tabular-nums"
+                    className="w-10 text-center font-mono text-sm text-[#F6F1F8] tabular-nums"
                   >
                     {clampedQty}
                   </output>
@@ -475,18 +483,18 @@ export function EventDetailView({
                       if (!availability) return;
                       setQuantity(Math.min(availability.maxSelectable, clampedQty + 1));
                     }}
-                    className="p-2.5 text-[#FAF5EE] hover:text-[#E9B95C] disabled:opacity-35 transition-colors cursor-pointer"
+                    className="p-2.5 text-[#F6F1F8] hover:text-[#F3BF48] disabled:opacity-35 transition-colors cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
-              {errors.quantity && <p className="text-xs text-[#F26D7D]">{errors.quantity}</p>}
+              {errors.quantity && <p className="text-xs text-[#FF6B8B]">{errors.quantity}</p>}
 
               {/* Guest details */}
               <div className="space-y-4">
                 <div>
-                  <label htmlFor="attendee-name" className="block text-xs text-[#B8ADA0] mb-1.5">
+                  <label htmlFor="attendee-name" className="block text-xs text-[#B8A9C7] mb-1.5">
                     Primary Guest Name
                   </label>
                   <input
@@ -498,135 +506,123 @@ export function EventDetailView({
                       if (errors.attendeeName) setErrors((prev) => ({ ...prev, attendeeName: '' }));
                     }}
                     placeholder="e.g. Aarav Mehta"
-                    className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] placeholder:text-[#8B7E70] focus:border-[#E9B95C] transition-colors"
+                    className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48] transition-colors"
                   />
                   {errors.attendeeName && (
-                    <p className="text-xs text-[#F26D7D] mt-1">{errors.attendeeName}</p>
+                    <p className="text-xs text-[#FF6B8B] mt-1">{errors.attendeeName}</p>
                   )}
                 </div>
 
                 <div>
-                  <label htmlFor="attendee-email" className="block text-xs text-[#B8ADA0] mb-1.5">
-                    Email for Digital Pass
+                  <label htmlFor="attendee-email" className="block text-xs text-[#B8A9C7] mb-1.5">
+                    Email for Digital Pass {user ? '(verified Google account)' : ''}
                   </label>
                   <input
                     id="attendee-email"
                     type="email"
-                    value={attendeeEmail}
+                    value={user?.email || attendeeEmail}
+                    readOnly={Boolean(user)}
                     onChange={(e) => {
                       setAttendeeEmail(e.target.value);
                       if (errors.attendeeEmail) setErrors((prev) => ({ ...prev, attendeeEmail: '' }));
                     }}
                     placeholder="name@example.com"
-                    className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] placeholder:text-[#8B7E70] focus:border-[#E9B95C] transition-colors"
+                    className={`w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48] transition-colors ${user ? 'opacity-80 cursor-not-allowed' : ''}`}
                   />
                   {errors.attendeeEmail && (
-                    <p className="text-xs text-[#F26D7D] mt-1">{errors.attendeeEmail}</p>
+                    <p className="text-xs text-[#FF6B8B] mt-1">{errors.attendeeEmail}</p>
                   )}
                 </div>
               </div>
 
               {/* Exact pricing summary */}
-              <dl className="space-y-2 pt-4 border-t border-[#FAF5EE]/10 text-sm">
-                <div className="flex items-center justify-between text-[#B8ADA0]">
+              <dl className="space-y-2 pt-4 border-t border-[#F6F1F8]/10 text-sm">
+                <div className="flex items-center justify-between text-[#B8A9C7]">
                   <dt>
                     {selectedTier?.name ?? 'Seats'} × {clampedQty}
                   </dt>
                   <dd className="font-mono tabular-nums">{formatINR(pricing.subtotal)}</dd>
                 </div>
-                <div className="flex items-center justify-between text-[#B8ADA0]">
+                <div className="flex items-center justify-between text-[#B8A9C7]">
                   <dt>Box Office Fee (4%)</dt>
                   <dd className="font-mono tabular-nums">{formatINR(pricing.serviceFee)}</dd>
                 </div>
-                <div className="flex items-center justify-between text-[#B8ADA0]">
+                <div className="flex items-center justify-between text-[#B8A9C7]">
                   <dt>GST (18%)</dt>
                   <dd className="font-mono tabular-nums">{formatINR(pricing.taxAmount)}</dd>
                 </div>
-                <div className="flex items-center justify-between pt-3 border-t border-[#FAF5EE]/10 text-[#FAF5EE] font-semibold">
+                <div className="flex items-center justify-between pt-3 border-t border-[#F6F1F8]/10 text-[#F6F1F8] font-semibold">
                   <dt>Total Payable</dt>
                   <dd className="font-mono text-lg tabular-nums">{formatINR(pricing.totalAmount)}</dd>
                 </div>
               </dl>
 
               {user && (
-                <div>
-                  <label className="flex items-start gap-2.5 text-xs text-[#EAE2D8] leading-relaxed cursor-pointer">
+                <div className="space-y-2.5 pt-2 border-t border-[#F6F1F8]/10">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">
+                    Mandatory Legal Agreements (all 5 required)
+                  </p>
+                  {MANDATORY_CHECKOUT_POLICIES.map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-start gap-2.5 text-[11px] text-[#E3D9EC] leading-relaxed cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={consent[item.key]}
+                        onChange={(e) => {
+                          setConsent((prev) => ({ ...prev, [item.key]: e.target.checked }));
+                          if (errors.policies) setErrors((prev) => ({ ...prev, policies: '' }));
+                        }}
+                        className="mt-0.5 accent-[#E00087] w-4 h-4 shrink-0 cursor-pointer"
+                      />
+                      <span>
+                        I have read and agree to the{' '}
+                        <a
+                          href={buildHashUrl(`/policies/${item.slug}`)}
+                          onClick={(e) => {
+                            if (!onOpenPolicy) return;
+                            e.preventDefault();
+                            onOpenPolicy(item.slug);
+                          }}
+                          className="text-[#F3BF48] underline hover:text-[#F8D477]"
+                        >
+                          {item.label}
+                        </a>
+                        .
+                      </span>
+                    </label>
+                  ))}
+                  <label className="flex items-start gap-2.5 text-[11px] text-[#B8A9C7] leading-relaxed cursor-pointer pt-1 border-t border-[#F6F1F8]/5">
                     <input
                       type="checkbox"
-                      checked={acceptedPolicies}
-                      onChange={(e) => {
-                        setAcceptedPolicies(e.target.checked);
-                        if (errors.policies) setErrors((prev) => ({ ...prev, policies: '' }));
-                      }}
-                      className="mt-0.5 accent-[#D93860] w-4 h-4 shrink-0 cursor-pointer"
+                      checked={consent.marketingOptIn}
+                      onChange={(e) =>
+                        setConsent((prev) => ({ ...prev, marketingOptIn: e.target.checked }))
+                      }
+                      className="mt-0.5 accent-[#F3BF48] w-4 h-4 shrink-0 cursor-pointer"
                     />
                     <span>
-                      I agree to the{' '}
-                      <a
-                        href={buildHashUrl('/terms')}
-                        onClick={(e) => {
-                          if (!onOpenPolicy) return;
-                          e.preventDefault();
-                          onOpenPolicy('terms');
-                        }}
-                        className="text-[#E9B95C] underline hover:text-[#F4CB78]"
-                      >
-                        Terms &amp; Booking
-                      </a>
-                      ,{' '}
-                      <a
-                        href={buildHashUrl('/refund-policy')}
-                        onClick={(e) => {
-                          if (!onOpenPolicy) return;
-                          e.preventDefault();
-                          onOpenPolicy('refund-policy');
-                        }}
-                        className="text-[#E9B95C] underline hover:text-[#F4CB78]"
-                      >
-                        Refund Policy
-                      </a>{' '}
-                      and{' '}
-                      <a
-                        href={buildHashUrl('/event-rules')}
-                        onClick={(e) => {
-                          if (!onOpenPolicy) return;
-                          e.preventDefault();
-                          onOpenPolicy('event-rules');
-                        }}
-                        className="text-[#E9B95C] underline hover:text-[#F4CB78]"
-                      >
-                        Event Rules
-                      </a>
-                      .
+                      (Optional) Send me future festival updates &amp; announcements from JASHNIKA EVENTS.
                     </span>
                   </label>
-                  {errors.policies && <p className="text-xs text-[#F26D7D] mt-1.5">{errors.policies}</p>}
+                  {errors.policies && <p className="text-xs text-[#FF6B8B] mt-1">{errors.policies}</p>}
                 </div>
               )}
 
               {submitError && (
                 <div
                   role="alert"
-                  className="text-xs text-[#F26D7D] bg-[#F26D7D]/10 border border-[#F26D7D]/30 px-3.5 py-2.5 leading-relaxed"
+                  className="text-xs text-[#FF6B8B] bg-[#FF6B8B]/10 border border-[#FF6B8B]/30 px-3.5 py-2.5 leading-relaxed"
                 >
                   {submitError}
-                </div>
-              )}
-
-              {event.isPreview && (
-                <div
-                  role="status"
-                  className="text-xs text-[#E9B95C] bg-[#E9B95C]/10 border border-[#E9B95C]/35 px-3.5 py-2.5 leading-relaxed"
-                >
-                  This is an unpublished preview listing. Transparent pricing is shown below; live
-                  pass booking opens once published in the Organizer Console.
                 </div>
               )}
 
               {eventEnded && (
                 <div
                   role="status"
-                  className="text-xs text-[#E9B95C] bg-[#E9B95C]/10 border border-[#E9B95C]/35 px-3.5 py-2.5 leading-relaxed"
+                  className="text-xs text-[#F3BF48] bg-[#F3BF48]/10 border border-[#F3BF48]/35 px-3.5 py-2.5 leading-relaxed"
                 >
                   This event has already ended. Bookings are closed.
                 </div>
@@ -634,55 +630,40 @@ export function EventDetailView({
 
               <button
                 type="submit"
-                disabled={event.isPreview || eventEnded || submitting || signingIn || !availability || availability.remaining === 0}
-                className="jashnika-btn-magenta rounded-full w-full bg-[#D93860] hover:bg-[#EC4A72] text-white py-3.5 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                disabled={
+                  eventEnded ||
+                  submitting ||
+                  signingIn ||
+                  !availability ||
+                  availability.remaining === 0 ||
+                  (Boolean(user) && !areMandatoryConsentsChecked(consent))
+                }
+                className="jashnika-btn-magenta w-full bg-[#E00087] hover:bg-[#F51D9E] text-white py-3.5 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 {submitting
                   ? 'Confirming Your Pass…'
-                  : event.isPreview
-                    ? 'Preview Only — Booking Not Open Yet'
-                    : eventEnded
-                      ? 'Bookings Closed'
-                      : availability && availability.remaining === 0
-                        ? 'Sold Out'
-                        : !user
-                          ? signingIn
-                            ? 'Opening Sign-In…'
-                            : `Sign In to Book · ${formatINR(pricing.totalAmount)}`
-                          : paymentGateway.isLiveReady
-                            ? `Proceed to Pay · ${formatINR(pricing.totalAmount)}`
-                            : `Confirm Preview Pass · ${formatINR(pricing.totalAmount)}`}
+                  : eventEnded
+                    ? 'Bookings Closed'
+                    : availability && availability.remaining === 0
+                      ? 'Sold Out'
+                      : !user
+                        ? signingIn
+                          ? 'Opening Sign-In…'
+                          : `Sign In to Book · ${formatINR(pricing.totalAmount)}`
+                        : paymentGateway.isLiveReady
+                          ? `Proceed to Pay · ${formatINR(pricing.totalAmount)}`
+                          : `Confirm Preview Pass · ${formatINR(pricing.totalAmount)}`}
               </button>
 
-              <p className="text-[11px] text-[#8B7E70] leading-relaxed text-center">
+              <p className="text-[11px] text-[#9582AA] leading-relaxed text-center">
                 {paymentGateway.isLiveReady
                   ? `Secure checkout via ${paymentGateway.adapter.displayName}. Pass issues only after server-verified payment.`
-                  : 'No payment card or UPI account is charged while preview mode is active. Live payment gateway plugin can be enabled anytime via env config.'}
+                  : 'No payment card or UPI account is charged while preview mode is active. Consent acceptance versions & timestamps are recorded immutably.'}
               </p>
             </form>
           )}
         </aside>
       </div>
-
-      {onSelectEvent && relatedEvents.length > 0 && (
-        <section className="mt-16 pt-14 border-t border-[#FAF5EE]/10">
-          <Reveal>
-            <SectionHeading
-              eyebrow="Keep Exploring"
-              title="More Upcoming Editions"
-              description="Discover other live events curated by our team."
-              className="mb-10"
-            />
-          </Reveal>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
-            {relatedEvents.map((rel, idx) => (
-              <Reveal key={rel.id} delayMs={idx * 80} variant="up">
-                <EventCard event={rel} variant="grid" onSelect={onSelectEvent} />
-              </Reveal>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

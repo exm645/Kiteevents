@@ -617,7 +617,7 @@ export function ProgramView({
                   Send Enquiry
                 </AtelierButton>
                 <AtelierButton variant="gold-outline" size="md" onClick={onOpenOrganizer}>
-                  Organizer Console
+                  Admin Dashboard
                 </AtelierButton>
               </>
             }
@@ -794,7 +794,7 @@ export function ProgramView({
               </blockquote>
               <p className="text-sm text-[#B8ADA0] leading-[1.75] mb-7 max-w-[46ch]">
                 {isStaff
-                  ? `Manage events, scan guest QR passes live, handle refunds, and reply to incoming enquiries directly inside the ${BRAND_NAME} Organizer Console.`
+                  ? `Manage events, scan guest QR passes live, handle refunds, and reply to incoming enquiries directly inside the ${BRAND_NAME} Admin Dashboard.`
                   : isAuthenticated
                     ? `Access your booked QR passes, check event updates, or reach our ${DEFAULT_CITY} desk anytime.`
                     : `Every celebration is produced with transparent pricing, QR-verified entry, and direct founder support across ${DEFAULT_CITY}.`}
@@ -803,7 +803,7 @@ export function ProgramView({
                 {isStaff && (
                   <>
                     <AtelierButton variant="gold-outline" size="md" onClick={onOpenOrganizer}>
-                      Open Organizer Console
+                      Open Admin Dashboard
                       <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </AtelierButton>
                     {onOpenScanner && (

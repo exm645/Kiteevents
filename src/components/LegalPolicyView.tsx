@@ -1,217 +1,241 @@
-import { ArrowLeft, Mail, Phone, ShieldAlert, FileText } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowLeft, Calendar, FileText, Mail, Phone, Search, ShieldAlert } from 'lucide-react';
 import {
   BRAND_NAME,
+  CEO_NAME,
   DEFAULT_CITY,
-  FOUNDERS_NAMES,
+  FOUNDER_NAME,
   SUPPORT_EMAIL,
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_E164,
 } from '../lib/domain';
-import type { PolicySlug } from '../lib/router';
+import {
+  LEGAL_POLICIES,
+  POLICY_CATEGORIES,
+  mergePolicyWithOverride,
+} from '../lib/legalPolicies';
+import type { PolicyDocument } from '../types';
 
 interface LegalPolicyViewProps {
-  slug: PolicySlug;
+  slug: string;
+  overrides?: Record<string, Partial<PolicyDocument>>;
   onBack: () => void;
-  onSwitchPolicy: (slug: PolicySlug) => void;
+  onSwitchPolicy: (slug: string) => void;
 }
 
-const POLICY_TABS: { slug: PolicySlug; label: string }[] = [
-  { slug: 'privacy', label: 'Privacy Policy' },
-  { slug: 'terms', label: 'Terms & Booking' },
-  { slug: 'refund-policy', label: 'Refund Policy' },
-  { slug: 'event-rules', label: 'Event Rules' },
-];
+export function LegalPolicyView({ slug, overrides = {}, onBack, onSwitchPolicy }: LegalPolicyViewProps) {
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<'all' | PolicyDocument['category']>('all');
 
-export function LegalPolicyView({ slug, onBack, onSwitchPolicy }: LegalPolicyViewProps) {
+  const mergedPolicies = useMemo(
+    () => LEGAL_POLICIES.map((base) => mergePolicyWithOverride(base, overrides[base.slug])),
+    [overrides]
+  );
+
+  const filteredPolicies = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return mergedPolicies.filter((p) => {
+      if (selectedCategory !== 'all' && p.category !== selectedCategory) return false;
+      if (!q) return true;
+      return `${p.title} ${p.shortTitle} ${p.summary} ${p.category} ${p.statutoryReferences.join(' ')}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [mergedPolicies, search, selectedCategory]);
+
+  const activePolicy = useMemo(
+    () => mergedPolicies.find((p) => p.slug === slug) ?? mergedPolicies[0],
+    [mergedPolicies, slug]
+  );
+
   return (
-    <section className="max-w-[1000px] mx-auto px-5 md:px-10 py-10 md:py-16 space-y-8">
+    <section className="max-w-[1280px] mx-auto px-5 md:px-10 py-10 md:py-16 space-y-8">
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-2 text-xs text-[#B8ADA0] hover:text-[#FAF5EE] transition-colors cursor-pointer"
+        className="inline-flex items-center gap-2 text-xs text-[#B8A9C7] hover:text-[#F6F1F8] transition-colors cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" aria-hidden="true" />
         Back to Events
       </button>
 
-      <div className="space-y-4 pb-6 border-b border-[#FAF5EE]/10">
-        <p className="font-mono text-xs text-[#E9B95C] tracking-[0.16em] uppercase flex items-center gap-2">
+      <div className="space-y-4 pb-6 border-b border-[#F6F1F8]/10">
+        <p className="font-mono text-xs text-[#F3BF48] tracking-[0.16em] uppercase flex items-center gap-2">
           <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-          {BRAND_NAME} · Policies &amp; Legal
+          {BRAND_NAME} · Legal &amp; Compliance Center ({mergedPolicies.length} Policies)
         </p>
-        <h1 className="font-display text-3xl md:text-5xl font-bold text-[#FAF5EE]">
-          {POLICY_TABS.find((t) => t.slug === slug)?.label}
+        <h1 className="font-display text-3xl md:text-5xl font-bold text-[#F6F1F8]">
+          {activePolicy.title}
         </h1>
-        <div
-          role="note"
-          className="flex items-start gap-2.5 rounded-2xl bg-[#141210]/85 border border-[#E9B95C]/35 px-4 py-3 text-xs text-[#EAE2D8] leading-relaxed"
-        >
-          <ShieldAlert className="w-4 h-4 text-[#E9B95C] shrink-0 mt-0.5" aria-hidden="true" />
-          <span>
-            <strong>Draft Template Notice:</strong> These policy pages are prepared as a clean starter
-            draft. Please have your Indian legal counsel / CA review and add registered legal entity
-            details &amp; GSTIN before opening live paid ticket sales.
+        <div className="flex flex-wrap items-center gap-3 text-xs text-[#B8A9C7] font-mono">
+          <span className="border border-[#F6F1F8]/15 px-2.5 py-1 bg-[#281035]">
+            Version {activePolicy.version}
+          </span>
+          <span className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/15 px-2.5 py-1 bg-[#281035]">
+            <Calendar className="w-3.5 h-3.5 text-[#F3BF48]" aria-hidden="true" />
+            Effective: {activePolicy.effectiveDate}
+          </span>
+          <span className="border border-[#E00087]/35 px-2.5 py-1 text-[#F6F1F8] bg-[#E00087]/10">
+            {activePolicy.category}
           </span>
         </div>
 
-        <nav aria-label="Policy documents" className="flex flex-wrap gap-2 pt-2">
-          {POLICY_TABS.map((tab) => (
-            <button
-              key={tab.slug}
-              type="button"
-              onClick={() => onSwitchPolicy(tab.slug)}
-              className={`rounded-full px-4 py-2 text-xs font-medium transition-all cursor-pointer border ${
-                slug === tab.slug
-                  ? 'bg-[#D93860] border-[#D93860] text-white shadow-[0_6px_18px_rgba(217,56,96,0.28)]'
-                  : 'bg-[#141210]/80 border-[#FAF5EE]/15 text-[#EAE2D8] hover:border-[#E9B95C]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
+        {activePolicy.isDraftPendingLegalReview && (
+          <div
+            role="note"
+            className="flex items-start gap-2.5 bg-[#281035] border border-[#F3BF48]/35 px-4 py-3 text-xs text-[#E3D9EC] leading-relaxed"
+          >
+            <ShieldAlert className="w-4 h-4 text-[#F3BF48] shrink-0 mt-0.5" aria-hidden="true" />
+            <span>
+              <strong>Starter Draft — Pending Legal Review:</strong> These 16 policies are structured
+              to reflect Indian central laws (Consumer Protection Act 2019, E-Commerce Rules 2020
+              where applicable, DPDP Act 2023, IT Act 2000) and Rajasthan/Jaipur operational rules.
+              Have qualified Indian legal counsel and a CA review, customize entity/GSTIN details,
+              and approve before enabling live paid ticketing.
+            </span>
+          </div>
+        )}
       </div>
 
-      <article className="space-y-6 text-sm text-[#EAE2D8] leading-[1.8] atelier-glass rounded-3xl p-6 md:p-10">
-        {slug === 'privacy' && (
-          <>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">1. Who We Are</h2>
-            <p>
-              {BRAND_NAME} operates in {DEFAULT_CITY}. Founders:{' '}
-              <strong>{FOUNDERS_NAMES}</strong>.
-            </p>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">2. Information We Collect</h2>
-            <ul className="list-disc pl-5 space-y-1.5 text-[#B8ADA0]">
-              <li>Account details from Google Sign-In (name, email address, optional profile photo).</li>
-              <li>Booking details required to issue QR passes (guest name, email, event tier, quantity).</li>
-              <li>Enquiry details submitted via contact or partnership forms (name, phone/WhatsApp, email, message).</li>
-            </ul>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">3. How We Use Your Data</h2>
-            <p>
-              We use your information strictly to deliver passes, respond to enquiries, verify gate
-              admission, provide customer support, and send essential event notices (time/venue
-              updates or cancellations). Optional marketing communications require separate consent.
-            </p>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">4. Storage &amp; Payment Privacy</h2>
-            <p>
-              Application data is hosted on Google Cloud Firebase (Authentication &amp; Firestore).
-              When live payments are enabled, card/UPI details will be processed exclusively by an
-              approved hosted payment gateway — {BRAND_NAME} never stores raw card numbers or CVV.
-            </p>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">5. Data Rights &amp; Grievance Contact</h2>
-            <p>
-              To request access, correction, deletion (subject to applicable legal/tax retention),
-              or raise a privacy concern, contact our desk at{' '}
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="text-[#E9B95C] underline">{SUPPORT_EMAIL}</a>{' '}
-              or <a href={`tel:${SUPPORT_PHONE_E164}`} className="text-[#E9B95C] underline">{SUPPORT_PHONE_DISPLAY}</a>.
-            </p>
-          </>
-        )}
+      <div className="grid grid-cols-1 lg:grid-cols-[310px_1fr] gap-8 items-start">
+        {/* Sidebar Directory */}
+        <aside className="bg-[#281035]/75 border border-[#F6F1F8]/10 p-4 space-y-4 lg:sticky lg:top-20">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-[#B8A9C7] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search 16 policies…"
+              aria-label="Search policies"
+              className="w-full bg-[#14091E] border border-[#F6F1F8]/15 pl-9 pr-3 py-2 text-xs text-[#F6F1F8] placeholder:text-[#B8A9C7]/60 focus:outline-none focus:border-[#F3BF48]"
+            />
+          </div>
 
-        {slug === 'terms' && (
-          <>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">1. General Terms</h2>
-            <p>
-              By browsing or using {BRAND_NAME}, you agree to provide accurate details and follow
-              published event rules and safety instructions.
-            </p>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">2. Preview &amp; Provisional Listings</h2>
-            <p>
-              Any event marked <strong>To Be Announced (TBA)</strong> or <strong>Preview</strong> is
-              provisional — final dates, venues, line-ups, ticket prices, taxes, and capacities are
-              subject to official announcement. No money is charged while the site operates in
-              preview payment mode.
-            </p>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">3. Digital Passes &amp; Pricing</h2>
-            <p>
-              Published ticket prices show applicable box-office fees and GST transparently before
-              checkout. Once live payments launch, passes are issued only after server-verified
-              payment confirmation. Duplicate or unauthorized resale of QR passes is prohibited.
-            </p>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">4. Partnerships, Stalls &amp; Enquiries</h2>
-            <p>
-              Submitting a sponsor, food stall, artist, corporate, or press enquiry confirms receipt
-              only — it does not guarantee allocation, approval, or event participation.
-            </p>
-          </>
-        )}
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('all')}
+              className={`px-2 py-1 text-[10px] border cursor-pointer ${
+                selectedCategory === 'all'
+                  ? 'border-[#E00087] bg-[#E00087]/20 text-[#F6F1F8]'
+                  : 'border-[#F6F1F8]/15 text-[#B8A9C7] hover:text-[#F6F1F8]'
+              }`}
+            >
+              All ({mergedPolicies.length})
+            </button>
+            {POLICY_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`px-2 py-1 text-[10px] border cursor-pointer ${
+                  selectedCategory === cat
+                    ? 'border-[#E00087] bg-[#E00087]/20 text-[#F6F1F8]'
+                    : 'border-[#F6F1F8]/15 text-[#B8A9C7] hover:text-[#F6F1F8]'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
 
-        {slug === 'refund-policy' && (
-          <>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">1. Preview Reservations</h2>
-            <p>
-              While the payment gateway plugin is in preview mode, no card or UPI amount is charged.
-              Cancelling a preview pass immediately releases the reserved slot back to inventory.
-            </p>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">2. Paid Orders (Once Payment Gateway Is Live)</h2>
-            <ul className="list-disc pl-5 space-y-1.5 text-[#B8ADA0]">
-              <li>Exact refund cut-off dates and eligibility will be listed per event edition before purchase.</li>
-              <li>Approved full or partial refunds revoke the linked QR pass immediately upon processing.</li>
-              <li>Refunds are returned to the original payment source through the payment gateway according to bank settlement timelines.</li>
-            </ul>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">3. Event Cancellation or Reschedule</h2>
-            <p>
-              If an event is postponed or cancelled by {BRAND_NAME} due to weather, licensing, or
-              safety reasons, ticket sales freeze immediately and affected buyers receive approved
-              notice with reschedule or refund options.
-            </p>
-          </>
-        )}
+          <nav aria-label="All 16 policy documents" className="space-y-1 max-h-[520px] overflow-y-auto pr-1">
+            {filteredPolicies.map((policy) => {
+              const isActive = policy.slug === activePolicy.slug;
+              return (
+                <button
+                  key={policy.slug}
+                  type="button"
+                  onClick={() => onSwitchPolicy(policy.slug)}
+                  className={`w-full text-left px-3 py-2.5 text-xs transition-colors cursor-pointer border ${
+                    isActive
+                      ? 'bg-[#E00087] border-[#E00087] text-white font-semibold'
+                      : 'bg-[#14091E]/55 border-[#F6F1F8]/10 text-[#E3D9EC] hover:border-[#F3BF48]'
+                  }`}
+                >
+                  <div className="truncate">{policy.shortTitle}</div>
+                  <div className={`text-[10px] mt-0.5 font-mono ${isActive ? 'text-white/80' : 'text-[#B8A9C7]'}`}>
+                    v{policy.version} · {policy.category}
+                  </div>
+                </button>
+              );
+            })}
+            {filteredPolicies.length === 0 && (
+              <p className="text-xs text-[#B8A9C7] py-4 text-center">No matching policy found.</p>
+            )}
+          </nav>
+        </aside>
 
-        {slug === 'event-rules' && (
-          <>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">1. Entry &amp; Verification</h2>
-            <p>
-              Each pass admits the authorized guest count listed on the digital QR pass. Keep a
-              charged phone or printed pass ready at the gate. Re-entry rules are announced per
-              event edition.
-            </p>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">2. Outdoor &amp; Festival Safety</h2>
-            <p>
-              Hazardous items (including glass-coated or banned synthetic kite strings at outdoor
-              festivals) are strictly prohibited. Children must remain under guardian supervision at
-              all times.
-            </p>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">3. Prohibited Items &amp; Conduct</h2>
-            <p>
-              Weapons, illegal substances, outside alcohol, fireworks, and disruptive behavior are
-              not permitted. Any licensed bar access follows applicable Rajasthan age and venue
-              regulations. Management reserves the right to refuse entry for safety violations.
-            </p>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">4. Accessibility &amp; Assistance</h2>
-            <p>
-              Need accessibility assistance or medical help at a venue? Reach our support desk in
-              advance so our ground team can coordinate smoothly.
-            </p>
-          </>
-        )}
-      </article>
-
-      <div className="border border-[#E9B95C]/30 bg-[#141210] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm">
-        <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#E9B95C] mb-1">
-            Official Support &amp; Grievance Desk
+        {/* Policy Body */}
+        <article className="space-y-6 text-sm text-[#E3D9EC] leading-[1.8] bg-[#281035]/75 border border-[#F6F1F8]/10 p-6 md:p-10">
+          <p className="text-base text-[#F6F1F8] font-medium border-b border-[#F6F1F8]/10 pb-5">
+            {activePolicy.summary}
           </p>
-          <p className="text-[#FAF5EE] font-medium">
-            Founders: {FOUNDERS_NAMES}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-4 text-xs">
-          <a
-            href={`tel:${SUPPORT_PHONE_E164}`}
-            className="inline-flex items-center gap-1.5 text-[#FAF5EE] hover:text-[#E9B95C]"
-          >
-            <Phone className="w-3.5 h-3.5 text-[#E9B95C]" aria-hidden="true" />
-            {SUPPORT_PHONE_DISPLAY}
-          </a>
-          <a
-            href={`mailto:${SUPPORT_EMAIL}`}
-            className="inline-flex items-center gap-1.5 text-[#FAF5EE] hover:text-[#E9B95C]"
-          >
-            <Mail className="w-3.5 h-3.5 text-[#E9B95C]" aria-hidden="true" />
-            {SUPPORT_EMAIL}
-          </a>
-        </div>
+
+          {activePolicy.statutoryReferences.length > 0 && (
+            <div className="space-y-2">
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#F3BF48]">
+                Referenced Indian Laws &amp; Operational Standards
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {activePolicy.statutoryReferences.map((ref) => (
+                  <span
+                    key={ref}
+                    className="text-[11px] bg-[#14091E] border border-[#F6F1F8]/15 px-2.5 py-1 text-[#B8A9C7]"
+                  >
+                    {ref}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activePolicy.sections.map((section, idx) => (
+            <div key={idx} className="space-y-2.5">
+              <h2 className="font-display text-2xl font-bold text-[#F6F1F8] pt-2">
+                {section.heading}
+              </h2>
+              {section.paragraphs.map((p, pIdx) => (
+                <p key={pIdx}>{p}</p>
+              ))}
+              {section.bullets && section.bullets.length > 0 && (
+                <ul className="list-disc pl-5 space-y-1.5 text-[#B8A9C7]">
+                  {section.bullets.map((b, bIdx) => (
+                    <li key={bIdx}>{b}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+
+          <div className="mt-8 pt-6 border-t border-[#F6F1F8]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-[#B8A9C7]">
+            <div>
+              <p className="text-[#F6F1F8] font-semibold">
+                {BRAND_NAME} · {DEFAULT_CITY}
+              </p>
+              <p>
+                Founder: {FOUNDER_NAME} · CEO: {CEO_NAME}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <a
+                href={`mailto:${SUPPORT_EMAIL}`}
+                className="inline-flex items-center gap-1.5 text-[#F3BF48] hover:underline"
+              >
+                <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                {SUPPORT_EMAIL}
+              </a>
+              <a
+                href={`tel:${SUPPORT_PHONE_E164}`}
+                className="inline-flex items-center gap-1.5 text-[#F3BF48] hover:underline"
+              >
+                <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                {SUPPORT_PHONE_DISPLAY}
+              </a>
+            </div>
+          </div>
+        </article>
       </div>
     </section>
   );

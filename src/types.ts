@@ -8,7 +8,7 @@ export type EventCategory =
   | 'gala'
   | 'cultural';
 
-export type EventStatus = 'draft' | 'published' | 'archived';
+export type EventStatus = 'draft' | 'published' | 'postponed' | 'cancelled' | 'archived';
 
 export type ArtworkKey =
   | 'kite'
@@ -31,9 +31,140 @@ export type ArtworkKey =
   | 'atrium'
   | 'poster';
 
+export type AccountRole = 'admin' | 'customer' | 'staff';
+
+export type StaffPermission =
+  | 'events.view'
+  | 'events.manage'
+  | 'bookings.view'
+  | 'checkin.manage'
+  | 'queries.view'
+  | 'queries.reply'
+  | 'refunds.view'
+  | 'refunds.process'
+  | 'reports.view';
+
 export type BookingStatus = 'confirmed' | 'checked_in' | 'cancelled';
 export type RefundStatus = 'none' | 'requested' | 'refunded';
-export type QueryStatus = 'open' | 'resolved';
+export type PaymentStatus = 'preview' | 'pending' | 'verified' | 'failed' | 'refunded';
+export type QueryStatus = 'open' | 'in_progress' | 'awaiting_customer' | 'resolved' | 'closed';
+
+export interface UserProfileRecord {
+  uid: string;
+  displayName: string;
+  email: string;
+  photoUrl?: string;
+  phone?: string;
+  role: 'member' | 'customer' | 'staff' | 'admin';
+  accountStatus?: 'active' | 'deactivated';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface StaffRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  title: string;
+  active: boolean;
+  permissions: StaffPermission[];
+  assignedBy: string;
+  assignedByEmail: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ConsentRecord {
+  id: string;
+  uid: string;
+  email: string;
+  bookingId: string;
+  bookingCode: string;
+  eventId: string;
+  eventTitle: string;
+  policyVersions: Record<string, string>;
+  termsAccepted: boolean;
+  bookingPolicyAccepted: boolean;
+  refundPolicyAccepted: boolean;
+  privacyNoticeAccepted: boolean;
+  eventRulesAccepted: boolean;
+  marketingOptIn: boolean;
+  acceptedAt?: unknown;
+  userAgent: string;
+}
+
+export interface AuditLogRecord {
+  id: string;
+  actorUid: string;
+  actorEmail: string;
+  actorRole: AccountRole;
+  action: string;
+  entityType: 'event' | 'booking' | 'query' | 'staff' | 'user' | 'policy' | 'siteConfig' | 'consent' | 'accountRequest';
+  entityId: string;
+  summary: string;
+  details?: string;
+  createdAt?: unknown;
+}
+
+export interface PolicySection {
+  heading: string;
+  paragraphs: string[];
+  bullets?: string[];
+}
+
+export interface PolicyDocument {
+  slug: string;
+  title: string;
+  shortTitle: string;
+  category: 'Core Legal' | 'Booking & Refunds' | 'Privacy & Security' | 'Event & Safety' | 'Partners & Operations';
+  version: string;
+  effectiveDate: string;
+  summary: string;
+  statutoryReferences: string[];
+  isDraftPendingLegalReview: boolean;
+  sections: PolicySection[];
+  updatedBy?: string;
+  updatedAt?: unknown;
+}
+
+export interface PolicyVersionRecord {
+  id: string;
+  slug: string;
+  version: string;
+  effectiveDate: string;
+  summary: string;
+  updatedBy: string;
+  updatedByEmail: string;
+  sections: PolicySection[];
+  createdAt?: unknown;
+}
+
+export interface SiteConfigRecord {
+  brandTagline: string;
+  heroEyebrow: string;
+  heroHeadline: string;
+  heroDescription: string;
+  supportEmail: string;
+  supportPhoneDisplay: string;
+  officeAddress: string;
+  announcementBanner: string;
+  updatedBy?: string;
+  updatedAt?: unknown;
+}
+
+export interface AccountRequestRecord {
+  id: string;
+  uid: string;
+  email: string;
+  displayName: string;
+  requestType: 'closure' | 'data_export' | 'data_correction';
+  reason: string;
+  status: 'open' | 'in_review' | 'completed' | 'rejected';
+  resolutionNote?: string;
+  handledBy?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
 
 export interface EventRecord {
   id: string;
@@ -49,6 +180,7 @@ export interface EventRecord {
   doorsAt: string;
   durationLabel: string;
   status: EventStatus;
+  statusNote?: string;
   artworkKey: ArtworkKey;
   featured: boolean;
   summary: string;
@@ -96,11 +228,15 @@ export interface BookingRecord {
   serviceFee: number;
   taxAmount: number;
   totalAmount: number;
+  paymentStatus?: PaymentStatus;
+  paymentRef?: string;
   status: BookingStatus;
   refundStatus?: RefundStatus;
   refundAmount?: number;
+  refundNote?: string;
   refundedAt?: unknown;
-  cancelledBy?: '' | 'attendee' | 'organizer';
+  cancelledBy?: '' | 'attendee' | 'organizer' | 'admin';
+  consentId?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
   checkedInAt?: unknown;
@@ -108,12 +244,18 @@ export interface BookingRecord {
 
 export interface QueryRecord {
   id: string;
+  refCode?: string;
+  submitterUid?: string;
   name: string;
   email: string;
   phone: string;
   eventType: string;
+  subject?: string;
   message: string;
   status: QueryStatus;
+  assignedToUid?: string;
+  assignedToName?: string;
+  escalated?: boolean;
   replyMessage?: string;
   repliedBy?: string;
   repliedAt?: unknown;
@@ -121,11 +263,22 @@ export interface QueryRecord {
   updatedAt?: unknown;
 }
 
+export interface QueryMessageRecord {
+  id: string;
+  queryId: string;
+  senderUid: string;
+  senderName: string;
+  senderRole: AccountRole;
+  body: string;
+  createdAt?: unknown;
+}
+
 export interface QueryDraftInput {
   name: string;
   email: string;
   phone: string;
   eventType: string;
+  subject?: string;
   message: string;
 }
 

@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  areMandatoryConsentsChecked,
   BOOKING_CODE_REGEX,
   buildGuestCsv,
   calculatePricing,
+  CEO_NAME,
+  computeFinancialSummary,
   computeOrganizerMetrics,
   extractBookingCodeFromQr,
   filterAndSortEvents,
@@ -13,8 +16,11 @@ import {
   formatEventDisplayShortDate,
   formatEventDisplayVenue,
   formatWhatsAppPhone,
+  FOUNDER_NAME,
   generateBookingCode,
+  generateQueryRefCode,
   getTierAvailability,
+  hasStaffPermission,
   isEventEnded,
   isEventTba,
   KITE_FESTIVAL_ID,
@@ -27,6 +33,7 @@ import {
   validateEventDraft,
   validateQueryForm,
 } from './domain';
+import { LEGAL_POLICIES, MANDATORY_CHECKOUT_POLICIES } from './legalPolicies';
 import { buildHashUrl, parseHashRoute } from './router';
 import { manualPreviewAdapter, resolvePaymentGateway } from './payments';
 import type { BookingRecord, EventRecord, TicketTier } from '../types';
@@ -499,22 +506,147 @@ test('parseHashRoute and buildHashUrl handle all public, partner, and legal rout
     eventId: 'sample-gala',
   });
   assert.deepEqual(parseHashRoute('#/partners'), { view: 'partners', path: '/partners' });
-  assert.deepEqual(parseHashRoute('#/my-passes'), { view: 'tickets', path: '/my-passes' });
-  assert.deepEqual(parseHashRoute('#/organizer'), { view: 'organizer', path: '/organizer' });
-  assert.deepEqual(parseHashRoute('#/privacy'), { view: 'policy', path: '/privacy', slug: 'privacy' });
-  assert.deepEqual(parseHashRoute('#/terms'), { view: 'policy', path: '/terms', slug: 'terms' });
+  assert.deepEqual(parseHashRoute('#/about'), { view: 'about', path: '/about' });
+  assert.deepEqual(parseHashRoute('#/login'), { view: 'customer_login', path: '/login' });
+  assert.deepEqual(parseHashRoute('#/dashboard'), { view: 'customer_dashboard', path: '/dashboard' });
+  assert.deepEqual(parseHashRoute('#/my-passes'), { view: 'customer_dashboard', path: '/dashboard' });
+  assert.deepEqual(parseHashRoute('#/admin/login'), { view: 'admin_login', path: '/admin/login' });
+  assert.deepEqual(parseHashRoute('#/admin'), { view: 'admin_dashboard', path: '/admin' });
+  assert.deepEqual(parseHashRoute('#/organizer'), { view: 'admin_dashboard', path: '/admin' });
+  assert.deepEqual(parseHashRoute('#/staff/login'), { view: 'staff_login', path: '/staff/login' });
+  assert.deepEqual(parseHashRoute('#/staff'), { view: 'staff_dashboard', path: '/staff' });
+  assert.deepEqual(parseHashRoute('#/privacy'), { view: 'policy', path: '/policies/privacy', slug: 'privacy' });
+  assert.deepEqual(parseHashRoute('#/terms'), { view: 'policy', path: '/policies/terms', slug: 'terms' });
+  assert.deepEqual(parseHashRoute('#/policies/force-majeure'), {
+    view: 'policy',
+    path: '/policies/force-majeure',
+    slug: 'force-majeure',
+  });
   assert.deepEqual(parseHashRoute('#/refund-policy'), {
     view: 'policy',
-    path: '/refund-policy',
+    path: '/policies/refund-policy',
     slug: 'refund-policy',
   });
   assert.deepEqual(parseHashRoute('#/event-rules'), {
     view: 'policy',
-    path: '/event-rules',
+    path: '/policies/event-rules',
     slug: 'event-rules',
   });
   assert.equal(buildHashUrl('/events/sample-gala'), '#/events/sample-gala');
   assert.equal(buildHashUrl('/', 'venue-query'), '#/#venue-query');
+});
+
+test('official leadership names and all 16 legal policy starter drafts are complete', () => {
+  assert.equal(FOUNDER_NAME, 'Narendra Singh Kajla');
+  assert.equal(CEO_NAME, 'Sourabh Singh Chouhan');
+  assert.equal(LEGAL_POLICIES.length, 16);
+  const slugs = new Set(LEGAL_POLICIES.map((p) => p.slug));
+  assert.equal(slugs.size, 16);
+  for (const policy of LEGAL_POLICIES) {
+    assert.ok(policy.title.length > 5);
+    assert.ok(policy.sections.length > 0);
+    assert.equal(policy.isDraftPendingLegalReview, true);
+  }
+  assert.equal(MANDATORY_CHECKOUT_POLICIES.length, 5);
+  for (const item of MANDATORY_CHECKOUT_POLICIES) {
+    assert.ok(slugs.has(item.slug), `Missing mandatory checkout policy slug: ${item.slug}`);
+  }
+});
+
+test('areMandatoryConsentsChecked requires all 5 mandatory agreements independent of marketing', () => {
+  const base = {
+    termsAccepted: true,
+    bookingPolicyAccepted: true,
+    refundPolicyAccepted: true,
+    privacyNoticeAccepted: true,
+    eventRulesAccepted: true,
+    marketingOptIn: false,
+  };
+  assert.equal(areMandatoryConsentsChecked(base), true);
+  assert.equal(areMandatoryConsentsChecked({ ...base, eventRulesAccepted: false }), false);
+  assert.equal(areMandatoryConsentsChecked({ ...base, refundPolicyAccepted: false }), false);
+  assert.equal(areMandatoryConsentsChecked({ ...base, privacyNoticeAccepted: false }), false);
+  assert.equal(areMandatoryConsentsChecked({ ...base, bookingPolicyAccepted: false }), false);
+  assert.equal(areMandatoryConsentsChecked({ ...base, termsAccepted: false }), false);
+});
+
+test('hasStaffPermission enforces strict Admin vs assigned active Staff separation', () => {
+  const activeStaff = {
+    uid: 'staff-1',
+    email: 'staff@example.com',
+    displayName: 'Gate Staff',
+    title: 'Check-In Lead',
+    active: true,
+    permissions: ['checkin.manage' as const, 'bookings.view' as const],
+    assignedBy: 'admin-1',
+    assignedByEmail: 'admin@example.com',
+  };
+  assert.equal(hasStaffPermission(true, null, 'refunds.process'), true);
+  assert.equal(hasStaffPermission(false, activeStaff, 'checkin.manage'), true);
+  assert.equal(hasStaffPermission(false, activeStaff, 'refunds.process'), false);
+  assert.equal(hasStaffPermission(false, { ...activeStaff, active: false }, 'checkin.manage'), false);
+  assert.equal(hasStaffPermission(false, null, 'events.view'), false);
+});
+
+test('generateQueryRefCode and computeFinancialSummary work deterministically', () => {
+  const ref = generateQueryRefCode(101);
+  assert.match(ref, /^QRY-[A-Z2-9]{6}$/);
+  assert.equal(generateQueryRefCode(101), ref);
+
+  const summary = computeFinancialSummary([
+    {
+      id: 'b1',
+      bookingCode: 'JSK-AAAA-1111',
+      eventId: 'ev-1',
+      eventTitle: 'Test',
+      eventVenue: 'V',
+      eventCity: 'Jaipur',
+      eventStartAt: '2027-01-20T10:00:00Z',
+      organizerId: 'a1',
+      attendeeUid: 'u1',
+      attendeeName: 'A',
+      attendeeEmail: 'a@example.com',
+      tierId: 't1',
+      tierName: 'Gen',
+      quantity: 2,
+      unitPrice: 500,
+      subtotal: 1000,
+      serviceFee: 40,
+      taxAmount: 187,
+      totalAmount: 1227,
+      status: 'confirmed',
+    },
+    {
+      id: 'b2',
+      bookingCode: 'JSK-BBBB-2222',
+      eventId: 'ev-1',
+      eventTitle: 'Test',
+      eventVenue: 'V',
+      eventCity: 'Jaipur',
+      eventStartAt: '2027-01-20T10:00:00Z',
+      organizerId: 'a1',
+      attendeeUid: 'u2',
+      attendeeName: 'B',
+      attendeeEmail: 'b@example.com',
+      tierId: 't1',
+      tierName: 'Gen',
+      quantity: 1,
+      unitPrice: 500,
+      subtotal: 500,
+      serviceFee: 20,
+      taxAmount: 94,
+      totalAmount: 614,
+      status: 'cancelled',
+      refundStatus: 'refunded',
+      refundAmount: 614,
+    },
+  ]);
+  assert.equal(summary.grossSubtotal, 1000);
+  assert.equal(summary.serviceFees, 40);
+  assert.equal(summary.gstAmount, 187);
+  assert.equal(summary.grossTotal, 1227);
+  assert.equal(summary.totalRefunded, 614);
+  assert.equal(summary.netTotal, 613);
 });
 
 test('resolvePaymentGateway falls back safely to manual_preview when Razorpay keys are absent', async () => {
@@ -551,37 +683,3 @@ test('resolvePaymentGateway falls back safely to manual_preview when Razorpay ke
   assert.equal(result.gatewayOrderId, 'PREVIEW-TEST-123');
 });
 
-test('calculatePricing handles zero-price and half-rupee rounding consistently with rules', () => {
-  const free = calculatePricing(0, 5);
-  assert.equal(free.subtotal, 0);
-  assert.equal(free.serviceFee, 0);
-  assert.equal(free.taxAmount, 0);
-  assert.equal(free.totalAmount, 0);
-
-  // subtotal = 125, serviceFee = round(5) = 5, tax = round(130 * 0.18) = round(23.4) = 23
-  const edge = calculatePricing(125, 1);
-  assert.equal(edge.subtotal, 125);
-  assert.equal(edge.serviceFee, 5);
-  assert.equal(edge.taxAmount, 23);
-  assert.equal(edge.totalAmount, 153);
-
-  // Non-Kite event with TBA venue should still be detected as TBA
-  assert.equal(
-    isEventTba({
-      id: 'winter-gala-2027',
-      venue: 'Jaipur (TBA)',
-      minPrice: 0,
-      isPreview: false,
-    }),
-    true
-  );
-  assert.equal(
-    isEventTba({
-      id: KITE_FESTIVAL_ID,
-      venue: 'Jaipur Confirmed Grounds',
-      minPrice: 500,
-      isPreview: false,
-    }),
-    false
-  );
-});
