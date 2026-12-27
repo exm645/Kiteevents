@@ -8,6 +8,11 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   try {
     registerSW({
       immediate: true,
+      onRegisteredSW(_swUrl, registration) {
+        if (registration) {
+          void registration.update().catch(() => {});
+        }
+      },
       onRegisterError(error) {
         console.warn('Service worker registration skipped:', error);
       },

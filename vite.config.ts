@@ -15,12 +15,15 @@ export default defineConfig(({ command }) => {
     ? './'
     : rawBase
       ? `/${rawBase.replace(/^\/+|\/+$/g, '')}/`
-      : '/';
+      : command === 'build'
+        ? './'
+        : '/';
 
-  // For dev server keep '/' so localhost HMR & SW work at root; for builds,
-  // use relative './' or exact subpath so installed PWAs never jump to root 404 on GitHub Pages.
-  const manifestStartUrl = command === 'build' ? (isRelativeBase ? './' : base) : '/';
-  const manifestScope = command === 'build' ? (isRelativeBase ? './' : base) : '/';
+  // Always use relative './' in the manifest so start_url, scope, and id resolve
+  // relative to manifest.webmanifest on every host (GitHub Pages subpath, custom domain, AI Studio, localhost).
+  // Even a plain `npm run build` without GITHUB_PAGES_BASE can never jump to root 404.
+  const manifestStartUrl = './';
+  const manifestScope = './';
   const navigateFallback = 'index.html';
 
   return {
