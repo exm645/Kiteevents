@@ -8,6 +8,8 @@ import { EventDetailView } from './components/EventDetailView';
 import { MyTicketsView } from './components/MyTicketsView';
 import { OrganizerConsoleView } from './components/OrganizerConsoleView';
 import { DigitalPassModal } from './components/DigitalPassModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { buildPreviewEvents } from './lib/seedData';
 import { BRAND_NAME, BRAND_TAGLINE, DEFAULT_CITY, DEFAULT_ORGANIZER_NAME } from './lib/domain';
 import {
@@ -525,16 +527,25 @@ function JashnikaApp() {
       <footer className="border-t border-[#F4EFE6]/10 bg-[#0B0B0D] mt-auto">
         <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-10 space-y-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-            <div>
-              <p className="font-display text-2xl tracking-[0.08em] text-[#F4EFE6]">{BRAND_NAME}</p>
-              <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#D4AF6A] mt-1">
-                {BRAND_TAGLINE}
-              </p>
-              <p className="text-xs text-[#A39E93] mt-1.5">
-                Event Organizer: {DEFAULT_ORGANIZER_NAME} · {DEFAULT_CITY}
-              </p>
+            <div className="flex items-start gap-3.5">
+              <img
+                src={`${import.meta.env.BASE_URL}pwa-192x192.png`}
+                alt={`${BRAND_NAME} logo`}
+                width={48}
+                height={48}
+                className="w-12 h-12 rounded-lg border border-[#D4AF6A]/40 bg-[#0B0B0D] object-cover shrink-0"
+              />
+              <div>
+                <p className="font-display text-2xl tracking-[0.08em] text-[#F4EFE6] leading-tight">{BRAND_NAME}</p>
+                <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#D4AF6A] mt-0.5">
+                  {BRAND_TAGLINE}
+                </p>
+                <p className="text-xs text-[#A39E93] mt-1.5">
+                  Event Organizer: {DEFAULT_ORGANIZER_NAME} · {DEFAULT_CITY}
+                </p>
+              </div>
             </div>
-            <div className="flex flex-wrap items-center gap-6 text-xs text-[#A39E93]">
+            <div className="flex flex-wrap items-center gap-5 text-xs text-[#A39E93]">
               <button
                 type="button"
                 onClick={() => handleNavigate('program')}
@@ -570,6 +581,7 @@ function JashnikaApp() {
               >
                 Organizer
               </button>
+              <PWAInstallButton variant="footer" />
             </div>
           </div>
 
@@ -582,6 +594,8 @@ function JashnikaApp() {
           </div>
         </div>
       </footer>
+
+      <OfflineIndicator />
 
       {activePass && (
         <DigitalPassModal

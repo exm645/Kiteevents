@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Menu, X, LogOut } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { BRAND_NAME, BRAND_TAGLINE } from '../lib/domain';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export type AppView = 'program' | 'detail' | 'tickets' | 'organizer';
 
@@ -38,27 +39,37 @@ export function Header({
   };
 
   const firstName = user?.displayName?.split(' ')[0] || user?.email?.split('@')[0] || 'Account';
+  const logoSrc = `${import.meta.env.BASE_URL}pwa-192x192.png`;
 
   return (
     <header className="sticky top-0 z-40 h-16 bg-[#0B0B0D]/95 backdrop-blur-md border-b border-[#F4EFE6]/10">
-      <div className="max-w-[1440px] mx-auto h-full px-5 md:px-10 flex items-center justify-between gap-6">
-        {/* Zone 1: Brand wordmark + tagline title */}
+      <div className="max-w-[1440px] mx-auto h-full px-5 md:px-10 flex items-center justify-between gap-4">
+        {/* Zone 1: Brand emblem + wordmark + tagline */}
         <button
           type="button"
           onClick={() => handleNav('program')}
           title={BRAND_TAGLINE}
-          className="flex flex-col items-start text-left whitespace-nowrap shrink-0 group cursor-pointer"
+          className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 group cursor-pointer"
         >
-          <span className="font-display text-xl sm:text-[23px] font-semibold tracking-[0.09em] text-[#F4EFE6] group-hover:text-[#D4AF6A] transition-colors leading-none">
-            {BRAND_NAME}
-          </span>
-          <span className="font-mono text-[8.5px] sm:text-[9.5px] tracking-[0.14em] uppercase text-[#D4AF6A]/85 leading-none mt-1">
-            {BRAND_TAGLINE}
+          <img
+            src={logoSrc}
+            alt={`${BRAND_NAME} logo`}
+            width={36}
+            height={36}
+            className="w-9 h-9 rounded-md border border-[#D4AF6A]/40 bg-[#0B0B0D] object-cover shrink-0 group-hover:border-[#D4AF6A] transition-colors"
+          />
+          <span className="flex flex-col items-start">
+            <span className="font-display text-xl sm:text-[22px] font-semibold tracking-[0.09em] text-[#F4EFE6] group-hover:text-[#D4AF6A] transition-colors leading-none">
+              {BRAND_NAME}
+            </span>
+            <span className="font-mono text-[8px] sm:text-[9px] tracking-[0.14em] uppercase text-[#D4AF6A]/85 leading-none mt-1">
+              {BRAND_TAGLINE}
+            </span>
           </span>
         </button>
 
         {/* Zone 2: Concise single-line nav links */}
-        <nav aria-label="Primary" className="hidden lg:flex items-center gap-7">
+        <nav aria-label="Primary" className="hidden lg:flex items-center gap-6">
           {navItems.map((item) => {
             const isActive =
               !item.anchor &&
@@ -80,8 +91,9 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: 1 primary action */}
-        <div className="hidden lg:flex items-center shrink-0">
+        {/* Zone 3: Install App + primary auth action */}
+        <div className="hidden lg:flex items-center gap-2.5 shrink-0">
+          <PWAInstallButton variant="header" />
           {user ? (
             <button
               type="button"
@@ -97,7 +109,7 @@ export function Header({
               type="button"
               onClick={onSignIn}
               disabled={signingIn}
-              className="jashnika-btn-gold bg-[#D4AF6A] text-[#0B0B0D] px-5 py-2 text-xs font-semibold tracking-[0.05em] hover:bg-[#E2C48A] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="jashnika-btn-gold bg-[#D4AF6A] text-[#0B0B0D] px-4 py-2 text-xs font-semibold tracking-[0.05em] hover:bg-[#E2C48A] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {signingIn ? 'Signing In…' : 'Join / Sign In'}
             </button>
@@ -132,7 +144,8 @@ export function Header({
               {item.label}
             </button>
           ))}
-          <div className="pt-3">
+          <div className="pt-3 flex flex-col gap-2.5">
+            <PWAInstallButton variant="drawer" onAfterAction={() => setMobileOpen(false)} />
             {user ? (
               <button
                 type="button"

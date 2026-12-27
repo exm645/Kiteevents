@@ -1,6 +1,21 @@
 import { createRoot } from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+
+// Register PWA service worker cleanly for offline caching & auto-updates
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  try {
+    registerSW({
+      immediate: true,
+      onRegisterError(error) {
+        console.warn('Service worker registration skipped:', error);
+      },
+    });
+  } catch {
+    // ignore in unsupported contexts
+  }
+}
 
 // Google Maps Platform Case A (GHP / Demo Key) Quota Defense
 declare global {
