@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -149,15 +150,34 @@ export async function fetchAttendeeBookings(attendeeUid: string): Promise<Bookin
 export async function fetchOrganizerBookings(organizerId: string): Promise<BookingRecord[]> {
   const path = 'bookings';
   try {
-    const q = query(collection(db, path), where('organizerId', '==', organizerId), limit(100));
+    const q = query(collection(db, path), where('organizerId', '==', organizerId), limit(250));
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => ({ ...(d.data() as Omit<BookingRecord, 'id'>), id: d.id }))
       .sort((a, b) => {
-        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
-        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
         return tb - ta;
       });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchBookingsForEvent(
+  eventId: string,
+  organizerId: string
+): Promise<BookingRecord[]> {
+  const path = 'bookings';
+  try {
+    const q = query(
+      collection(db, path),
+      where('organizerId', '==', organizerId),
+      where('eventId', '==', eventId),
+      limit(500)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ ...(d.data() as Omit<BookingRecord, 'id'>), id: d.id }));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -360,6 +380,75 @@ export async function checkInBooking(bookingId: string): Promise<void> {
   }
 }
 
+export async function undoCheckInBooking(bookingId: string): Promise<void> {
+  const path = `bookings/${bookingId}`;
+  try {
+    await updateDoc(doc(db, 'bookings', bookingId), {
+      status: 'confirmed',
+      checkedInAt: null,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteBookingRecord(booking: BookingRecord): Promise<void> {
+  const bookingRef = doc(db, 'bookings', booking.id);
+  const eventRef = doc(db, 'events', booking.eventId);
+  const tierRef = doc(db, 'events', booking.eventId, 'tiers', booking.tierId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const bookingSnap = await tx.get(bookingRef);
+      if (!bookingSnap.exists()) return;
+      const current = bookingSnap.data() as BookingRecord;
+      const needsInventoryRestore = current.status === 'confirmed' || current.status === 'checked_in';
+      if (needsInventoryRestore) {
+        const eventSnap = await tx.get(eventRef);
+        const tierSnap = await tx.get(tierRef);
+        if (eventSnap.exists() && tierSnap.exists()) {
+          const eventData = eventSnap.data() as EventRecord;
+          const tierData = tierSnap.data() as TicketTier;
+          if (eventData.totalSold >= current.quantity) {
+            tx.update(eventRef, {
+              totalSold: eventData.totalSold - current.quantity,
+              lastBookingId: booking.id,
+              updatedAt: serverTimestamp(),
+            });
+          }
+          if (tierData.soldCount >= current.quantity) {
+            tx.update(tierRef, {
+              soldCount: tierData.soldCount - current.quantity,
+              lastBookingId: booking.id,
+            });
+          }
+        }
+      }
+      tx.delete(bookingRef);
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `bookings/${booking.id}`);
+  }
+}
+
+export async function bulkDeleteCancelledBookings(bookingsToDelete: BookingRecord[]): Promise<number> {
+  const cancelledOnly = bookingsToDelete.filter((b) => b.status === 'cancelled');
+  if (cancelledOnly.length === 0) return 0;
+  try {
+    const chunkSize = 400;
+    for (let i = 0; i < cancelledOnly.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      for (const b of cancelledOnly.slice(i, i + chunkSize)) {
+        batch.delete(doc(db, 'bookings', b.id));
+      }
+      await batch.commit();
+    }
+    return cancelledOnly.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'bookings');
+  }
+}
+
 export async function submitQuery(draft: QueryDraftInput): Promise<string> {
   const queryId = `qry-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const path = `queries/${queryId}`;
@@ -383,13 +472,13 @@ export async function submitQuery(draft: QueryDraftInput): Promise<string> {
 export async function fetchQueries(): Promise<QueryRecord[]> {
   const path = 'queries';
   try {
-    const q = query(collection(db, path), limit(100));
+    const q = query(collection(db, path), limit(200));
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => ({ ...(d.data() as Omit<QueryRecord, 'id'>), id: d.id }))
       .sort((a, b) => {
-        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
-        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? 0;
+        const ta = (a.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
+        const tb = (b.createdAt as { seconds?: number } | undefined)?.seconds ?? Number.MAX_SAFE_INTEGER;
         return tb - ta;
       });
   } catch (error) {
@@ -409,6 +498,67 @@ export async function updateQueryStatus(queryId: string, status: 'open' | 'resol
   }
 }
 
+export async function replyToQuery(
+  queryId: string,
+  replyMessage: string,
+  repliedBy: string
+): Promise<void> {
+  const path = `queries/${queryId}`;
+  try {
+    await updateDoc(doc(db, 'queries', queryId), {
+      replyMessage: replyMessage.trim().slice(0, 1500),
+      repliedBy: repliedBy.trim().slice(0, 120),
+      repliedAt: serverTimestamp(),
+      status: 'resolved',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteQueryRecord(queryId: string): Promise<void> {
+  const path = `queries/${queryId}`;
+  try {
+    await deleteDoc(doc(db, 'queries', queryId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function bulkDeleteResolvedQueries(queriesToDelete: QueryRecord[]): Promise<number> {
+  const resolvedOnly = queriesToDelete.filter((q) => q.status === 'resolved');
+  if (resolvedOnly.length === 0) return 0;
+  try {
+    const chunkSize = 400;
+    for (let i = 0; i < resolvedOnly.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      for (const q of resolvedOnly.slice(i, i + chunkSize)) {
+        batch.delete(doc(db, 'queries', q.id));
+      }
+      await batch.commit();
+    }
+    return resolvedOnly.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'queries');
+  }
+}
+
+export async function updateEventStatus(
+  eventId: string,
+  status: 'draft' | 'published' | 'archived'
+): Promise<void> {
+  const path = `events/${eventId}`;
+  try {
+    await updateDoc(doc(db, 'events', eventId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function saveEventWithTiers(params: {
   organizerId: string;
   draft: EventDraftInput;
@@ -420,19 +570,31 @@ export async function saveEventWithTiers(params: {
   const batch = writeBatch(db);
   const eventRef = doc(db, 'events', eventId);
 
-  const normalizedTiers = draft.tiers.map((tier, idx) => ({
-    id: tier.id || `tier-${idx + 1}-${Date.now().toString(36)}`,
-    name: tier.name.trim().slice(0, 60),
-    description: tier.description.trim().slice(0, 240),
-    price: Math.round(Number(tier.price)),
-    capacity: Math.round(Number(tier.capacity)),
-    maxPerOrder: Math.round(Number(tier.maxPerOrder)),
-    sortOrder: idx,
-    soldCount: tier.soldCount ?? 0,
-  }));
+  const existingTierMap = new Map(existingTiers.map((t) => [t.id, t]));
+  const normalizedTiers = draft.tiers.map((tier, idx) => {
+    const resolvedId = tier.id || `tier-${idx + 1}-${Date.now().toString(36)}`;
+    const liveSold = existingTierMap.get(resolvedId)?.soldCount ?? tier.soldCount ?? 0;
+    const rawCap = Math.round(Number(tier.capacity));
+    return {
+      id: resolvedId,
+      name: tier.name.trim().slice(0, 60),
+      description: tier.description.trim().slice(0, 240),
+      price: Math.max(0, Math.round(Number(tier.price))),
+      capacity: Math.max(Math.max(1, liveSold), rawCap),
+      maxPerOrder: Math.min(10, Math.max(1, Math.round(Number(tier.maxPerOrder)))),
+      sortOrder: idx,
+      soldCount: liveSold,
+    };
+  });
+
+  const keepIdSet = new Set(normalizedTiers.map((t) => t.id));
+  const retainedSoldCapacity = existingTiers
+    .filter((t) => !keepIdSet.has(t.id) && t.soldCount > 0)
+    .reduce((sum, t) => sum + t.capacity, 0);
 
   const minPrice = Math.min(...normalizedTiers.map((t) => t.price));
-  const totalCapacity = normalizedTiers.reduce((sum, t) => sum + t.capacity, 0);
+  const totalCapacity =
+    normalizedTiers.reduce((sum, t) => sum + t.capacity, 0) + retainedSoldCapacity;
   const highlights = parseHighlights(draft.highlightsText);
 
   const isoStart = new Date(draft.startAt).toISOString();
@@ -525,18 +687,81 @@ export async function saveEventWithTiers(params: {
   }
 }
 
-export async function deleteUnusedEvent(eventId: string, tiers: TicketTier[]): Promise<void> {
+export async function deleteUnusedEvent(
+  eventId: string,
+  tiers: TicketTier[],
+  relatedBookings: BookingRecord[] = []
+): Promise<void> {
   const path = `events/${eventId}`;
   try {
-    const batch = writeBatch(db);
-    for (const tier of tiers) {
-      batch.delete(doc(db, 'events', eventId, 'tiers', tier.id));
+    const ops: { ref: ReturnType<typeof doc> }[] = [];
+    for (const b of relatedBookings) {
+      ops.push({ ref: doc(db, 'bookings', b.id) });
     }
-    batch.delete(doc(db, 'events', eventId));
-    await batch.commit();
+    for (const tier of tiers) {
+      ops.push({ ref: doc(db, 'events', eventId, 'tiers', tier.id) });
+    }
+    ops.push({ ref: doc(db, 'events', eventId) });
+
+    // Commit in safe chunks below Firestore's 500-op batch limit
+    const chunkSize = 400;
+    for (let i = 0; i < ops.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      for (const item of ops.slice(i, i + chunkSize)) {
+        batch.delete(item.ref);
+      }
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export async function duplicateEvent(
+  event: EventRecord,
+  tiers: TicketTier[],
+  organizerId: string
+): Promise<string> {
+  const copyTitle = `${event.title.slice(0, 110)} (Copy)`;
+  return saveEventWithTiers({
+    organizerId,
+    draft: {
+      title: copyTitle,
+      subtitle: event.subtitle,
+      organizerName: event.organizerName,
+      category: event.category,
+      city: event.city,
+      venue: event.venue,
+      dressCode: event.dressCode,
+      startAt: event.startAt,
+      doorsAt: event.doorsAt,
+      durationLabel: event.durationLabel,
+      status: 'draft',
+      artworkKey: event.artworkKey,
+      featured: false,
+      summary: event.summary,
+      programNotes: event.programNotes,
+      highlightsText: Array.isArray(event.highlights) ? event.highlights.join('\n') : '',
+      tiers:
+        tiers.length > 0
+          ? tiers.map((t) => ({
+              name: t.name,
+              description: t.description,
+              price: String(t.price),
+              capacity: String(Math.max(1, t.capacity)),
+              maxPerOrder: String(Math.min(10, Math.max(1, t.maxPerOrder))),
+            }))
+          : [
+              {
+                name: 'General Entry Pass',
+                description: 'Standard event admission.',
+                price: String(Math.max(0, event.minPrice || 500)),
+                capacity: String(Math.max(1, event.totalCapacity || 100)),
+                maxPerOrder: '10',
+              },
+            ],
+    },
+  });
 }
 
 export async function checkIfProgramSeeded(): Promise<boolean> {

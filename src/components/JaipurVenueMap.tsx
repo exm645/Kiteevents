@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   APIProvider,
   AdvancedMarker,
@@ -27,27 +27,68 @@ interface JaipurVenueMapProps {
 const DEFAULT_QUERY = 'Lalkothi, Jaipur, Rajasthan, India';
 const DEFAULT_VENUE_LABEL = 'Jashnika Events — Lalkothi, Jaipur';
 const DEFAULT_SUBTITLE = 'Lalkothi Heritage Ground & Event Hub, Jaipur, Rajasthan';
+const DEFAULT_MAP_BADGE = 'Lalkothi, Jaipur · Interactive Map';
 
 // Regional India viewport center used only before Places API (New) resolves the exact place.
 const INDIA_OVERVIEW_CENTER = { lat: 20.5937, lng: 78.9629 };
+const PLACE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function readCachedPlace(searchQuery: string): ResolvedPlace | null {
+  try {
+    const raw = localStorage.getItem(`jashnika_place_v1:${searchQuery.toLowerCase()}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { ts?: number; place?: ResolvedPlace };
+    if (!parsed.ts || !parsed.place || Date.now() - parsed.ts > PLACE_CACHE_TTL_MS) {
+      return null;
+    }
+    if (Number.isFinite(parsed.place.lat) && Number.isFinite(parsed.place.lng)) {
+      return parsed.place;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedPlace(searchQuery: string, place: ResolvedPlace): void {
+  try {
+    localStorage.setItem(
+      `jashnika_place_v1:${searchQuery.toLowerCase()}`,
+      JSON.stringify({ ts: Date.now(), place })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function LalkothiPlaceLayer({
   searchQuery,
   venueLabel,
+  cachedPlace,
   onResolved,
+  onFallback,
 }: {
   searchQuery: string;
   venueLabel: string;
+  cachedPlace: ResolvedPlace | null;
   onResolved: (place: ResolvedPlace | null, errorMsg: string) => void;
+  onFallback: () => void;
 }) {
   const map = useMap();
   const placesLib = useMapsLibrary('places');
-  const [resolved, setResolved] = useState<ResolvedPlace | null>(null);
+  const [resolved, setResolved] = useState<ResolvedPlace | null>(cachedPlace);
   const [infoOpen, setInfoOpen] = useState(true);
   const lastFetchedQueryRef = useRef<string>('');
   const inFlightRef = useRef(false);
 
   useEffect(() => {
+    if (!cachedPlace || !map) return;
+    map.panTo({ lat: cachedPlace.lat, lng: cachedPlace.lng });
+    map.setZoom(14);
+  }, [cachedPlace, map]);
+
+  useEffect(() => {
+    if (cachedPlace) return;
     if (!placesLib || !searchQuery) return;
     if (lastFetchedQueryRef.current === searchQuery || inFlightRef.current) return;
 
@@ -80,6 +121,7 @@ function LalkothiPlaceLayer({
               lat,
               lng,
             };
+            writeCachedPlace(searchQuery, nextPlace);
             setResolved(nextPlace);
             onResolved(nextPlace, '');
             if (map) {
@@ -89,14 +131,14 @@ function LalkothiPlaceLayer({
             return;
           }
         }
-        onResolved(null, 'Location could not be pinned automatically. Use the Directions link below.');
+        onFallback();
       } catch (err) {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : String(err);
         if (/OverQuota|QuotaExceeded|RESOURCE_EXHAUSTED/i.test(message)) {
           window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
         }
-        onResolved(null, 'Map pin temporarily unavailable. Open Google Maps for live directions.');
+        onFallback();
       } finally {
         inFlightRef.current = false;
       }
@@ -105,7 +147,7 @@ function LalkothiPlaceLayer({
     return () => {
       cancelled = true;
     };
-  }, [placesLib, searchQuery, venueLabel, map, onResolved]);
+  }, [cachedPlace, placesLib, searchQuery, venueLabel, map, onResolved, onFallback]);
 
   if (!resolved) return null;
 
@@ -155,12 +197,45 @@ export function JaipurVenueMap({
   heightClassName = 'h-[420px]',
 }: JaipurVenueMapProps) {
   const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() || '';
-  const [resolvedPlace, setResolvedPlace] = useState<ResolvedPlace | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [inView, setInView] = useState(false);
+  const [useEmbedFallback, setUseEmbedFallback] = useState(false);
+  const [cachedPlace] = useState<ResolvedPlace | null>(() => readCachedPlace(query));
+  const [resolvedPlace, setResolvedPlace] = useState<ResolvedPlace | null>(cachedPlace);
   const [lookupMessage, setLookupMessage] = useState('');
+  const handleResolved = useCallback((place: ResolvedPlace | null, errMsg: string) => {
+    setResolvedPlace(place);
+    setLookupMessage(errMsg);
+  }, []);
+  const handleFallback = useCallback(() => {
+    setUseEmbedFallback(true);
+  }, []);
   const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(resolvedPlace?.formattedAddress || query)}`;
 
+  useEffect(() => {
+    const node = containerRef.current;
+    if (!node) return;
+    if (typeof window === 'undefined' || !('IntersectionObserver' in window)) {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '400px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const showSdkMap = Boolean(apiKey) && !useEmbedFallback;
+
   return (
-    <div className="border border-[#F4EFE6]/12 bg-[#121216] overflow-hidden">
+    <div ref={containerRef} className="border border-[#F4EFE6]/12 bg-[#121216] overflow-hidden">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-[#F4EFE6]/10">
         <div className="flex items-start gap-3 min-w-0">
           <MapPin className="w-4 h-4 text-[#D4AF6A] mt-0.5 shrink-0" aria-hidden="true" />
@@ -182,12 +257,18 @@ export function JaipurVenueMap({
         </a>
       </div>
 
-      {apiKey ? (
+      {!inView ? (
+        <div className={`w-full ${heightClassName} bg-[#0E0E12] flex items-center justify-center`}>
+          <p className="font-mono text-xs text-[#A39E93] tracking-[0.12em]">
+            Loading Lalkothi, Jaipur Map…
+          </p>
+        </div>
+      ) : showSdkMap ? (
         <div className={`relative w-full ${heightClassName}`}>
           <APIProvider apiKey={apiKey} region="IN" language="en">
             <GoogleMap
-              defaultCenter={INDIA_OVERVIEW_CENTER}
-              defaultZoom={5}
+              defaultCenter={cachedPlace ? { lat: cachedPlace.lat, lng: cachedPlace.lng } : INDIA_OVERVIEW_CENTER}
+              defaultZoom={cachedPlace ? 14 : 5}
               mapId="DEMO_MAP_ID"
               gestureHandling="cooperative"
               streetViewControl={false}
@@ -198,10 +279,9 @@ export function JaipurVenueMap({
               <LalkothiPlaceLayer
                 searchQuery={query}
                 venueLabel={venueLabel}
-                onResolved={(place, errMsg) => {
-                  setResolvedPlace(place);
-                  setLookupMessage(errMsg);
-                }}
+                cachedPlace={cachedPlace}
+                onResolved={handleResolved}
+                onFallback={handleFallback}
               />
             </GoogleMap>
           </APIProvider>
@@ -212,22 +292,18 @@ export function JaipurVenueMap({
           )}
         </div>
       ) : (
-        <div className={`w-full ${heightClassName} flex flex-col items-center justify-center p-8 text-center bg-[#0E0E12]`}>
-          <MapPin className="w-8 h-8 text-[#D4AF6A] mb-4" aria-hidden="true" />
-          <p className="font-display text-2xl text-[#F4EFE6] mb-2">Lalkothi, Jaipur</p>
-          <p className="text-sm text-[#A39E93] max-w-md mb-5">
-            Our flagship celebration hub in the heart of Lalkothi, Jaipur. Open Google Maps for
-            turn-by-turn navigation directly to the venue.
-          </p>
-          <a
-            href={directionsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold hover:bg-[#E2C48A] transition-colors"
-          >
-            Open Lalkothi on Google Maps
-            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-          </a>
+        <div className={`relative w-full ${heightClassName} bg-[#0E0E12]`}>
+          <iframe
+            title={`${venueLabel} map`}
+            src={`https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=&z=14&ie=UTF8&iwloc=&output=embed`}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            allowFullScreen
+            className="w-full h-full border-0 brightness-[0.9] contrast-[1.05]"
+          />
+          <div className="absolute bottom-3 left-3 bg-[#0B0B0D]/90 border border-[#D4AF6A]/40 px-3 py-1.5 text-[11px] font-mono text-[#F4EFE6] pointer-events-none">
+            {DEFAULT_MAP_BADGE}
+          </div>
         </div>
       )}
     </div>

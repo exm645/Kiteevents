@@ -1,34 +1,40 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ToastProvider, useToast } from './contexts/ToastContext';
 import { Header, type AppView } from './components/Header';
 import { ProgramView } from './components/ProgramView';
-import { EventDetailView } from './components/EventDetailView';
-import { MyTicketsView } from './components/MyTicketsView';
-import { OrganizerConsoleView } from './components/OrganizerConsoleView';
-import { DigitalPassModal } from './components/DigitalPassModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { buildPreviewEvents } from './lib/seedData';
 import { BRAND_NAME, BRAND_TAGLINE, DEFAULT_CITY, DEFAULT_ORGANIZER_NAME } from './lib/domain';
 import {
+  bulkDeleteCancelledBookings,
+  bulkDeleteResolvedQueries,
   cancelBookingTransaction,
   checkIfProgramSeeded,
   checkInBooking,
   createBookingTransaction,
+  deleteBookingRecord,
+  deleteQueryRecord,
   deleteUnusedEvent,
+  duplicateEvent,
   fetchAttendeeBookings,
+  fetchBookingsForEvent,
   fetchEventTiers,
   fetchOrganizerBookings,
   fetchOrganizerEvents,
   fetchPublishedEvents,
   fetchQueries,
   issueBookingRefund,
+  replyToQuery,
   saveEventWithTiers,
   seedCuratedProgramOnce,
   submitQuery,
   subscribeEventTiers,
+  undoCheckInBooking,
+  updateEventStatus,
   updateQueryStatus,
 } from './lib/firestoreService';
 import { parseFriendlyError } from './lib/firestoreError';
@@ -37,10 +43,54 @@ import type {
   EventDraftInput,
   EventFilters,
   EventRecord,
+  EventStatus,
   QueryDraftInput,
   QueryRecord,
   TicketTier,
 } from './types';
+
+const EventDetailView = lazy(() =>
+  import('./components/EventDetailView').then((mod) => ({ default: mod.EventDetailView }))
+);
+const MyTicketsView = lazy(() =>
+  import('./components/MyTicketsView').then((mod) => ({ default: mod.MyTicketsView }))
+);
+const OrganizerConsoleView = lazy(() =>
+  import('./components/OrganizerConsoleView').then((mod) => ({ default: mod.OrganizerConsoleView }))
+);
+const DigitalPassModal = lazy(() =>
+  import('./components/DigitalPassModal').then((mod) => ({ default: mod.DigitalPassModal }))
+);
+
+const CATALOG_CACHE_KEY = 'jashnika_catalog_cache_v1';
+
+function readCachedCatalog(): EventRecord[] {
+  try {
+    const raw = localStorage.getItem(CATALOG_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as { ts?: number; items?: EventRecord[] };
+    if (!parsed.ts || !Array.isArray(parsed.items)) return [];
+    if (Date.now() - parsed.ts > 24 * 60 * 60 * 1000) return [];
+    return parsed.items;
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedCatalog(items: EventRecord[]): void {
+  try {
+    localStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify({ ts: Date.now(), items }));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const VIEW_ORDER: Record<AppView, number> = {
+  program: 0,
+  detail: 1,
+  tickets: 2,
+  organizer: 3,
+};
 
 function JashnikaApp() {
   const { user, authReady, signingIn, signInWithGoogle, logout } = useAuth();
@@ -49,8 +99,11 @@ function JashnikaApp() {
   const previewBundle = useMemo(() => buildPreviewEvents(), []);
 
   const [activeView, setActiveView] = useState<AppView>('program');
-  const [cloudEvents, setCloudEvents] = useState<EventRecord[]>([]);
-  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [swipeDir, setSwipeDir] = useState<'right' | 'left'>('right');
+  const initialCachedCatalog = useMemo(() => readCachedCatalog(), []);
+  const [cloudEvents, setCloudEvents] = useState<EventRecord[]>(initialCachedCatalog);
+  const [catalogLoading, setCatalogLoading] = useState(initialCachedCatalog.length === 0);
+  const hasCatalogRef = useRef(initialCachedCatalog.length > 0);
   const [filters, setFilters] = useState<EventFilters>({
     category: 'all',
     city: 'all',
@@ -75,6 +128,7 @@ function JashnikaApp() {
   const [seeding, setSeeding] = useState(false);
   const [signInError, setSignInError] = useState('');
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+  const [openScannerOnLoad, setOpenScannerOnLoad] = useState(false);
 
   // Google Maps Platform Case A (GHP / Demo Key) quota banner listener
   useEffect(() => {
@@ -86,9 +140,18 @@ function JashnikaApp() {
   const isPreviewCatalog = cloudEvents.length === 0;
   const visibleEvents = useMemo(() => {
     if (cloudEvents.length === 0) return previewBundle.events;
-    const cloudIds = new Set(cloudEvents.map((e) => e.id));
-    const missingJaipurShowcase = previewBundle.events.filter((e) => !cloudIds.has(e.id));
-    return [...cloudEvents, ...missingJaipurShowcase];
+    // Render ONLY live cloud events once active so admin deletions never come back as ghosts
+    return [...cloudEvents].sort((a, b) => {
+      const rank = (ev: EventRecord) => {
+        if (ev.id === 'kite-festival-2027-lalkothi') return 0;
+        if (/lalkothi|jaipur/i.test(ev.city || '') || ev.organizerName === DEFAULT_ORGANIZER_NAME) return 1;
+        return 2;
+      };
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra !== rb) return ra - rb;
+      return new Date(a.startAt).getTime() - new Date(b.startAt).getTime();
+    });
   }, [cloudEvents, previewBundle.events]);
 
   const selectedEvent = useMemo(() => {
@@ -100,14 +163,17 @@ function JashnikaApp() {
     );
   }, [selectedEventId, visibleEvents, organizerEvents]);
 
-  const loadCatalog = useCallback(async () => {
-    setCatalogLoading(true);
+  const loadCatalog = useCallback(async (silent = false) => {
+    if (!silent && !hasCatalogRef.current) {
+      setCatalogLoading(true);
+    }
     try {
       const items = await fetchPublishedEvents();
       setCloudEvents(items);
+      hasCatalogRef.current = items.length > 0;
+      writeCachedCatalog(items);
     } catch (err) {
       console.warn('Could not load published events:', err);
-      setCloudEvents([]);
     } finally {
       setCatalogLoading(false);
     }
@@ -129,8 +195,8 @@ function JashnikaApp() {
     }
   }, [notify]);
 
-  const loadOrganizerData = useCallback(async (uid: string) => {
-    setOrganizerLoading(true);
+  const loadOrganizerData = useCallback(async (uid: string, silent = false) => {
+    if (!silent) setOrganizerLoading(true);
     try {
       const [evList, bkgList, seededFlag, qryList] = await Promise.all([
         fetchOrganizerEvents(uid),
@@ -145,7 +211,7 @@ function JashnikaApp() {
     } catch (err) {
       notify(parseFriendlyError(err, 'Unable to load organizer data.'), 'error');
     } finally {
-      setOrganizerLoading(false);
+      if (!silent) setOrganizerLoading(false);
     }
   }, [notify]);
 
@@ -193,12 +259,17 @@ function JashnikaApp() {
   }, [activeView, selectedEvent, previewBundle.tiersByEvent, notify]);
 
   const handleNavigate = useCallback((view: AppView, anchor?: string) => {
-    setActiveView(view);
+    setActiveView((prev) => {
+      if (prev !== view) {
+        setSwipeDir(VIEW_ORDER[view] >= VIEW_ORDER[prev] ? 'right' : 'left');
+      }
+      return view;
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (anchor) {
       window.setTimeout(() => {
         document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 120);
+      }, 140);
     }
   }, []);
 
@@ -227,7 +298,10 @@ function JashnikaApp() {
 
   const handleSelectEvent = useCallback((event: EventRecord) => {
     setSelectedEventId(event.id);
-    setActiveView('detail');
+    setActiveView((prev) => {
+      setSwipeDir(VIEW_ORDER.detail >= VIEW_ORDER[prev] ? 'right' : 'left');
+      return 'detail';
+    });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -251,13 +325,13 @@ function JashnikaApp() {
         });
         setActivePass(booking);
         notify(`Pass ${booking.bookingCode} confirmed.`, 'success');
-        void loadCatalog();
-        if (myBookings.length > 0) void loadMyBookings(user.uid);
+        void loadCatalog(true);
+        if (activeView === 'tickets') void loadMyBookings(user.uid);
       } finally {
         setBookingSubmitting(false);
       }
     },
-    [user, selectedEvent, notify, loadCatalog, loadMyBookings, myBookings.length]
+    [user, selectedEvent, notify, loadCatalog, loadMyBookings, activeView]
   );
 
   const handleCancelBooking = useCallback(
@@ -266,7 +340,7 @@ function JashnikaApp() {
       try {
         await cancelBookingTransaction(booking, 'attendee');
         notify(`Pass ${booking.bookingCode} cancelled. Refund requested.`, 'info');
-        void Promise.all([loadMyBookings(user.uid), loadCatalog()]);
+        void Promise.all([loadMyBookings(user.uid), loadCatalog(true)]);
       } catch (err) {
         notify(parseFriendlyError(err, 'Could not cancel pass.'), 'error');
         throw err;
@@ -281,7 +355,7 @@ function JashnikaApp() {
       try {
         await cancelBookingTransaction(booking, 'organizer');
         notify(`Pass ${booking.bookingCode} cancelled and refunded.`, 'info');
-        await Promise.all([loadOrganizerData(user.uid), loadCatalog()]);
+        await Promise.all([loadOrganizerData(user.uid, true), loadCatalog(true)]);
       } catch (err) {
         notify(parseFriendlyError(err, 'Could not cancel & refund pass.'), 'error');
       }
@@ -295,7 +369,7 @@ function JashnikaApp() {
       try {
         await issueBookingRefund(booking);
         notify(`Refund issued for ${booking.bookingCode}.`, 'success');
-        await loadOrganizerData(user.uid);
+        await loadOrganizerData(user.uid, true);
       } catch (err) {
         notify(parseFriendlyError(err, 'Could not issue refund.'), 'error');
       }
@@ -308,7 +382,7 @@ function JashnikaApp() {
       await submitQuery(draft);
       notify('Your query has been sent to our Lalkothi desk.', 'success');
       if (user && activeView === 'organizer') {
-        void loadOrganizerData(user.uid);
+        void loadOrganizerData(user.uid, true);
       }
     },
     [notify, user, activeView, loadOrganizerData]
@@ -320,7 +394,7 @@ function JashnikaApp() {
       try {
         await updateQueryStatus(queryId, nextStatus);
         notify(nextStatus === 'resolved' ? 'Query marked resolved.' : 'Query reopened.', 'info');
-        await loadOrganizerData(user.uid);
+        await loadOrganizerData(user.uid, true);
       } catch (err) {
         notify(parseFriendlyError(err, 'Could not update query status.'), 'error');
       }
@@ -339,7 +413,7 @@ function JashnikaApp() {
         notify('Published 6 Lalkothi, Jaipur events including Kite Festival 2027!', 'success');
       }
       setProgramAlreadySeeded(true);
-      await Promise.all([loadCatalog(), loadOrganizerData(user.uid)]);
+      await Promise.all([loadCatalog(true), loadOrganizerData(user.uid, true)]);
     } catch (err) {
       notify(parseFriendlyError(err, 'Unable to publish demo events.'), 'error');
     } finally {
@@ -357,7 +431,7 @@ function JashnikaApp() {
         existingTiers,
       });
       notify(existingEventId ? 'Event updated.' : 'New event published.', 'success');
-      await Promise.all([loadCatalog(), loadOrganizerData(user.uid)]);
+      await Promise.all([loadCatalog(true), loadOrganizerData(user.uid, true)]);
     },
     [user, notify, loadCatalog, loadOrganizerData]
   );
@@ -366,12 +440,55 @@ function JashnikaApp() {
     async (event: EventRecord) => {
       if (!user) return;
       try {
-        const tiers = await fetchEventTiers(event.id);
-        await deleteUnusedEvent(event.id, tiers);
-        notify(`Deleted "${event.title}".`, 'info');
-        await Promise.all([loadCatalog(), loadOrganizerData(user.uid)]);
+        const [tiers, relatedBookings] = await Promise.all([
+          fetchEventTiers(event.id),
+          fetchBookingsForEvent(event.id, user.uid).catch(() =>
+            organizerBookings.filter((b) => b.eventId === event.id)
+          ),
+        ]);
+        await deleteUnusedEvent(event.id, tiers, relatedBookings);
+        if (selectedEventId === event.id) {
+          setSelectedEventId(null);
+          if (activeView === 'detail') setActiveView('program');
+        }
+        notify(
+          relatedBookings.length > 0
+            ? `Deleted "${event.title}" and ${relatedBookings.length} booking record${relatedBookings.length === 1 ? '' : 's'}.`
+            : `Deleted "${event.title}".`,
+          'info'
+        );
+        await Promise.all([loadCatalog(true), loadOrganizerData(user.uid, true)]);
       } catch (err) {
         notify(parseFriendlyError(err, 'Could not delete event.'), 'error');
+      }
+    },
+    [user, organizerBookings, selectedEventId, activeView, notify, loadCatalog, loadOrganizerData]
+  );
+
+  const handleDuplicateEvent = useCallback(
+    async (event: EventRecord) => {
+      if (!user) return;
+      try {
+        const tiers = await fetchEventTiers(event.id);
+        await duplicateEvent(event, tiers, user.uid);
+        notify(`Duplicated "${event.title}" as a draft.`, 'success');
+        await loadOrganizerData(user.uid, true);
+      } catch (err) {
+        notify(parseFriendlyError(err, 'Could not duplicate event.'), 'error');
+      }
+    },
+    [user, notify, loadOrganizerData]
+  );
+
+  const handleUpdateEventStatus = useCallback(
+    async (event: EventRecord, status: EventStatus) => {
+      if (!user) return;
+      try {
+        await updateEventStatus(event.id, status);
+        notify(`"${event.title}" marked as ${status}.`, 'success');
+        await Promise.all([loadCatalog(true), loadOrganizerData(user.uid, true)]);
+      } catch (err) {
+        notify(parseFriendlyError(err, 'Could not update event status.'), 'error');
       }
     },
     [user, notify, loadCatalog, loadOrganizerData]
@@ -383,9 +500,98 @@ function JashnikaApp() {
       try {
         await checkInBooking(bookingId);
         notify('Guest checked in.', 'success');
-        await loadOrganizerData(user.uid);
+        await loadOrganizerData(user.uid, true);
       } catch (err) {
         notify(parseFriendlyError(err, 'Unable to check in guest.'), 'error');
+      }
+    },
+    [user, notify, loadOrganizerData]
+  );
+
+  const handleUndoCheckIn = useCallback(
+    async (bookingId: string) => {
+      if (!user) return;
+      try {
+        await undoCheckInBooking(bookingId);
+        notify('Check-in reverted to confirmed.', 'info');
+        await loadOrganizerData(user.uid, true);
+      } catch (err) {
+        notify(parseFriendlyError(err, 'Unable to undo check-in.'), 'error');
+      }
+    },
+    [user, notify, loadOrganizerData]
+  );
+
+  const handleDeleteBooking = useCallback(
+    async (booking: BookingRecord) => {
+      if (!user) return;
+      try {
+        await deleteBookingRecord(booking);
+        notify(`Deleted booking ${booking.bookingCode}.`, 'info');
+        await Promise.all([loadOrganizerData(user.uid, true), loadCatalog(true)]);
+      } catch (err) {
+        notify(parseFriendlyError(err, 'Could not delete booking record.'), 'error');
+      }
+    },
+    [user, notify, loadOrganizerData, loadCatalog]
+  );
+
+  const handleBulkClearCancelled = useCallback(
+    async (items: BookingRecord[]) => {
+      if (!user) return;
+      try {
+        const count = await bulkDeleteCancelledBookings(items);
+        if (count > 0) {
+          notify(`Cleared ${count} cancelled booking record${count === 1 ? '' : 's'}.`, 'info');
+        }
+        await loadOrganizerData(user.uid, true);
+      } catch (err) {
+        notify(parseFriendlyError(err, 'Could not clear cancelled bookings.'), 'error');
+      }
+    },
+    [user, notify, loadOrganizerData]
+  );
+
+  const handleReplyQuery = useCallback(
+    async (queryId: string, replyMessage: string) => {
+      if (!user) return;
+      try {
+        const repliedBy = user.displayName || user.email || DEFAULT_ORGANIZER_NAME;
+        await replyToQuery(queryId, replyMessage, repliedBy);
+        notify('Reply saved and query resolved.', 'success');
+        await loadOrganizerData(user.uid, true);
+      } catch (err) {
+        notify(parseFriendlyError(err, 'Could not save query reply.'), 'error');
+      }
+    },
+    [user, notify, loadOrganizerData]
+  );
+
+  const handleDeleteQuery = useCallback(
+    async (queryId: string) => {
+      if (!user) return;
+      try {
+        await deleteQueryRecord(queryId);
+        notify('Query deleted.', 'info');
+        await loadOrganizerData(user.uid, true);
+      } catch (err) {
+        notify(parseFriendlyError(err, 'Could not delete query.'), 'error');
+      }
+    },
+    [user, notify, loadOrganizerData]
+  );
+
+  const handleBulkClearResolvedQueries = useCallback(
+    async (items: QueryRecord[]) => {
+      if (!user) return;
+      try {
+        const count = await bulkDeleteResolvedQueries(items);
+        if (count > 0) {
+          notify(`Cleared ${count} resolved quer${count === 1 ? 'y' : 'ies'}.`, 'info');
+        }
+        await loadOrganizerData(user.uid, true);
+      } catch (err) {
+        notify(parseFriendlyError(err, 'Could not clear resolved queries.'), 'error');
       }
     },
     [user, notify, loadOrganizerData]
@@ -412,6 +618,8 @@ function JashnikaApp() {
           </a>
         </div>
       )}
+
+      <ScrollProgressBar />
 
       <Header
         activeView={activeView}
@@ -440,88 +648,136 @@ function JashnikaApp() {
         </div>
       )}
 
-      <main className="flex-1">
-        {activeView === 'program' && (
-          <ProgramView
-            events={visibleEvents}
-            loading={catalogLoading}
-            isPreviewCatalog={isPreviewCatalog}
-            isAuthenticated={Boolean(user)}
-            signingIn={signingIn}
-            filters={filters}
-            onFiltersChange={setFilters}
-            onSelectEvent={handleSelectEvent}
-            onOpenOrganizer={() => handleNavigate('organizer')}
-            onSignIn={handleSignIn}
-            onSubmitQuery={handleSubmitQuery}
-          />
-        )}
+      <main className="flex-1 overflow-x-clip">
+        <div
+          key={`${activeView}-${activeView === 'detail' ? (selectedEventId ?? 'none') : ''}`}
+          className={swipeDir === 'right' ? 'jashnika-page-swipe-right' : 'jashnika-page-swipe-left'}
+        >
+          {activeView === 'program' && (
+            <ProgramView
+              events={visibleEvents}
+              loading={catalogLoading}
+              isPreviewCatalog={isPreviewCatalog}
+              isAuthenticated={Boolean(user)}
+              signingIn={signingIn}
+              filters={filters}
+              onFiltersChange={setFilters}
+              onSelectEvent={handleSelectEvent}
+              onOpenOrganizer={() => handleNavigate('organizer')}
+              onOpenScanner={() => {
+                setOpenScannerOnLoad(true);
+                handleNavigate('organizer');
+              }}
+              onOpenTickets={() => handleNavigate('tickets')}
+              onSignIn={handleSignIn}
+              onSubmitQuery={handleSubmitQuery}
+            />
+          )}
 
-        {activeView === 'detail' && selectedEvent && (
-          <EventDetailView
-            event={selectedEvent}
-            tiers={activeTiers}
-            tiersLoading={tiersLoading}
-            user={user}
-            signingIn={signingIn}
-            submitting={bookingSubmitting}
-            onBack={() => handleNavigate('program')}
-            onSignIn={handleSignIn}
-            onOpenOrganizer={() => handleNavigate('organizer')}
-            onConfirmBooking={handleConfirmBooking}
-          />
-        )}
-
-        {activeView === 'detail' && !selectedEvent && (
-          <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-20 text-center">
-            <h1 className="font-display text-3xl text-[#F4EFE6] mb-3">Event not found</h1>
-            <button
-              type="button"
-              onClick={() => handleNavigate('program')}
-              className="bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold cursor-pointer"
+          {activeView === 'detail' && selectedEvent && (
+            <Suspense
+              fallback={
+                <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
+                  <div className="h-[460px] bg-[#121216] animate-pulse border border-[#F4EFE6]/10" />
+                </div>
+              }
             >
-              Return to Events
-            </button>
-          </div>
-        )}
+              <EventDetailView
+                event={selectedEvent}
+                tiers={activeTiers}
+                tiersLoading={tiersLoading}
+                user={user}
+                signingIn={signingIn}
+                submitting={bookingSubmitting}
+                onBack={() => handleNavigate('program')}
+                onSignIn={handleSignIn}
+                onOpenOrganizer={() => handleNavigate('organizer')}
+                onSeedSampleProgram={handleSeedSampleProgram}
+                seeding={seeding}
+                onConfirmBooking={handleConfirmBooking}
+              />
+            </Suspense>
+          )}
 
-        {activeView === 'tickets' && (
-          <MyTicketsView
-            user={user}
-            authReady={authReady}
-            signingIn={signingIn}
-            bookings={myBookings}
-            loading={myBookingsLoading}
-            onSignIn={handleSignIn}
-            onRefresh={() => user && void loadMyBookings(user.uid)}
-            onBrowseProgram={() => handleNavigate('program')}
-            onOpenPass={(b) => setActivePass(b)}
-          />
-        )}
+          {activeView === 'detail' && !selectedEvent && (
+            <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-20 text-center">
+              <h1 className="font-display text-3xl text-[#F4EFE6] mb-3">Event not found</h1>
+              <button
+                type="button"
+                onClick={() => handleNavigate('program')}
+                className="bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold cursor-pointer"
+              >
+                Return to Events
+              </button>
+            </div>
+          )}
 
-        {activeView === 'organizer' && (
-          <OrganizerConsoleView
-            user={user}
-            authReady={authReady}
-            signingIn={signingIn}
-            events={organizerEvents}
-            bookings={organizerBookings}
-            queries={queries}
-            loading={organizerLoading}
-            programAlreadySeeded={programAlreadySeeded}
-            seeding={seeding}
-            onSignIn={handleSignIn}
-            onSeedSampleProgram={handleSeedSampleProgram}
-            onSaveEvent={handleSaveEvent}
-            onFetchEventTiers={fetchEventTiers}
-            onDeleteEvent={handleDeleteEvent}
-            onCheckIn={handleCheckIn}
-            onAdminCancelRefund={handleAdminCancelRefund}
-            onIssueRefund={handleIssueRefund}
-            onToggleQueryStatus={handleToggleQueryStatus}
-            onPreviewEvent={handleSelectEvent}
-          />
-        )}
+          {activeView === 'tickets' && (
+            <Suspense
+              fallback={
+                <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
+                  <div className="h-64 bg-[#121216] animate-pulse border border-[#F4EFE6]/10" />
+                </div>
+              }
+            >
+              <MyTicketsView
+                user={user}
+                authReady={authReady}
+                signingIn={signingIn}
+                bookings={myBookings}
+                loading={myBookingsLoading}
+                onSignIn={handleSignIn}
+                onRefresh={() => user && void loadMyBookings(user.uid)}
+                onBrowseProgram={() => handleNavigate('program')}
+                onOpenPass={(b) => setActivePass(b)}
+                onCancelBooking={handleCancelBooking}
+              />
+            </Suspense>
+          )}
+
+          {activeView === 'organizer' && (
+            <Suspense
+              fallback={
+                <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
+                  <div className="h-80 bg-[#121216] animate-pulse border border-[#F4EFE6]/10" />
+                </div>
+              }
+            >
+              <OrganizerConsoleView
+                user={user}
+                authReady={authReady}
+                signingIn={signingIn}
+                events={organizerEvents}
+                bookings={organizerBookings}
+                queries={queries}
+                loading={organizerLoading}
+                programAlreadySeeded={programAlreadySeeded}
+                seeding={seeding}
+                initialOpenScanner={openScannerOnLoad}
+                onScannerOpened={() => setOpenScannerOnLoad(false)}
+                onSignIn={handleSignIn}
+                onSeedSampleProgram={handleSeedSampleProgram}
+                onSaveEvent={handleSaveEvent}
+                onUpdateEventStatus={handleUpdateEventStatus}
+                onFetchEventTiers={fetchEventTiers}
+                onDeleteEvent={handleDeleteEvent}
+                onDuplicateEvent={handleDuplicateEvent}
+                onRefresh={() => user && void loadOrganizerData(user.uid)}
+                onCheckIn={handleCheckIn}
+                onUndoCheckIn={handleUndoCheckIn}
+                onAdminCancelRefund={handleAdminCancelRefund}
+                onIssueRefund={handleIssueRefund}
+                onDeleteBooking={handleDeleteBooking}
+                onBulkClearCancelled={handleBulkClearCancelled}
+                onToggleQueryStatus={handleToggleQueryStatus}
+                onReplyQuery={handleReplyQuery}
+                onDeleteQuery={handleDeleteQuery}
+                onBulkClearResolvedQueries={handleBulkClearResolvedQueries}
+                onPreviewEvent={handleSelectEvent}
+              />
+            </Suspense>
+          )}
+        </div>
       </main>
 
       <footer className="border-t border-[#F4EFE6]/10 bg-[#0B0B0D] mt-auto">
@@ -598,11 +854,19 @@ function JashnikaApp() {
       <OfflineIndicator />
 
       {activePass && (
-        <DigitalPassModal
-          booking={activePass}
-          onClose={() => setActivePass(null)}
-          onCancel={activePass.attendeeUid === user?.uid ? handleCancelBooking : undefined}
-        />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center">
+              <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.16em]">Loading Pass…</p>
+            </div>
+          }
+        >
+          <DigitalPassModal
+            booking={activePass}
+            onClose={() => setActivePass(null)}
+            onCancel={activePass.attendeeUid === user?.uid ? handleCancelBooking : undefined}
+          />
+        </Suspense>
       )}
     </div>
   );

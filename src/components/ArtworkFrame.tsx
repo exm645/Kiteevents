@@ -58,6 +58,8 @@ export function ArtworkFrame({
         alt={`${title} — ${asset.label}`}
         referrerPolicy="no-referrer"
         loading={priority ? 'eager' : 'lazy'}
+        decoding={priority ? 'sync' : 'async'}
+        fetchPriority={priority ? 'high' : 'auto'}
         onError={() => setFailed(true)}
         className={`w-full h-full object-cover transition-transform duration-500 ease-out ${imgClassName}`}
       />

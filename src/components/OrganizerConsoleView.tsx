@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard,
   CalendarRange,
@@ -13,7 +13,14 @@ import {
   QrCode,
   MessageSquareText,
   RefreshCcw,
+  RefreshCw,
   CheckCircle2,
+  Undo2,
+  Send,
+  Mail,
+  ExternalLink,
+  Eye,
+  Copy,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -28,9 +35,13 @@ import {
   formatShortDate,
 } from '../lib/domain';
 import { parseFriendlyError } from '../lib/firestoreError';
-import type { BookingRecord, EventDraftInput, EventRecord, QueryRecord, TicketTier } from '../types';
-import { EventEditorModal } from './EventEditorModal';
-import { QrScannerModal } from './QrScannerModal';
+import type { BookingRecord, EventDraftInput, EventRecord, EventStatus, QueryRecord, TicketTier } from '../types';
+const EventEditorModal = lazy(() =>
+  import('./EventEditorModal').then((mod) => ({ default: mod.EventEditorModal }))
+);
+const QrScannerModal = lazy(() =>
+  import('./QrScannerModal').then((mod) => ({ default: mod.QrScannerModal }))
+);
 
 type ConsoleTab = 'overview' | 'events' | 'guests' | 'queries';
 
@@ -44,15 +55,26 @@ interface OrganizerConsoleViewProps {
   loading: boolean;
   programAlreadySeeded: boolean;
   seeding: boolean;
+  initialOpenScanner?: boolean;
+  onScannerOpened?: () => void;
   onSignIn: () => void;
   onSeedSampleProgram: () => Promise<void>;
   onSaveEvent: (draft: EventDraftInput, existingEventId?: string, existingTiers?: TicketTier[]) => Promise<void>;
+  onUpdateEventStatus: (event: EventRecord, status: EventStatus) => Promise<void>;
   onFetchEventTiers: (eventId: string) => Promise<TicketTier[]>;
   onDeleteEvent: (event: EventRecord) => Promise<void>;
+  onDuplicateEvent?: (event: EventRecord) => Promise<void>;
+  onRefresh?: () => void;
   onCheckIn: (bookingId: string) => Promise<void>;
+  onUndoCheckIn: (bookingId: string) => Promise<void>;
   onAdminCancelRefund: (booking: BookingRecord) => Promise<void>;
   onIssueRefund: (booking: BookingRecord) => Promise<void>;
+  onDeleteBooking: (booking: BookingRecord) => Promise<void>;
+  onBulkClearCancelled: (bookings: BookingRecord[]) => Promise<void>;
   onToggleQueryStatus: (queryId: string, nextStatus: 'open' | 'resolved') => Promise<void>;
+  onReplyQuery: (queryId: string, replyMessage: string) => Promise<void>;
+  onDeleteQuery: (queryId: string) => Promise<void>;
+  onBulkClearResolvedQueries: (queries: QueryRecord[]) => Promise<void>;
   onPreviewEvent: (event: EventRecord) => void;
 }
 
@@ -66,33 +88,77 @@ export function OrganizerConsoleView({
   loading,
   programAlreadySeeded,
   seeding,
+  initialOpenScanner = false,
+  onScannerOpened,
   onSignIn,
   onSeedSampleProgram,
   onSaveEvent,
+  onUpdateEventStatus,
   onFetchEventTiers,
   onDeleteEvent,
+  onDuplicateEvent,
+  onRefresh,
   onCheckIn,
+  onUndoCheckIn,
   onAdminCancelRefund,
   onIssueRefund,
+  onDeleteBooking,
+  onBulkClearCancelled,
   onToggleQueryStatus,
+  onReplyQuery,
+  onDeleteQuery,
+  onBulkClearResolvedQueries,
   onPreviewEvent,
 }: OrganizerConsoleViewProps) {
   const [tab, setTab] = useState<ConsoleTab>('overview');
   const [editorOpen, setEditorOpen] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
+
+  useEffect(() => {
+    if (initialOpenScanner && user) {
+      setTab('guests');
+      setScannerOpen(true);
+      onScannerOpened?.();
+    }
+  }, [initialOpenScanner, user, onScannerOpened]);
   const [editingEvent, setEditingEvent] = useState<EventRecord | null>(null);
   const [editingTiers, setEditingTiers] = useState<TicketTier[]>([]);
   const [guestSearch, setGuestSearch] = useState('');
+  const [eventSearch, setEventSearch] = useState('');
   const [guestEventFilter, setGuestEventFilter] = useState('all');
   const [checkInInput, setCheckInInput] = useState('');
   const [checkInMsg, setCheckInMsg] = useState('');
   const [eventsError, setEventsError] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmCancelBookingId, setConfirmCancelBookingId] = useState<string | null>(null);
+  const [confirmDeleteBookingId, setConfirmDeleteBookingId] = useState<string | null>(null);
+  const [confirmDeleteQueryId, setConfirmDeleteQueryId] = useState<string | null>(null);
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
+  const [busyBulk, setBusyBulk] = useState(false);
+  const [queryFilter, setQueryFilter] = useState<'all' | 'open' | 'resolved'>('all');
+  const [replyingQueryId, setReplyingQueryId] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState('');
+  const [busyQueryId, setBusyQueryId] = useState<string | null>(null);
 
   const metrics = useMemo(() => computeOrganizerMetrics(events, bookings), [events, bookings]);
   const openQueriesCount = useMemo(() => queries.filter((q) => q.status === 'open').length, [queries]);
+  const resolvedQueriesCount = useMemo(() => queries.filter((q) => q.status === 'resolved').length, [queries]);
+  const cancelledBookingsCount = useMemo(() => bookings.filter((b) => b.status === 'cancelled').length, [bookings]);
+
+  const filteredQueries = useMemo(() => {
+    if (queryFilter === 'all') return queries;
+    return queries.filter((q) => q.status === queryFilter);
+  }, [queries, queryFilter]);
+
+  const filteredEvents = useMemo(() => {
+    const q = eventSearch.trim().toLowerCase();
+    if (!q) return events;
+    return events.filter((ev) =>
+      `${ev.title} ${ev.venue} ${ev.city} ${ev.category} ${ev.status} ${formatCategoryLabel(ev.category)}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [events, eventSearch]);
 
   const filteredGuests = useMemo(() => {
     const q = guestSearch.trim().toLowerCase();
@@ -293,28 +359,41 @@ export function OrganizerConsoleView({
                       : 'Customer Queries & Inquiries'}
               </h1>
             </div>
-            {tab === 'guests' && (
-              <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              {onRefresh && (
                 <button
                   type="button"
-                  onClick={() => setScannerOpen(true)}
-                  className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-4 py-2 text-xs font-semibold hover:bg-[#E2C48A] transition-colors whitespace-nowrap cursor-pointer"
+                  onClick={onRefresh}
+                  aria-label="Refresh organizer data"
+                  className="inline-flex items-center gap-2 border border-[#F4EFE6]/20 px-3.5 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
-                  Scan QR
+                  <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  Refresh
                 </button>
-                {filteredGuests.length > 0 && (
+              )}
+              {tab === 'guests' && (
+                <>
                   <button
                     type="button"
-                    onClick={handleExportCsv}
-                    className="inline-flex items-center gap-2 border border-[#F4EFE6]/20 px-4 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors whitespace-nowrap cursor-pointer"
+                    onClick={() => setScannerOpen(true)}
+                    className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-4 py-2 text-xs font-semibold hover:bg-[#E2C48A] transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    Export CSV
+                    <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                    Scan QR
                   </button>
-                )}
-              </div>
-            )}
+                  {filteredGuests.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleExportCsv}
+                      className="inline-flex items-center gap-2 border border-[#F4EFE6]/20 px-4 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      Export CSV
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           </div>
 
           {loading ? (
@@ -324,7 +403,7 @@ export function OrganizerConsoleView({
               ))}
             </div>
           ) : tab === 'overview' ? (
-            <div className="space-y-8">
+            <div key="tab-overview" className="space-y-8 jashnika-tab-swipe">
               {/* Flat KPI Grid with Refund Metrics */}
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="bg-[#121216] border border-[#F4EFE6]/10 p-5">
@@ -463,13 +542,29 @@ export function OrganizerConsoleView({
               )}
             </div>
           ) : tab === 'events' ? (
-            <div className="space-y-4">
+            <div key="tab-events" className="space-y-4 jashnika-tab-swipe">
               {eventsError && (
                 <div
                   role="alert"
                   className="text-xs text-[#D16B6B] bg-[#D16B6B]/10 border border-[#D16B6B]/30 px-4 py-3"
                 >
                   {eventsError}
+                </div>
+              )}
+              {events.length > 0 && (
+                <div className="relative max-w-md">
+                  <Search
+                    className="w-3.5 h-3.5 text-[#6E6A61] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={eventSearch}
+                    onChange={(e) => setEventSearch(e.target.value)}
+                    placeholder="Search events by title, venue, category, or status"
+                    aria-label="Search organizer events"
+                    className="w-full bg-[#121216] border border-[#F4EFE6]/15 pl-9 pr-3 py-2 text-xs text-[#F4EFE6] placeholder:text-[#6E6A61] focus:border-[#D4AF6A]"
+                  />
                 </div>
               )}
               {events.length === 0 ? (
@@ -483,55 +578,94 @@ export function OrganizerConsoleView({
                     Create First Event
                   </button>
                 </div>
+              ) : filteredEvents.length === 0 ? (
+                <div className="border border-[#F4EFE6]/10 bg-[#121216] p-10 text-center text-sm text-[#A39E93]">
+                  No events match "{eventSearch}".
+                </div>
               ) : (
                 <div className="divide-y divide-[#F4EFE6]/10 border border-[#F4EFE6]/10">
-                  {events.map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#121216]/70 transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs text-[#A39E93] mb-1">
-                          <span className="text-[#D4AF6A]">{formatCategoryLabel(ev.category)}</span>
-                          <span aria-hidden="true"> · </span>
-                          <span className="capitalize">{ev.status}</span>
-                          <span aria-hidden="true"> · </span>
-                          <span className="font-mono tabular-nums">{formatShortDate(ev.startAt)}</span>
-                        </p>
-                        <h3 className="font-display text-2xl text-[#F4EFE6] truncate">{ev.title}</h3>
-                        <p className="text-xs text-[#6E6A61] mt-1">
-                          {ev.venue}, {ev.city} · {ev.totalSold} / {ev.totalCapacity} passes sold
-                        </p>
-                      </div>
+                  {filteredEvents.map((ev) => {
+                    const relatedCount = bookings.filter((b) => b.eventId === ev.id).length;
+                    return (
+                      <div
+                        key={ev.id}
+                        className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#121216]/70 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs text-[#A39E93] mb-1">
+                            <span className="text-[#D4AF6A]">{formatCategoryLabel(ev.category)}</span>
+                            <span aria-hidden="true"> · </span>
+                            <span className="capitalize">{ev.status}</span>
+                            <span aria-hidden="true"> · </span>
+                            <span className="font-mono tabular-nums">{formatShortDate(ev.startAt)}</span>
+                          </p>
+                          <h3 className="font-display text-2xl text-[#F4EFE6] truncate">{ev.title}</h3>
+                          <p className="text-xs text-[#6E6A61] mt-1">
+                            {ev.venue}, {ev.city} · {ev.totalSold} / {ev.totalCapacity} passes sold
+                            {relatedCount > 0 ? ` · ${relatedCount} booking record${relatedCount === 1 ? '' : 's'}` : ''}
+                          </p>
+                        </div>
 
-                      <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(ev)}
-                          className="inline-flex items-center gap-1.5 border border-[#F4EFE6]/20 px-3.5 py-2 text-xs text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-                          Edit
-                        </button>
-                        {ev.totalSold === 0 && (
-                          confirmDeleteId === ev.id ? (
-                            <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                          <select
+                            aria-label={`Change status for ${ev.title}`}
+                            value={ev.status}
+                            onChange={(e) => void onUpdateEventStatus(ev, e.target.value as EventStatus)}
+                            className="bg-[#0B0B0D] border border-[#F4EFE6]/20 px-2.5 py-2 text-xs text-[#F4EFE6] focus:border-[#D4AF6A] cursor-pointer"
+                          >
+                            <option value="published">Published</option>
+                            <option value="draft">Draft</option>
+                            <option value="archived">Archived</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => onPreviewEvent(ev)}
+                            className="inline-flex items-center gap-1.5 border border-[#F4EFE6]/20 px-3 py-2 text-xs text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                            View
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(ev)}
+                            className="inline-flex items-center gap-1.5 border border-[#F4EFE6]/20 px-3 py-2 text-xs text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Edit
+                          </button>
+                          {onDuplicateEvent && (
+                            <button
+                              type="button"
+                              onClick={() => void onDuplicateEvent(ev)}
+                              aria-label={`Duplicate ${ev.title}`}
+                              title="Duplicate event as draft"
+                              className="inline-flex items-center gap-1.5 border border-[#F4EFE6]/20 px-3 py-2 text-xs text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
+                            >
+                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                              Copy
+                            </button>
+                          )}
+                          {confirmDeleteId === ev.id ? (
+                            <div className="flex items-center gap-2 bg-[#1A1315] border border-[#D16B6B]/40 px-2.5 py-1.5">
+                              <span className="text-[11px] text-[#F4C4C4] whitespace-nowrap">
+                                {relatedCount > 0 ? `Delete + ${relatedCount} order${relatedCount === 1 ? '' : 's'}?` : 'Delete event?'}
+                              </span>
                               <button
                                 type="button"
                                 onClick={async () => {
                                   await onDeleteEvent(ev);
                                   setConfirmDeleteId(null);
                                 }}
-                                className="bg-[#D16B6B] text-[#0B0B0D] px-3 py-2 text-xs font-semibold cursor-pointer"
+                                className="bg-[#D16B6B] text-[#0B0B0D] px-2.5 py-1 text-xs font-semibold cursor-pointer"
                               >
-                                Delete
+                                Yes
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
                                 className="text-xs text-[#A39E93] hover:text-[#F4EFE6] cursor-pointer"
                               >
-                                Cancel
+                                No
                               </button>
                             </div>
                           ) : (
@@ -539,20 +673,21 @@ export function OrganizerConsoleView({
                               type="button"
                               onClick={() => setConfirmDeleteId(ev.id)}
                               aria-label={`Delete ${ev.title}`}
-                              className="inline-flex items-center gap-1.5 border border-[#F4EFE6]/15 px-3 py-2 text-xs text-[#D16B6B] hover:border-[#D16B6B] transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1.5 border border-[#D16B6B]/35 px-3 py-2 text-xs text-[#D16B6B] hover:bg-[#D16B6B] hover:text-[#0B0B0D] transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              Delete
                             </button>
-                          )
-                        )}
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
           ) : tab === 'guests' ? (
-            <div className="space-y-6">
+            <div key="tab-guests" className="space-y-6 jashnika-tab-swipe">
               {/* Rapid Pass Check-In Bar */}
               <form
                 onSubmit={handleQuickCheckIn}
@@ -579,7 +714,7 @@ export function OrganizerConsoleView({
                 </p>
               )}
 
-              {/* Search & Event Filter */}
+              {/* Search, Event Filter & Bulk Clear */}
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="relative flex-1">
                   <Search
@@ -608,6 +743,24 @@ export function OrganizerConsoleView({
                     </option>
                   ))}
                 </select>
+                {cancelledBookingsCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={busyBulk}
+                    onClick={async () => {
+                      setBusyBulk(true);
+                      try {
+                        await onBulkClearCancelled(bookings);
+                      } finally {
+                        setBusyBulk(false);
+                      }
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 border border-[#D16B6B]/45 text-[#D16B6B] px-3.5 py-2 text-xs font-medium hover:bg-[#D16B6B] hover:text-[#0B0B0D] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    Clear Cancelled ({cancelledBookingsCount})
+                  </button>
+                )}
               </div>
 
               {filteredGuests.length === 0 ? (
@@ -668,73 +821,132 @@ export function OrganizerConsoleView({
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
-                            {b.status === 'confirmed' ? (
-                              confirmCancelBookingId === b.id ? (
-                                <div className="inline-flex items-center gap-2">
+                            <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                              {b.status === 'confirmed' && (
+                                confirmCancelBookingId === b.id ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={busyBookingId === b.id}
+                                      onClick={async () => {
+                                        setBusyBookingId(b.id);
+                                        try {
+                                          await onAdminCancelRefund(b);
+                                          setConfirmCancelBookingId(null);
+                                        } finally {
+                                          setBusyBookingId(null);
+                                        }
+                                      }}
+                                      className="bg-[#D16B6B] text-[#0B0B0D] px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                                    >
+                                      Confirm Refund
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmCancelBookingId(null)}
+                                      className="text-xs text-[#A39E93] hover:text-[#F4EFE6] cursor-pointer px-1"
+                                    >
+                                      No
+                                    </button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => onCheckIn(b.id)}
+                                      className="inline-flex items-center gap-1 border border-[#D4AF6A]/60 text-[#D4AF6A] px-2.5 py-1 text-xs hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                                    >
+                                      <Check className="w-3 h-3" aria-hidden="true" />
+                                      Check In
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmCancelBookingId(b.id)}
+                                      className="inline-flex items-center gap-1 border border-[#D16B6B]/50 text-[#D16B6B] px-2.5 py-1 text-xs hover:bg-[#D16B6B] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                                    >
+                                      <RefreshCcw className="w-3 h-3" aria-hidden="true" />
+                                      Cancel &amp; Refund
+                                    </button>
+                                  </>
+                                )
+                              )}
+
+                              {b.status === 'checked_in' && (
+                                <button
+                                  type="button"
+                                  disabled={busyBookingId === b.id}
+                                  onClick={async () => {
+                                    setBusyBookingId(b.id);
+                                    try {
+                                      await onUndoCheckIn(b.id);
+                                    } finally {
+                                      setBusyBookingId(null);
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 border border-[#D4AF6A]/50 text-[#D4AF6A] px-2.5 py-1 text-xs hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                                >
+                                  <Undo2 className="w-3 h-3" aria-hidden="true" />
+                                  Undo Check-In
+                                </button>
+                              )}
+
+                              {b.status === 'cancelled' && b.refundStatus === 'requested' && (
+                                <button
+                                  type="button"
+                                  disabled={busyBookingId === b.id}
+                                  onClick={async () => {
+                                    setBusyBookingId(b.id);
+                                    try {
+                                      await onIssueRefund(b);
+                                    } finally {
+                                      setBusyBookingId(null);
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 border border-[#7FB08E]/60 text-[#7FB08E] px-2.5 py-1 text-xs hover:bg-[#7FB08E] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                                >
+                                  <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                                  Issue Refund
+                                </button>
+                              )}
+
+                              {confirmDeleteBookingId === b.id ? (
+                                <>
                                   <button
                                     type="button"
                                     disabled={busyBookingId === b.id}
                                     onClick={async () => {
                                       setBusyBookingId(b.id);
                                       try {
-                                        await onAdminCancelRefund(b);
-                                        setConfirmCancelBookingId(null);
+                                        await onDeleteBooking(b);
+                                        setConfirmDeleteBookingId(null);
                                       } finally {
                                         setBusyBookingId(null);
                                       }
                                     }}
-                                    className="bg-[#D16B6B] text-[#0B0B0D] px-2.5 py-1 text-xs font-semibold cursor-pointer"
+                                    className="bg-[#D16B6B] text-[#0B0B0D] px-2 py-1 text-xs font-semibold cursor-pointer"
                                   >
-                                    Confirm Refund
+                                    Delete
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => setConfirmCancelBookingId(null)}
-                                    className="text-xs text-[#A39E93] hover:text-[#F4EFE6] cursor-pointer"
+                                    onClick={() => setConfirmDeleteBookingId(null)}
+                                    className="text-xs text-[#A39E93] hover:text-[#F4EFE6] cursor-pointer px-1"
                                   >
                                     No
                                   </button>
-                                </div>
+                                </>
                               ) : (
-                                <div className="inline-flex items-center gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => onCheckIn(b.id)}
-                                    className="inline-flex items-center gap-1 border border-[#D4AF6A]/60 text-[#D4AF6A] px-2.5 py-1 text-xs hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer"
-                                  >
-                                    <Check className="w-3 h-3" aria-hidden="true" />
-                                    Check In
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmCancelBookingId(b.id)}
-                                    className="inline-flex items-center gap-1 border border-[#D16B6B]/50 text-[#D16B6B] px-2.5 py-1 text-xs hover:bg-[#D16B6B] hover:text-[#0B0B0D] transition-colors cursor-pointer"
-                                  >
-                                    <RefreshCcw className="w-3 h-3" aria-hidden="true" />
-                                    Cancel &amp; Refund
-                                  </button>
-                                </div>
-                              )
-                            ) : b.status === 'cancelled' && b.refundStatus === 'requested' ? (
-                              <button
-                                type="button"
-                                disabled={busyBookingId === b.id}
-                                onClick={async () => {
-                                  setBusyBookingId(b.id);
-                                  try {
-                                    await onIssueRefund(b);
-                                  } finally {
-                                    setBusyBookingId(null);
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1 border border-[#7FB08E]/60 text-[#7FB08E] px-2.5 py-1 text-xs hover:bg-[#7FB08E] hover:text-[#0B0B0D] transition-colors cursor-pointer"
-                              >
-                                <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                                Issue Refund
-                              </button>
-                            ) : (
-                              <span className="text-xs text-[#6E6A61]">—</span>
-                            )}
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteBookingId(b.id)}
+                                  aria-label={`Delete booking ${b.bookingCode}`}
+                                  title="Delete booking record"
+                                  className="inline-flex items-center justify-center border border-[#F4EFE6]/15 text-[#A39E93] hover:border-[#D16B6B] hover:text-[#D16B6B] p-1.5 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -744,52 +956,243 @@ export function OrganizerConsoleView({
               )}
             </div>
           ) : (
-            <div className="space-y-4">
-              {queries.length === 0 ? (
+            <div key="tab-queries" className="space-y-4 jashnika-tab-swipe">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex items-center bg-[#121216] border border-[#F4EFE6]/10 p-1">
+                  {(['all', 'open', 'resolved'] as const).map((statusKey) => (
+                    <button
+                      key={statusKey}
+                      type="button"
+                      onClick={() => setQueryFilter(statusKey)}
+                      className={`px-3 py-1.5 text-xs capitalize transition-colors cursor-pointer ${
+                        queryFilter === statusKey
+                          ? 'bg-[#D4AF6A] text-[#0B0B0D] font-semibold'
+                          : 'text-[#A39E93] hover:text-[#F4EFE6]'
+                      }`}
+                    >
+                      {statusKey}{' '}
+                      ({statusKey === 'all' ? queries.length : statusKey === 'open' ? openQueriesCount : resolvedQueriesCount})
+                    </button>
+                  ))}
+                </div>
+
+                {resolvedQueriesCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={busyBulk}
+                    onClick={async () => {
+                      setBusyBulk(true);
+                      try {
+                        await onBulkClearResolvedQueries(queries);
+                      } finally {
+                        setBusyBulk(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 border border-[#D16B6B]/45 text-[#D16B6B] px-3.5 py-2 text-xs font-medium hover:bg-[#D16B6B] hover:text-[#0B0B0D] disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    Clear Resolved ({resolvedQueriesCount})
+                  </button>
+                )}
+              </div>
+
+              {filteredQueries.length === 0 ? (
                 <div className="border border-[#F4EFE6]/10 bg-[#121216] p-10 text-center text-sm text-[#A39E93]">
-                  No customer queries submitted yet. Inquiries sent via the Venue &amp; Query form
-                  appear right here.
+                  No {queryFilter === 'all' ? '' : queryFilter} customer queries found.
                 </div>
               ) : (
                 <div className="divide-y divide-[#F4EFE6]/10 border border-[#F4EFE6]/10">
-                  {queries.map((q) => (
-                    <article
-                      key={q.id}
-                      className="p-5 flex flex-col md:flex-row md:items-start justify-between gap-4 hover:bg-[#121216]/70 transition-colors"
-                    >
-                      <div className="space-y-1.5 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span
-                            className={`font-mono uppercase ${
-                              q.status === 'resolved' ? 'text-[#7FB08E]' : 'text-[#D4AF6A]'
-                            }`}
-                          >
-                            {q.status}
-                          </span>
-                          <span aria-hidden="true" className="text-[#6E6A61]">·</span>
-                          <span className="text-[#D5CFC3]">{q.eventType}</span>
-                        </div>
-                        <h3 className="font-display text-2xl text-[#F4EFE6]">{q.name}</h3>
-                        <p className="text-xs text-[#A39E93]">
-                          {q.phone} · {q.email}
-                        </p>
-                        <p className="text-sm text-[#D5CFC3] leading-relaxed pt-1 max-w-2xl">
-                          {q.message}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onToggleQueryStatus(q.id, q.status === 'open' ? 'resolved' : 'open')}
-                        className={`shrink-0 px-4 py-2 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
-                          q.status === 'open'
-                            ? 'border-[#7FB08E]/60 text-[#7FB08E] hover:bg-[#7FB08E] hover:text-[#0B0B0D]'
-                            : 'border-[#F4EFE6]/20 text-[#A39E93] hover:text-[#F4EFE6]'
-                        }`}
+                  {filteredQueries.map((q) => {
+                    const cleanPhone = q.phone.replace(/\D/g, '');
+                    const waPhone = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+                    const isReplying = replyingQueryId === q.id;
+                    const mailSubject = encodeURIComponent(`Reply from ${BRAND_NAME}: ${q.eventType}`);
+                    const mailBody = encodeURIComponent(q.replyMessage || replyDraft || `Hi ${q.name},\n\nThank you for contacting ${BRAND_NAME}, Lalkothi, Jaipur.`);
+                    const waText = encodeURIComponent(q.replyMessage || replyDraft || `Hello ${q.name}, thank you for contacting ${BRAND_NAME} regarding ${q.eventType}.`);
+
+                    return (
+                      <article
+                        key={q.id}
+                        className="p-5 space-y-4 hover:bg-[#121216]/70 transition-colors"
                       >
-                        {q.status === 'open' ? 'Mark Resolved' : 'Reopen Query'}
-                      </button>
-                    </article>
-                  ))}
+                        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                          <div className="space-y-1.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span
+                                className={`font-mono uppercase ${
+                                  q.status === 'resolved' ? 'text-[#7FB08E]' : 'text-[#D4AF6A]'
+                                }`}
+                              >
+                                {q.status}
+                              </span>
+                              <span aria-hidden="true" className="text-[#6E6A61]">·</span>
+                              <span className="text-[#D5CFC3]">{q.eventType}</span>
+                            </div>
+                            <h3 className="font-display text-2xl text-[#F4EFE6]">{q.name}</h3>
+                            <p className="text-xs text-[#A39E93]">
+                              {q.phone} · {q.email}
+                            </p>
+                            <p className="text-sm text-[#D5CFC3] leading-relaxed pt-1 max-w-2xl">
+                              {q.message}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isReplying) {
+                                  setReplyingQueryId(null);
+                                  setReplyDraft('');
+                                } else {
+                                  setReplyingQueryId(q.id);
+                                  setReplyDraft(q.replyMessage ?? '');
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 border border-[#D4AF6A]/60 text-[#D4AF6A] px-3 py-2 text-xs font-medium hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                              {q.replyMessage ? 'Edit Reply' : 'Reply'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onToggleQueryStatus(q.id, q.status === 'open' ? 'resolved' : 'open')}
+                              className={`px-3 py-2 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                                q.status === 'open'
+                                  ? 'border-[#7FB08E]/60 text-[#7FB08E] hover:bg-[#7FB08E] hover:text-[#0B0B0D]'
+                                  : 'border-[#F4EFE6]/20 text-[#A39E93] hover:text-[#F4EFE6]'
+                              }`}
+                            >
+                              {q.status === 'open' ? 'Mark Resolved' : 'Reopen'}
+                            </button>
+                            {confirmDeleteQueryId === q.id ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await onDeleteQuery(q.id);
+                                    setConfirmDeleteQueryId(null);
+                                  }}
+                                  className="bg-[#D16B6B] text-[#0B0B0D] px-2.5 py-2 text-xs font-semibold cursor-pointer"
+                                >
+                                  Delete
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteQueryId(null)}
+                                  className="text-xs text-[#A39E93] hover:text-[#F4EFE6] cursor-pointer px-1"
+                                >
+                                  No
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteQueryId(q.id)}
+                                aria-label={`Delete query from ${q.name}`}
+                                className="inline-flex items-center gap-1 border border-[#D16B6B]/35 text-[#D16B6B] p-2 hover:bg-[#D16B6B] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {q.replyMessage && !isReplying && (
+                          <div className="border-l-2 border-[#D4AF6A] bg-[#0B0B0D]/70 px-4 py-3 space-y-1.5 max-w-2xl">
+                            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#D4AF6A]">
+                              Official Reply {q.repliedBy ? `· ${q.repliedBy}` : ''}
+                            </p>
+                            <p className="text-sm text-[#F4EFE6] leading-relaxed">{q.replyMessage}</p>
+                            <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+                              <a
+                                href={`mailto:${q.email}?subject=${mailSubject}&body=${mailBody}`}
+                                className="inline-flex items-center gap-1 text-[#D4AF6A] hover:underline"
+                              >
+                                <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                                Open Email
+                              </a>
+                              {waPhone.length >= 10 && (
+                                <a
+                                  href={`https://wa.me/${waPhone}?text=${waText}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#7FB08E] hover:underline"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                  WhatsApp Reply
+                                </a>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {isReplying && (
+                          <div className="bg-[#0B0B0D]/80 border border-[#D4AF6A]/35 p-4 space-y-3 max-w-2xl">
+                            <label htmlFor={`reply-${q.id}`} className="block text-xs text-[#D4AF6A] font-mono uppercase tracking-[0.12em]">
+                              Write Reply to {q.name}
+                            </label>
+                            <textarea
+                              id={`reply-${q.id}`}
+                              rows={3}
+                              value={replyDraft}
+                              onChange={(e) => setReplyDraft(e.target.value)}
+                              placeholder="Type your response regarding passes, timing, or celebration planning…"
+                              className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-sm text-[#F4EFE6] placeholder:text-[#6E6A61] focus:border-[#D4AF6A]"
+                            />
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <button
+                                type="button"
+                                disabled={busyQueryId === q.id || replyDraft.trim().length < 2}
+                                onClick={async () => {
+                                  setBusyQueryId(q.id);
+                                  try {
+                                    await onReplyQuery(q.id, replyDraft);
+                                    setReplyingQueryId(null);
+                                    setReplyDraft('');
+                                  } finally {
+                                    setBusyQueryId(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1.5 bg-[#D4AF6A] text-[#0B0B0D] px-4 py-2 text-xs font-semibold hover:bg-[#E2C48A] disabled:opacity-50 cursor-pointer"
+                              >
+                                <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                                {busyQueryId === q.id ? 'Saving…' : 'Save Reply & Resolve'}
+                              </button>
+                              <a
+                                href={`mailto:${q.email}?subject=${mailSubject}&body=${mailBody}`}
+                                className="inline-flex items-center gap-1.5 border border-[#F4EFE6]/20 px-3 py-2 text-xs text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A]"
+                              >
+                                <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                                Email
+                              </a>
+                              {waPhone.length >= 10 && (
+                                <a
+                                  href={`https://wa.me/${waPhone}?text=${waText}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 border border-[#7FB08E]/50 px-3 py-2 text-xs text-[#7FB08E] hover:bg-[#7FB08E] hover:text-[#0B0B0D]"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                  WhatsApp
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyingQueryId(null);
+                                  setReplyDraft('');
+                                }}
+                                className="text-xs text-[#A39E93] hover:text-[#F4EFE6] px-2 cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -798,22 +1201,40 @@ export function OrganizerConsoleView({
       </div>
 
       {editorOpen && (
-        <EventEditorModal
-          existingEvent={editingEvent}
-          existingTiers={editingTiers}
-          defaultOrganizerName={DEFAULT_ORGANIZER_NAME}
-          onClose={() => setEditorOpen(false)}
-          onSave={onSaveEvent}
-        />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center">
+              <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.16em]">Loading Editor…</p>
+            </div>
+          }
+        >
+          <EventEditorModal
+            existingEvent={editingEvent}
+            existingTiers={editingTiers}
+            defaultOrganizerName={DEFAULT_ORGANIZER_NAME}
+            onClose={() => setEditorOpen(false)}
+            onSave={onSaveEvent}
+          />
+        </Suspense>
       )}
 
       {scannerOpen && (
-        <QrScannerModal
-          bookings={bookings}
-          onClose={() => setScannerOpen(false)}
-          onCheckIn={onCheckIn}
-          onAdminCancelRefund={onAdminCancelRefund}
-        />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center">
+              <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.16em]">Loading QR Scanner…</p>
+            </div>
+          }
+        >
+          <QrScannerModal
+            bookings={bookings}
+            onClose={() => setScannerOpen(false)}
+            onCheckIn={onCheckIn}
+            onAdminCancelRefund={onAdminCancelRefund}
+            onUndoCheckIn={onUndoCheckIn}
+            onDeleteBooking={onDeleteBooking}
+          />
+        </Suspense>
       )}
     </div>
   );

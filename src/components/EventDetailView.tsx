@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Minus, Plus, Calendar, MapPin, Clock, CheckCircle2, Lock } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import { ArtworkFrame } from './ArtworkFrame';
-import { JaipurVenueMap } from './JaipurVenueMap';
+import { EventGalleryCarousel } from './EventGalleryCarousel';
+import { getEventGallery } from '../lib/artwork';
+
+const JaipurVenueMap = lazy(() =>
+  import('./JaipurVenueMap').then((mod) => ({ default: mod.JaipurVenueMap }))
+);
 import {
   calculatePricing,
   formatCategoryLabel,
@@ -25,6 +29,8 @@ interface EventDetailViewProps {
   onBack: () => void;
   onSignIn: () => void;
   onOpenOrganizer: () => void;
+  onSeedSampleProgram?: () => Promise<void>;
+  seeding?: boolean;
   onConfirmBooking: (params: {
     tier: TicketTier;
     quantity: number;
@@ -43,6 +49,8 @@ export function EventDetailView({
   onBack,
   onSignIn,
   onOpenOrganizer,
+  onSeedSampleProgram,
+  seeding = false,
   onConfirmBooking,
 }: EventDetailViewProps) {
   const [selectedTierId, setSelectedTierId] = useState<string>('');
@@ -154,12 +162,10 @@ export function EventDetailView({
             )}
           </div>
 
-          <ArtworkFrame
-            artworkKey={event.artworkKey}
-            title={event.title}
-            subtitle={event.subtitle}
-            priority
-            className="aspect-[16/10] w-full"
+          <EventGalleryCarousel
+            slides={getEventGallery(event.artworkKey, event.category)}
+            eventTitle={event.title}
+            aspectClassName="aspect-[16/10]"
           />
 
           <dl className="grid grid-cols-1 sm:grid-cols-3 gap-6 py-6 border-y border-[#F4EFE6]/10 text-sm">
@@ -220,12 +226,22 @@ export function EventDetailView({
 
           <div className="pt-6 border-t border-[#F4EFE6]/10">
             <h2 className="font-display text-2xl text-[#F4EFE6] mb-4">Venue Location Map</h2>
-            <JaipurVenueMap
-              query={`${event.venue}, ${event.city}, India`}
-              venueLabel={`${event.venue} — ${event.city}`}
-              subtitle={`Organized by ${event.organizerName}`}
-              heightClassName="h-[320px]"
-            />
+            <Suspense
+              fallback={
+                <div className="h-[320px] border border-[#F4EFE6]/12 bg-[#121216] flex items-center justify-center">
+                  <p className="font-mono text-xs text-[#A39E93] tracking-[0.12em]">
+                    Loading venue map…
+                  </p>
+                </div>
+              }
+            >
+              <JaipurVenueMap
+                query={`${event.venue}, ${event.city}, India`}
+                venueLabel={`${event.venue} — ${event.city}`}
+                subtitle={`Organized by ${event.organizerName}`}
+                heightClassName="h-[320px]"
+              />
+            </Suspense>
           </div>
         </div>
 
@@ -503,17 +519,27 @@ export function EventDetailView({
               )}
 
               {event.isPreview ? (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   <p className="text-xs text-[#D9A441] leading-relaxed">
-                    Preview program — live ticket booking activates once the season is published to
-                    your cloud database via the Organizer Console.
+                    Preview program — publish the 6 Lalkothi, Jaipur events to enable live
+                    reservations, QR passes, and refunds.
                   </p>
+                  {onSeedSampleProgram && (
+                    <button
+                      type="button"
+                      disabled={seeding}
+                      onClick={() => void onSeedSampleProgram()}
+                      className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-xs uppercase tracking-[0.1em] font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
+                    >
+                      {seeding ? 'Publishing 6 Events…' : 'Publish 6 Jaipur Events Now'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onOpenOrganizer}
-                    className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-xs uppercase tracking-[0.1em] font-semibold hover:bg-[#E2C48A] transition-colors cursor-pointer"
+                    className="w-full border border-[#F4EFE6]/20 text-[#F4EFE6] py-2.5 text-xs uppercase tracking-[0.1em] font-medium hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
                   >
-                    Open Organizer Console to Publish
+                    Open Organizer Console
                   </button>
                 </div>
               ) : (

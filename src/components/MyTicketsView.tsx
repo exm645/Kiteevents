@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Ticket, ArrowRight, RefreshCw } from 'lucide-react';
+import { Ticket, ArrowRight, RefreshCw, AlertTriangle } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { BRAND_NAME, formatEventDate, formatEventTime, formatINR } from '../lib/domain';
 import type { BookingRecord } from '../types';
@@ -14,6 +14,7 @@ interface MyTicketsViewProps {
   onRefresh: () => void;
   onBrowseProgram: () => void;
   onOpenPass: (booking: BookingRecord) => void;
+  onCancelBooking?: (booking: BookingRecord) => Promise<void>;
 }
 
 export function MyTicketsView({
@@ -26,8 +27,11 @@ export function MyTicketsView({
   onRefresh,
   onBrowseProgram,
   onOpenPass,
+  onCancelBooking,
 }: MyTicketsViewProps) {
   const [filter, setFilter] = useState<'all' | 'upcoming' | 'past'>('all');
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const filteredBookings = useMemo(() => {
     const now = Date.now();
@@ -148,7 +152,7 @@ export function MyTicketsView({
           </h2>
           <p className="text-sm text-[#A39E93] mb-6 max-w-md mx-auto">
             {bookings.length === 0
-              ? 'When you reserve passes for Kite Festival 2027, weddings, birthdays, farewells, or friends parties, your QR passes will appear here.'
+              ? 'When you reserve passes for Kite Festival 2027, weddings, birthdays, farewells, or friends parties, your QR passes, cancellation & refund options will appear here.'
               : 'Switch to All to review your full booking & refund history.'}
           </p>
           <button
@@ -183,6 +187,9 @@ export function MyTicketsView({
                       ? 'text-[#D9A441]'
                       : 'text-[#D16B6B]'
                   : 'text-[#D4AF6A]';
+            const isConfirming = confirmCancelId === booking.id;
+            const isBusy = cancellingId === booking.id;
+
             return (
               <article
                 key={booking.id}
@@ -195,7 +202,7 @@ export function MyTicketsView({
                   <p className={`text-xs mt-1 font-medium ${statusColor}`}>{statusText}</p>
                 </div>
 
-                <div className="md:col-span-5 min-w-0">
+                <div className="md:col-span-4 min-w-0">
                   <h2 className="font-display text-2xl text-[#F4EFE6] leading-snug truncate">
                     {booking.eventTitle}
                   </h2>
@@ -211,20 +218,62 @@ export function MyTicketsView({
                   </p>
                 </div>
 
-                <div className="md:col-span-3 text-xs text-[#A39E93]">
+                <div className="md:col-span-2 text-xs text-[#A39E93]">
                   <p className="text-[#F4EFE6] font-medium">
                     {booking.tierName} · {booking.quantity} pass{booking.quantity > 1 ? 'es' : ''}
                   </p>
                   <p className="font-mono tabular-nums mt-0.5">{formatINR(booking.totalAmount)}</p>
                 </div>
 
-                <div className="md:col-span-2 md:text-right">
+                <div className="md:col-span-4 flex flex-wrap md:justify-end items-center gap-2.5">
+                  {booking.status === 'confirmed' && onCancelBooking && (
+                    isConfirming ? (
+                      <div className="flex flex-wrap items-center gap-2 bg-[#1A1315] border border-[#D16B6B]/40 px-3 py-1.5">
+                        <span className="inline-flex items-center gap-1 text-[11px] text-[#F4C4C4]">
+                          <AlertTriangle className="w-3 h-3 text-[#D16B6B]" aria-hidden="true" />
+                          Refund {formatINR(booking.totalAmount)}?
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={async () => {
+                            setCancellingId(booking.id);
+                            try {
+                              await onCancelBooking(booking);
+                              setConfirmCancelId(null);
+                            } finally {
+                              setCancellingId(null);
+                            }
+                          }}
+                          className="bg-[#D16B6B] text-[#0B0B0D] px-2.5 py-1 text-[11px] font-semibold cursor-pointer disabled:opacity-60"
+                        >
+                          {isBusy ? 'Cancelling…' : 'Confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancelId(null)}
+                          className="text-[11px] text-[#A39E93] hover:text-[#F4EFE6] cursor-pointer"
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmCancelId(booking.id)}
+                        className="border border-[#D16B6B]/50 text-[#D16B6B] px-3 py-2 text-xs font-medium hover:bg-[#D16B6B] hover:text-[#0B0B0D] transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        Cancel &amp; Refund
+                      </button>
+                    )
+                  )}
+
                   <button
                     type="button"
                     onClick={() => onOpenPass(booking)}
                     className="inline-flex items-center gap-1.5 border border-[#D4AF6A]/60 text-[#D4AF6A] px-4 py-2 text-xs font-medium hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    {booking.status === 'confirmed' ? 'Manage Pass' : 'View Details'}
+                    {booking.status === 'confirmed' ? 'View QR Pass' : 'View Details'}
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>

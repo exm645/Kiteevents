@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
-import { Camera, CheckCircle2, RotateCcw, Upload, X, AlertTriangle, RefreshCcw } from 'lucide-react';
+import { Camera, CheckCircle2, RotateCcw, Upload, X, AlertTriangle, RefreshCcw, Undo2, Trash2 } from 'lucide-react';
 import { extractBookingCodeFromQr, formatINR, formatRefundLabel } from '../lib/domain';
+import { parseFriendlyError } from '../lib/firestoreError';
 import type { BookingRecord } from '../types';
 
 interface QrScannerModalProps {
@@ -9,6 +10,8 @@ interface QrScannerModalProps {
   onClose: () => void;
   onCheckIn: (bookingId: string) => Promise<void>;
   onAdminCancelRefund: (booking: BookingRecord) => Promise<void>;
+  onUndoCheckIn?: (bookingId: string) => Promise<void>;
+  onDeleteBooking?: (booking: BookingRecord) => Promise<void>;
 }
 
 export function QrScannerModal({
@@ -16,15 +19,19 @@ export function QrScannerModal({
   onClose,
   onCheckIn,
   onAdminCancelRefund,
+  onUndoCheckIn,
+  onDeleteBooking,
 }: QrScannerModalProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [decodedCode, setDecodedCode] = useState('');
+  const [manualCode, setManualCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
 
@@ -90,24 +97,45 @@ export function QrScannerModal({
         video: { facingMode: { ideal: 'environment' } },
         audio: false,
       });
+      if (!isMountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       setCameraActive(true);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
-      rafRef.current = requestAnimationFrame(scanFrame);
+      if (isMountedRef.current) {
+        rafRef.current = requestAnimationFrame(scanFrame);
+      }
     } catch {
-      setCameraError('Camera permission denied or unavailable. You can upload a QR pass image below.');
-      setCameraActive(false);
+      if (isMountedRef.current) {
+        setCameraError('Camera permission denied or unavailable. You can upload a QR pass image below.');
+        setCameraActive(false);
+      }
     }
   }, [scanFrame]);
 
   useEffect(() => {
+    isMountedRef.current = true;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        stopCamera();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
     return () => {
+      isMountedRef.current = false;
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
       stopCamera();
     };
-  }, [stopCamera]);
+  }, [stopCamera, onClose]);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -115,8 +143,14 @@ export function QrScannerModal({
     setCameraError('');
     setFeedback('');
     const reader = new FileReader();
+    reader.onerror = () => {
+      setCameraError('Could not read that image file. Please try another QR screenshot.');
+    };
     reader.onload = () => {
       const img = new Image();
+      img.onerror = () => {
+        setCameraError('That file could not be loaded as an image. Please upload a PNG or JPG QR screenshot.');
+      };
       img.onload = () => {
         const canvas = canvasRef.current || document.createElement('canvas');
         canvas.width = img.width;
@@ -145,9 +179,12 @@ export function QrScannerModal({
   const handleCheckInClick = async () => {
     if (!matchedBooking || matchedBooking.status !== 'confirmed') return;
     setBusy(true);
+    setCameraError('');
     try {
       await onCheckIn(matchedBooking.id);
       setFeedback(`Checked in ${matchedBooking.attendeeName} (${matchedBooking.quantity} pass${matchedBooking.quantity > 1 ? 'es' : ''}).`);
+    } catch (err) {
+      setCameraError(parseFriendlyError(err, 'Could not check in guest.'));
     } finally {
       setBusy(false);
     }
@@ -156,9 +193,42 @@ export function QrScannerModal({
   const handleCancelClick = async () => {
     if (!matchedBooking || matchedBooking.status !== 'confirmed') return;
     setBusy(true);
+    setCameraError('');
     try {
       await onAdminCancelRefund(matchedBooking);
       setFeedback(`Cancelled ${matchedBooking.bookingCode} and marked ${formatINR(matchedBooking.totalAmount)} refunded.`);
+    } catch (err) {
+      setCameraError(parseFriendlyError(err, 'Could not cancel and refund pass.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUndoClick = async () => {
+    if (!matchedBooking || !onUndoCheckIn || matchedBooking.status !== 'checked_in') return;
+    setBusy(true);
+    setCameraError('');
+    try {
+      await onUndoCheckIn(matchedBooking.id);
+      setFeedback(`Reverted check-in for ${matchedBooking.bookingCode}. Pass is confirmed again.`);
+    } catch (err) {
+      setCameraError(parseFriendlyError(err, 'Could not undo check-in.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteClick = async () => {
+    if (!matchedBooking || !onDeleteBooking) return;
+    setBusy(true);
+    setCameraError('');
+    try {
+      const code = matchedBooking.bookingCode;
+      await onDeleteBooking(matchedBooking);
+      setDecodedCode('');
+      setFeedback(`Deleted booking record ${code}.`);
+    } catch (err) {
+      setCameraError(parseFriendlyError(err, 'Could not delete booking record.'));
     } finally {
       setBusy(false);
     }
@@ -217,7 +287,7 @@ export function QrScannerModal({
                 <Camera className="w-8 h-8 text-[#D4AF6A] mx-auto" aria-hidden="true" />
                 <p className="text-sm text-[#F4EFE6]">Scan live using camera or upload a QR image</p>
                 <p className="text-xs text-[#6E6A61]">
-                  Works with all Jashnika (`JSK-`) and legacy (`VSP-`) digital passes.
+                  Works with all Jashnika (JSK-) and legacy (VSP-) digital passes.
                 </p>
               </div>
             )}
@@ -273,6 +343,30 @@ export function QrScannerModal({
             </label>
           </div>
 
+          {/* Manual Pass Code Verification */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleDecodedRaw(manualCode);
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              value={manualCode}
+              onChange={(e) => setManualCode(e.target.value)}
+              placeholder="Or type pass code (JSK-XXXX-XXXX)"
+              aria-label="Enter pass code manually"
+              className="flex-1 bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3 py-2 text-xs font-mono uppercase text-[#F4EFE6] placeholder:text-[#6E6A61] focus:border-[#D4AF6A]"
+            />
+            <button
+              type="submit"
+              className="border border-[#F4EFE6]/25 px-4 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
+            >
+              Verify
+            </button>
+          </form>
+
           {/* Decoded booking verification card */}
           {decodedCode && (
             <div className="border border-[#F4EFE6]/15 bg-[#0B0B0D]/80 p-4 space-y-3">
@@ -314,28 +408,52 @@ export function QrScannerModal({
                     </span>
                   </div>
 
-                  {matchedBooking.status === 'confirmed' && (
-                    <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#F4EFE6]/10">
+                  <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#F4EFE6]/10">
+                    {matchedBooking.status === 'confirmed' && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={handleCheckInClick}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#7FB08E] text-[#0B0B0D] px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          {busy ? 'Updating…' : 'Confirm Check-In'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={handleCancelClick}
+                          className="inline-flex items-center justify-center gap-1.5 border border-[#D16B6B]/60 text-[#D16B6B] px-3.5 py-2 text-xs font-medium hover:bg-[#D16B6B] hover:text-[#0B0B0D] disabled:opacity-50 cursor-pointer"
+                        >
+                          <RefreshCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          Cancel &amp; Refund
+                        </button>
+                      </>
+                    )}
+                    {matchedBooking.status === 'checked_in' && onUndoCheckIn && (
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={handleCheckInClick}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#7FB08E] text-[#0B0B0D] px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                        onClick={handleUndoClick}
+                        className="inline-flex items-center justify-center gap-1.5 border border-[#D4AF6A]/60 text-[#D4AF6A] px-3.5 py-2 text-xs font-medium hover:bg-[#D4AF6A] hover:text-[#0B0B0D] disabled:opacity-50 cursor-pointer"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        {busy ? 'Updating…' : 'Confirm Check-In'}
+                        <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        Undo Check-In
                       </button>
+                    )}
+                    {onDeleteBooking && (
                       <button
                         type="button"
                         disabled={busy}
-                        onClick={handleCancelClick}
-                        className="inline-flex items-center justify-center gap-1.5 border border-[#D16B6B]/60 text-[#D16B6B] px-3.5 py-2 text-xs font-medium hover:bg-[#D16B6B] hover:text-[#0B0B0D] disabled:opacity-50 cursor-pointer"
+                        onClick={handleDeleteClick}
+                        className="inline-flex items-center justify-center gap-1.5 border border-[#D16B6B]/40 text-[#D16B6B] px-3 py-2 text-xs hover:bg-[#D16B6B] hover:text-[#0B0B0D] disabled:opacity-50 cursor-pointer"
                       >
-                        <RefreshCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                        Cancel &amp; Refund
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        Delete
                       </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
 
                   {feedback && (
                     <p role="status" className="text-xs text-[#7FB08E] font-mono">

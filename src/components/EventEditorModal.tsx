@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { ARTWORK_OPTIONS } from '../lib/artwork';
 import { BLUEPRINT_LIMITS, validateEventDraft } from '../lib/domain';
@@ -113,6 +113,19 @@ export function EventEditorModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
 
   const addTier = () => {
     if (draft.tiers.length >= BLUEPRINT_LIMITS.MAX_TIERS) return;

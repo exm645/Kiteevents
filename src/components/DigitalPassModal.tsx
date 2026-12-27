@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Copy, Check, Printer, X, AlertTriangle } from 'lucide-react';
 import { PassQrCode } from './PassQrCode';
 import { BRAND_NAME, formatEventDate, formatEventTime, formatINR, formatRefundLabel } from '../lib/domain';
@@ -14,6 +14,19 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
   const [copied, setCopied] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [onClose]);
 
   const handleCopy = async () => {
     try {

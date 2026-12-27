@@ -200,6 +200,107 @@
   transform-origin: center;
 }
 
+@keyframes jashnika-page-swipe-right {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes jashnika-page-swipe-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes jashnika-tab-swipe {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes jashnika-lightbox-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes jashnika-photo-pop {
+  from {
+    opacity: 0.2;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes jashnika-ken-burns {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.jashnika-page-swipe-right {
+  animation: jashnika-page-swipe-right 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.jashnika-page-swipe-left {
+  animation: jashnika-page-swipe-left 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.jashnika-tab-swipe {
+  animation: jashnika-tab-swipe 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.jashnika-lightbox-in {
+  animation: jashnika-lightbox-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.jashnika-photo-pop {
+  animation: jashnika-photo-pop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.jashnika-ken-burns {
+  animation: jashnika-ken-burns 20s ease-in-out infinite;
+  will-change: transform;
+}
+
+.jashnika-hide-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.jashnika-hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

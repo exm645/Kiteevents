@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import {
   ArrowRight,
   Lock,
@@ -12,8 +12,12 @@ import {
 } from 'lucide-react';
 import { ArtworkFrame } from './ArtworkFrame';
 import { Reveal } from './Reveal';
-import { JaipurVenueMap } from './JaipurVenueMap';
 import { QuerySection } from './QuerySection';
+import { HorizontalMomentsStrip } from './HorizontalMomentsStrip';
+
+const JaipurVenueMap = lazy(() =>
+  import('./JaipurVenueMap').then((mod) => ({ default: mod.JaipurVenueMap }))
+);
 import {
   BRAND_NAME,
   BRAND_TAGLINE,
@@ -38,6 +42,8 @@ interface ProgramViewProps {
   onFiltersChange: (next: EventFilters) => void;
   onSelectEvent: (event: EventRecord) => void;
   onOpenOrganizer: () => void;
+  onOpenScanner?: () => void;
+  onOpenTickets?: () => void;
   onSignIn: () => void;
   onSubmitQuery: (draft: QueryDraftInput) => Promise<void>;
 }
@@ -140,6 +146,8 @@ export function ProgramView({
   onFiltersChange,
   onSelectEvent,
   onOpenOrganizer,
+  onOpenScanner,
+  onOpenTickets,
   onSignIn,
   onSubmitQuery,
 }: ProgramViewProps) {
@@ -265,7 +273,7 @@ export function ProgramView({
                     subtitle={flagship.subtitle}
                     priority
                     className="w-full h-full min-h-[320px] sm:min-h-[420px] lg:min-h-[520px]"
-                    imgClassName="group-hover:scale-[1.04] duration-700"
+                    imgClassName="jashnika-ken-burns group-hover:scale-[1.06] duration-700"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B0D]/95 via-[#0B0B0D]/40 to-[#0B0B0D]/10" />
                   <div className="absolute top-5 left-5 right-5 flex items-center justify-between text-[11px] font-mono tracking-[0.14em] uppercase text-[#F4EFE6]/90">
@@ -421,6 +429,9 @@ export function ProgramView({
           ))}
         </div>
       </section>
+
+      {/* Side-Scrolling 10-Photo Luxury Celebration Showcase */}
+      <HorizontalMomentsStrip />
 
       {/* 3-Step Guest Journey (Zero prices shown) */}
       <section className="bg-[#0E0E12] border-b border-[#F4EFE6]/10">
@@ -794,7 +805,7 @@ export function ProgramView({
                       {event.title}
                     </button>
                     <p className="text-xs text-[#A39E93] truncate">
-                      {formatCategoryLabel(event.category)} · {event.venue}
+                      {formatCategoryLabel(event.category)} · {event.venue} · Max {event.totalCapacity} passes
                     </p>
                   </div>
                   <div className="md:col-span-2 text-xs text-[#A39E93]">{event.city}</div>
@@ -886,7 +897,17 @@ export function ProgramView({
                 2027—are hosted in prime Lalkothi venues.
               </p>
             </div>
-            <JaipurVenueMap />
+            <Suspense
+              fallback={
+                <div className="h-[420px] border border-[#F4EFE6]/12 bg-[#121216] flex items-center justify-center">
+                  <p className="font-mono text-xs text-[#A39E93] tracking-[0.12em]">
+                    Loading Lalkothi, Jaipur Map…
+                  </p>
+                </div>
+              }
+            >
+              <JaipurVenueMap />
+            </Suspense>
           </div>
         </Reveal>
 
@@ -932,14 +953,35 @@ export function ProgramView({
                 Manage events, scan guest QR passes live, handle refunds, and reply to incoming
                 customer queries directly inside the {BRAND_NAME} Organizer Console.
               </p>
-              <button
-                type="button"
-                onClick={onOpenOrganizer}
-                className="inline-flex items-center gap-2 border border-[#D4AF6A]/60 text-[#D4AF6A] px-6 py-3 text-xs uppercase tracking-[0.1em] font-semibold hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors whitespace-nowrap cursor-pointer"
-              >
-                Open Organizer Console
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={onOpenOrganizer}
+                  className="inline-flex items-center gap-2 border border-[#D4AF6A]/60 text-[#D4AF6A] px-5 py-3 text-xs uppercase tracking-[0.1em] font-semibold hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Open Organizer Console
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                {onOpenScanner && (
+                  <button
+                    type="button"
+                    onClick={onOpenScanner}
+                    className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-5 py-3 text-xs uppercase tracking-[0.1em] font-semibold hover:bg-[#E2C48A] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                    Scan QR Pass
+                  </button>
+                )}
+                {onOpenTickets && (
+                  <button
+                    type="button"
+                    onClick={onOpenTickets}
+                    className="inline-flex items-center gap-2 border border-[#F4EFE6]/25 text-[#F4EFE6] px-5 py-3 text-xs uppercase tracking-[0.1em] font-medium hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    My Passes &amp; Refunds
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </Reveal>

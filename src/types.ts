@@ -12,9 +12,15 @@ export type EventStatus = 'draft' | 'published' | 'archived';
 
 export type ArtworkKey =
   | 'kite'
+  | 'kite_terrace'
+  | 'kite_artisan'
   | 'wedding'
+  | 'royal_mandap'
+  | 'luxury_banquet'
   | 'birthday'
+  | 'vip_birthday'
   | 'farewell'
+  | 'rooftop_stage'
   | 'friends'
   | 'sangeet'
   | 'symphony'
@@ -108,6 +114,9 @@ export interface QueryRecord {
   eventType: string;
   message: string;
   status: QueryStatus;
+  replyMessage?: string;
+  repliedBy?: string;
+  repliedAt?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

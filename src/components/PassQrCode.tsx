@@ -7,31 +7,30 @@ interface PassQrCodeProps {
 }
 
 export function PassQrCode({ value, size = 148 }: PassQrCodeProps) {
-  const [svgMarkup, setSvgMarkup] = useState<string>('');
+  const [dataUrl, setDataUrl] = useState<string>('');
 
   useEffect(() => {
     let active = true;
-    QRCode.toString(value, {
-      type: 'svg',
+    QRCode.toDataURL(value, {
       margin: 1,
-      width: size,
+      width: size * 2,
       color: {
         dark: '#0B0B0D',
         light: '#F4EFE6',
       },
     })
-      .then((svg) => {
-        if (active) setSvgMarkup(svg);
+      .then((url) => {
+        if (active) setDataUrl(url);
       })
       .catch(() => {
-        if (active) setSvgMarkup('');
+        if (active) setDataUrl('');
       });
     return () => {
       active = false;
     };
   }, [value, size]);
 
-  if (!svgMarkup) {
+  if (!dataUrl) {
     return (
       <div
         className="bg-[#F4EFE6] flex items-center justify-center text-[#0B0B0D] font-mono text-xs p-2 text-center"
@@ -43,14 +42,18 @@ export function PassQrCode({ value, size = 148 }: PassQrCodeProps) {
     );
   }
 
-  // Generated strictly from local qrcode library encoding booking reference
   return (
     <div
       className="bg-[#F4EFE6] p-2 inline-flex items-center justify-center shrink-0"
       style={{ width: size + 16, height: size + 16 }}
-      role="img"
-      aria-label={`Scannable entry QR code for booking ${value}`}
-      dangerouslySetInnerHTML={{ __html: svgMarkup }}
-    />
+    >
+      <img
+        src={dataUrl}
+        width={size}
+        height={size}
+        alt={`Scannable entry QR code for booking ${value}`}
+        className="block w-full h-full"
+      />
+    </div>
   );
 }

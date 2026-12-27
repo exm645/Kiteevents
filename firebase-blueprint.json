@@ -131,9 +131,15 @@
             "atrium",
             "poster",
             "kite",
+            "kite_terrace",
+            "kite_artisan",
             "wedding",
+            "royal_mandap",
+            "luxury_banquet",
             "birthday",
+            "vip_birthday",
             "farewell",
+            "rooftop_stage",
             "friends",
             "sangeet"
           ],
@@ -464,6 +470,18 @@
         "status": {
           "type": "string",
           "enum": ["open", "resolved"]
+        },
+        "replyMessage": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "repliedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "repliedAt": {
+          "type": "string",
+          "description": "Timestamp when organizer replied, or null."
         },
         "createdAt": {
           "type": "string",
