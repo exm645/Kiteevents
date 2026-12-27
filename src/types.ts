@@ -83,6 +83,9 @@ export interface ConsentRecord {
   eventId: string;
   eventTitle: string;
   policyVersions: Record<string, string>;
+  consentStatus?: 'accepted';
+  acceptedAllPolicies?: boolean;
+  consentStatement?: string;
   termsAccepted: boolean;
   bookingPolicyAccepted: boolean;
   refundPolicyAccepted: boolean;
@@ -90,6 +93,7 @@ export interface ConsentRecord {
   eventRulesAccepted: boolean;
   marketingOptIn: boolean;
   acceptedAt?: unknown;
+  acceptedAtUtc?: string;
   userAgent: string;
 }
 

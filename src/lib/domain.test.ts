@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import {
   areMandatoryConsentsChecked,
   BOOKING_CODE_REGEX,
+  buildConsolidatedConsent,
   buildGuestCsv,
   calculatePricing,
+  canAdminProcessRefund,
+  canCustomerCancelBooking,
   CEO_NAME,
   computeFinancialSummary,
   computeOrganizerMetrics,
+  computePolicyVersionSignature,
   extractBookingCodeFromQr,
   filterAndSortEvents,
   formatCategoryLabel,
@@ -21,6 +25,7 @@ import {
   generateQueryRefCode,
   getTierAvailability,
   hasStaffPermission,
+  isEventBookableStatus,
   isEventEnded,
   isEventTba,
   KITE_FESTIVAL_ID,
@@ -553,21 +558,98 @@ test('official leadership names and all 16 legal policy starter drafts are compl
   }
 });
 
-test('areMandatoryConsentsChecked requires all 5 mandatory agreements independent of marketing', () => {
-  const base = {
-    termsAccepted: true,
-    bookingPolicyAccepted: true,
-    refundPolicyAccepted: true,
-    privacyNoticeAccepted: true,
-    eventRulesAccepted: true,
-    marketingOptIn: false,
-  };
-  assert.equal(areMandatoryConsentsChecked(base), true);
-  assert.equal(areMandatoryConsentsChecked({ ...base, eventRulesAccepted: false }), false);
-  assert.equal(areMandatoryConsentsChecked({ ...base, refundPolicyAccepted: false }), false);
-  assert.equal(areMandatoryConsentsChecked({ ...base, privacyNoticeAccepted: false }), false);
-  assert.equal(areMandatoryConsentsChecked({ ...base, bookingPolicyAccepted: false }), false);
-  assert.equal(areMandatoryConsentsChecked({ ...base, termsAccepted: false }), false);
+test('consolidated single checkbox consent requires active acceptance and detects policy version drift', () => {
+  const unchecked = buildConsolidatedConsent(false, false);
+  assert.equal(areMandatoryConsentsChecked(unchecked), false);
+  assert.equal(unchecked.termsAccepted, false);
+  assert.equal(unchecked.refundPolicyAccepted, false);
+
+  const checked = buildConsolidatedConsent(true, false);
+  assert.equal(areMandatoryConsentsChecked(checked), true);
+  assert.equal(checked.marketingOptIn, false);
+  assert.equal(areMandatoryConsentsChecked({ ...checked, acceptedAllPolicies: false }), false);
+  assert.equal(areMandatoryConsentsChecked({ ...checked, eventRulesAccepted: false }), false);
+
+  const sig1 = computePolicyVersionSignature({ terms: '1.0', privacy: '1.0', 'refund-policy': '1.0' });
+  const sig2 = computePolicyVersionSignature({ privacy: '1.0', 'refund-policy': '1.0', terms: '1.0' });
+  const sig3 = computePolicyVersionSignature({ terms: '1.1', privacy: '1.0', 'refund-policy': '1.0' });
+  assert.equal(sig1, sig2);
+  assert.notEqual(sig1, sig3);
+});
+
+test('fuzz & regression: validateBookingForm safely rejects fractional, NaN, Infinity, negative, control-char, and oversized inputs', () => {
+  const openTier: TicketTier = { ...sampleTier, soldCount: 100 };
+  const badQuantities = [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 999];
+  for (const qty of badQuantities) {
+    const errs = validateBookingForm({
+      attendeeName: 'Aarav Mehta',
+      attendeeEmail: 'aarav@example.com',
+      quantity: qty,
+      tier: openTier,
+    });
+    assert.ok(errs.quantity, `Expected quantity error for ${String(qty)}`);
+  }
+
+  const ctrlErr = validateBookingForm({
+    attendeeName: 'Bad\u0000Name',
+    attendeeEmail: 'aarav@example.com',
+    quantity: 1,
+    tier: openTier,
+  });
+  assert.ok(ctrlErr.attendeeName);
+
+  const blankErr = validateBookingForm({
+    attendeeName: '     ',
+    attendeeEmail: 'bad-email',
+    quantity: 1,
+    tier: openTier,
+  });
+  assert.ok(blankErr.attendeeName);
+  assert.ok(blankErr.attendeeEmail);
+
+  const csvSafe = buildGuestCsv([
+    {
+      id: 'b-fuzz',
+      bookingCode: 'JSK-FUZZ-0001',
+      eventId: 'ev-1',
+      eventTitle: '=CMD|"/C calc"!A0',
+      eventVenue: 'V',
+      eventCity: 'Jaipur',
+      eventStartAt: '2027-01-20T10:00:00Z',
+      organizerId: 'a1',
+      attendeeUid: 'u1',
+      attendeeName: "'; DROP TABLE users; --",
+      attendeeEmail: 'a@example.com',
+      tierId: 't1',
+      tierName: 'Gen',
+      quantity: 1,
+      unitPrice: 500,
+      subtotal: 500,
+      serviceFee: 20,
+      taxAmount: 94,
+      totalAmount: 614,
+      status: 'confirmed',
+    },
+  ]);
+  assert.ok(csvSafe.includes("'=CMD"));
+  assert.ok(csvSafe.includes("''") || csvSafe.includes("'; DROP TABLE"));
+});
+
+test('event bookability and booking cancellation/refund transitions are strictly guarded', () => {
+  assert.equal(isEventBookableStatus('published'), true);
+  assert.equal(isEventBookableStatus('postponed'), false);
+  assert.equal(isEventBookableStatus('cancelled'), false);
+  assert.equal(isEventBookableStatus('draft'), false);
+  assert.equal(isEventBookableStatus('archived'), false);
+
+  assert.equal(canCustomerCancelBooking({ status: 'confirmed' }), true);
+  assert.equal(canCustomerCancelBooking({ status: 'checked_in' }), false);
+  assert.equal(canCustomerCancelBooking({ status: 'cancelled' }), false);
+
+  assert.equal(canAdminProcessRefund({ status: 'confirmed', refundStatus: 'none' }), true);
+  assert.equal(canAdminProcessRefund({ status: 'cancelled', refundStatus: 'requested' }), true);
+  assert.equal(canAdminProcessRefund({ status: 'cancelled', refundStatus: 'refunded' }), false);
+  assert.equal(canAdminProcessRefund({ status: 'checked_in', refundStatus: 'none' }), false);
 });
 
 test('hasStaffPermission enforces strict Admin vs assigned active Staff separation', () => {

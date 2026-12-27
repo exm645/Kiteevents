@@ -39,7 +39,26 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-export function parseFriendlyError(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+function buildPermissionDeniedMessage(path?: string | null): string {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    return 'Please sign in with your Google account to complete this action.';
+  }
+  if (!currentUser.emailVerified) {
+    return 'Your account email is not verified yet. Verify your email or sign in with a verified Google account, then try again.';
+  }
+  const normalizedPath = (path || '').toLowerCase();
+  if (
+    normalizedPath.startsWith('bookings') ||
+    normalizedPath.startsWith('consents') ||
+    normalizedPath.includes('/tiers/')
+  ) {
+    return 'Your booking could not be authorized. Please confirm the event is currently Published (not postponed, cancelled, or sold out), accept the policy consent checkbox, and try again. If the issue persists, sign out and back in to refresh your session.';
+  }
+  return 'Your account does not have permission for this action. If your role was recently updated, sign out and sign back in to refresh your session.';
+}
+
+export function parseFriendlyError(error: unknown, fallback = 'Unable to complete this request. Please try again.'): string {
   if (!(error instanceof Error)) return fallback;
   const raw = error.message || '';
   const code = (error as { code?: string }).code || '';
@@ -67,6 +86,9 @@ export function parseFriendlyError(error: unknown, fallback = 'Something went wr
   if (combined.includes('auth/network-request-failed')) {
     return 'Network error while contacting Google Sign-In. Check your connection or ad blocker and try again.';
   }
+  if (combined.includes('auth/requires-recent-login')) {
+    return 'Your session has expired for security. Please sign out and sign back in to continue.';
+  }
   if (combined.includes('auth/invalid-api-key') || combined.includes('auth/internal-error')) {
     return 'Firebase authentication configuration could not be verified. Please refresh and try again.';
   }
@@ -76,19 +98,34 @@ export function parseFriendlyError(error: unknown, fallback = 'Something went wr
   if (combined.includes('auth/user-disabled')) {
     return 'This account has been disabled in Firebase Authentication.';
   }
-  if (combined.includes('Missing or insufficient permissions') || combined.includes('permission-denied')) {
-    return 'You do not have permission to perform this action. Make sure you are signed in with a verified Google account.';
+  if (combined.includes('unavailable') || combined.includes('deadline-exceeded')) {
+    return 'The cloud service is temporarily unavailable or timed out. Check your connection and retry in a moment.';
   }
+  if (combined.includes('aborted')) {
+    return 'Another guest booked or updated this event at the same moment. Please review availability and try again.';
+  }
+  if (combined.includes('failed-precondition')) {
+    return 'This action cannot be completed right now because required data or index state is not ready. Please refresh and try again.';
+  }
+
+  let parsedPath: string | null = null;
+  let parsedError = raw;
   try {
     const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
     if (parsed.error && typeof parsed.error === 'string') {
-      if (parsed.error.includes('Missing or insufficient permissions')) {
-        return 'Permission denied by cloud security rules. Please verify your sign-in status.';
-      }
-      return parsed.error;
+      parsedError = parsed.error;
+      parsedPath = typeof parsed.path === 'string' ? parsed.path : null;
     }
   } catch {
     // Plain error message
   }
-  return raw || fallback;
+
+  if (
+    parsedError.includes('Missing or insufficient permissions') ||
+    parsedError.includes('permission-denied') ||
+    combined.includes('permission-denied')
+  ) {
+    return buildPermissionDeniedMessage(parsedPath);
+  }
+  return parsedError || fallback;
 }

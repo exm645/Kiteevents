@@ -336,8 +336,9 @@ export function validateBookingForm(input: {
   tier: TicketTier | null;
 }): Record<string, string> {
   const errors: Record<string, string> = {};
-  const name = input.attendeeName.trim();
-  const email = input.attendeeEmail.trim();
+  const name = (input.attendeeName ?? '').trim();
+  const email = (input.attendeeEmail ?? '').trim();
+  const hasControlChars = (s: string) => /[\x00-\x1F\x7F]/.test(s);
 
   if (!input.tier) {
     errors.tier = 'Please select a pass tier.';
@@ -345,8 +346,13 @@ export function validateBookingForm(input: {
     const avail = getTierAvailability(input.tier);
     if (avail.remaining <= 0) {
       errors.quantity = 'This pass tier is sold out.';
-    } else if (!Number.isInteger(input.quantity) || input.quantity < 1) {
-      errors.quantity = 'Select at least 1 pass.';
+    } else if (
+      typeof input.quantity !== 'number' ||
+      !Number.isFinite(input.quantity) ||
+      !Number.isInteger(input.quantity) ||
+      input.quantity < 1
+    ) {
+      errors.quantity = 'Select a whole number of passes (at least 1).';
     } else if (input.quantity > avail.maxSelectable) {
       errors.quantity = `Maximum ${avail.maxSelectable} passes available per order for this tier.`;
     }
@@ -356,9 +362,11 @@ export function validateBookingForm(input: {
     errors.attendeeName = 'Please enter the primary guest name (at least 2 characters).';
   } else if (name.length > BLUEPRINT_LIMITS.ATTENDEE_NAME_MAX) {
     errors.attendeeName = `Guest name must be ${BLUEPRINT_LIMITS.ATTENDEE_NAME_MAX} characters or fewer.`;
+  } else if (hasControlChars(name)) {
+    errors.attendeeName = 'Guest name contains invalid control characters.';
   }
 
-  if (!email || email.length > BLUEPRINT_LIMITS.EMAIL_MAX || !EMAIL_REGEX.test(email)) {
+  if (!email || email.length > BLUEPRINT_LIMITS.EMAIL_MAX || hasControlChars(email) || !EMAIL_REGEX.test(email)) {
     errors.attendeeEmail = 'Please enter a valid email address for your digital pass.';
   }
 
@@ -632,7 +640,11 @@ export function generateQueryRefCode(seed?: number): string {
   return `QRY-${value}`;
 }
 
+export const CONSOLIDATED_CONSENT_STATEMENT =
+  'I have read and agree to the Terms & Conditions, Booking and Cancellation Policy, Refund Policy, Privacy Policy, and all other applicable JASHNIKA EVENTS policies. I understand that event cancellation, rescheduling, refunds, and other terms will be handled according to the applicable policies and law (without waiving any non-waivable statutory consumer rights).';
+
 export interface CheckoutConsentState {
+  acceptedAllPolicies: boolean;
   termsAccepted: boolean;
   bookingPolicyAccepted: boolean;
   refundPolicyAccepted: boolean;
@@ -641,14 +653,48 @@ export interface CheckoutConsentState {
   marketingOptIn: boolean;
 }
 
+export function buildConsolidatedConsent(acceptedAll: boolean, marketingOptIn = false): CheckoutConsentState {
+  return {
+    acceptedAllPolicies: acceptedAll,
+    termsAccepted: acceptedAll,
+    bookingPolicyAccepted: acceptedAll,
+    refundPolicyAccepted: acceptedAll,
+    privacyNoticeAccepted: acceptedAll,
+    eventRulesAccepted: acceptedAll,
+    marketingOptIn,
+  };
+}
+
 export function areMandatoryConsentsChecked(consent: CheckoutConsentState): boolean {
   return Boolean(
-    consent.termsAccepted &&
+    consent.acceptedAllPolicies &&
+      consent.termsAccepted &&
       consent.bookingPolicyAccepted &&
       consent.refundPolicyAccepted &&
       consent.privacyNoticeAccepted &&
       consent.eventRulesAccepted
   );
+}
+
+export function computePolicyVersionSignature(versions: Record<string, string>): string {
+  return Object.keys(versions)
+    .sort()
+    .map((k) => `${k}@${versions[k]}`)
+    .join('|');
+}
+
+export function isEventBookableStatus(status?: string): boolean {
+  return status === 'published';
+}
+
+export function canCustomerCancelBooking(booking: Pick<BookingRecord, 'status'>): boolean {
+  return booking.status === 'confirmed';
+}
+
+export function canAdminProcessRefund(booking: Pick<BookingRecord, 'status' | 'refundStatus'>): boolean {
+  if (booking.status === 'confirmed') return true;
+  if (booking.status === 'cancelled' && booking.refundStatus !== 'refunded') return true;
+  return false;
 }
 
 export function computeFinancialSummary(bookings: BookingRecord[]): {

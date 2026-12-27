@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Minus,
@@ -10,6 +10,8 @@ import {
   ShieldCheck,
   BellRing,
   Handshake,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { EventGalleryCarousel } from './EventGalleryCarousel';
@@ -20,32 +22,28 @@ const JaipurVenueMap = lazy(() =>
 );
 import {
   areMandatoryConsentsChecked,
+  buildConsolidatedConsent,
   calculatePricing,
+  computePolicyVersionSignature,
   formatCategoryLabel,
   formatEventDisplayDate,
   formatEventDisplayVenue,
   formatEventTime,
   formatINR,
   getTierAvailability,
+  isEventBookableStatus,
   isEventEnded,
   isEventTba,
   validateBookingForm,
   type CheckoutConsentState,
 } from '../lib/domain';
-import { MANDATORY_CHECKOUT_POLICIES } from '../lib/legalPolicies';
+import { LEGAL_POLICIES, mergePolicyWithOverride } from '../lib/legalPolicies';
 import { resolvePaymentGateway } from '../lib/payments';
 import { parseFriendlyError } from '../lib/firestoreError';
 import { buildHashUrl, type PolicySlug } from '../lib/router';
-import type { EventRecord, TicketTier } from '../types';
+import type { EventRecord, PolicyDocument, TicketTier } from '../types';
 
-const INITIAL_CONSENT: CheckoutConsentState = {
-  termsAccepted: false,
-  bookingPolicyAccepted: false,
-  refundPolicyAccepted: false,
-  privacyNoticeAccepted: false,
-  eventRulesAccepted: false,
-  marketingOptIn: false,
-};
+const INITIAL_CONSENT: CheckoutConsentState = buildConsolidatedConsent(false, false);
 
 interface EventDetailViewProps {
   event: EventRecord;
@@ -54,6 +52,7 @@ interface EventDetailViewProps {
   user: User | null;
   signingIn: boolean;
   submitting: boolean;
+  policyOverrides?: Record<string, Partial<PolicyDocument>>;
   onBack: () => void;
   onSignIn: () => void;
   onOpenEnquiry?: () => void;
@@ -75,11 +74,11 @@ export function EventDetailView({
   user,
   signingIn,
   submitting,
+  policyOverrides = {},
   onBack,
   onSignIn,
   onOpenEnquiry,
   onOpenPartners,
-  onOpenPolicy,
   onConfirmBooking,
 }: EventDetailViewProps) {
   const [selectedTierId, setSelectedTierId] = useState<string>('');
@@ -87,24 +86,55 @@ export function EventDetailView({
   const [attendeeName, setAttendeeName] = useState<string>(user?.displayName ?? '');
   const [attendeeEmail, setAttendeeEmail] = useState<string>(user?.email ?? '');
   const [consent, setConsent] = useState<CheckoutConsentState>(INITIAL_CONSENT);
+  const [consentVersionSig, setConsentVersionSig] = useState<string>('');
+  const [policyModalSlug, setPolicyModalSlug] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string>('');
+  const submittingRef = useRef(false);
 
   const eventTba = useMemo(() => isEventTba(event), [event]);
+  const eventBookable = useMemo(() => isEventBookableStatus(event.status), [event.status]);
   const paymentGateway = useMemo(() => resolvePaymentGateway(), []);
+
+  const currentPolicyVersions = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const base of LEGAL_POLICIES) {
+      if (['terms', 'booking-policy', 'refund-policy', 'privacy', 'event-rules'].includes(base.slug)) {
+        map[base.slug] = mergePolicyWithOverride(base, policyOverrides[base.slug]).version;
+      }
+    }
+    return map;
+  }, [policyOverrides]);
+  const currentVersionSig = useMemo(
+    () => computePolicyVersionSignature(currentPolicyVersions),
+    [currentPolicyVersions]
+  );
 
   useEffect(() => {
     setSelectedTierId('');
     setQuantity(1);
     setConsent(INITIAL_CONSENT);
+    setConsentVersionSig('');
     setErrors({});
     setSubmitError('');
   }, [event.id]);
 
+  // Require fresh consent if material policy versions change while checkout is open
+  useEffect(() => {
+    if (consent.acceptedAllPolicies && consentVersionSig && consentVersionSig !== currentVersionSig) {
+      setConsent(INITIAL_CONSENT);
+      setConsentVersionSig('');
+      setErrors((prev) => ({
+        ...prev,
+        policies: 'Our policies were updated. Please review and tick the consent checkbox again to proceed.',
+      }));
+    }
+  }, [consent.acceptedAllPolicies, consentVersionSig, currentVersionSig]);
+
   useEffect(() => {
     if (user) {
       setAttendeeName((prev) => prev || user.displayName || '');
-      setAttendeeEmail((prev) => prev || user.email || '');
+      setAttendeeEmail(user.email || '');
     }
   }, [user]);
 
@@ -133,14 +163,36 @@ export function EventDetailView({
   );
 
   const eventEnded = useMemo(() => !eventTba && isEventEnded(event), [event, eventTba]);
+  const modalPolicy = useMemo(() => {
+    if (!policyModalSlug) return null;
+    const base = LEGAL_POLICIES.find((p) => p.slug === policyModalSlug) ?? LEGAL_POLICIES[0];
+    return mergePolicyWithOverride(base, policyOverrides[base.slug]);
+  }, [policyModalSlug, policyOverrides]);
+
+  const openPolicyLink = (slug: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    setPolicyModalSlug(slug);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || submittingRef.current) return;
     setSubmitError('');
 
     if (eventTba) {
       setSubmitError(
         'Date, venue, and ticket pricing for this event are To Be Announced. Please join the waitlist or send an enquiry.'
+      );
+      return;
+    }
+
+    if (!eventBookable) {
+      setSubmitError(
+        event.status === 'postponed'
+          ? 'This event has been postponed. New bookings are paused while updated schedule details are confirmed.'
+          : event.status === 'cancelled'
+            ? 'This event has been cancelled. Bookings are closed.'
+            : 'Bookings are only open for published events.'
       );
       return;
     }
@@ -155,30 +207,52 @@ export function EventDetailView({
       return;
     }
 
+    if (!user.emailVerified) {
+      setSubmitError(
+        'Your account email is not verified yet. Please sign in with a verified Google account to book tickets.'
+      );
+      return;
+    }
+
+    const effectiveEmail = (user.email || attendeeEmail).trim();
     const validationErrors = validateBookingForm({
       attendeeName,
-      attendeeEmail,
+      attendeeEmail: effectiveEmail,
       quantity: clampedQty,
       tier: selectedTier,
     });
     if (!areMandatoryConsentsChecked(consent)) {
-      validationErrors.policies = 'Please review and tick all 5 mandatory policy checkboxes before booking.';
+      validationErrors.policies =
+        'Please review and tick the policy consent checkbox before confirming your booking.';
     }
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0 || !selectedTier) return;
 
+    submittingRef.current = true;
     try {
       await onConfirmBooking({
         tier: selectedTier,
         quantity: clampedQty,
         attendeeName: attendeeName.trim(),
-        attendeeEmail: attendeeEmail.trim(),
+        attendeeEmail: effectiveEmail,
         consent,
       });
     } catch (err) {
-      setSubmitError(parseFriendlyError(err, 'Unable to complete pass purchase.'));
+      setSubmitError(parseFriendlyError(err, 'Unable to complete pass booking. Your selections have been preserved.'));
+    } finally {
+      submittingRef.current = false;
     }
   };
+
+  const renderPolicyAnchor = (slug: string, label: string) => (
+    <a
+      href={buildHashUrl(`/policies/${slug}`)}
+      onClick={(e) => openPolicyLink(slug, e)}
+      className="text-[#F3BF48] underline hover:text-[#F8D477] font-medium"
+    >
+      {label}
+    </a>
+  );
 
   return (
     <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-8 md:py-12">
@@ -190,6 +264,30 @@ export function EventDetailView({
         <ArrowLeft className="w-4 h-4" aria-hidden="true" />
         Back to Program
       </button>
+
+      {!eventBookable && !eventTba && (
+        <div
+          role="alert"
+          className="mb-8 flex items-start gap-3 border border-[#F3BF48]/50 bg-[#281035] p-5 text-sm text-[#FAF5EE]"
+        >
+          <AlertTriangle className="w-5 h-5 text-[#F3BF48] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-display text-xl text-[#F3BF48] uppercase tracking-[0.04em]">
+              Event {event.status}
+            </p>
+            <p className="text-xs text-[#E3D9EC] leading-relaxed">
+              {event.status === 'postponed'
+                ? 'This event has been postponed. New bookings are paused. Existing ticket holders keep valid passes for the revised date or may request a refund per our Refund Policy.'
+                : event.status === 'cancelled'
+                  ? 'This event has been cancelled and bookings are closed. Existing confirmed ticket holders may track refund status in their Customer Dashboard.'
+                  : 'This event is currently not open for public bookings.'}
+            </p>
+            {event.statusNote && (
+              <p className="text-xs text-[#F3BF48] font-mono pt-1">Note from Admin: {event.statusNote}</p>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
         {/* Left: Editorial Program Details */}
@@ -320,7 +418,7 @@ export function EventDetailView({
                 <JaipurVenueMap
                   query={`${event.venue}, ${event.city}, India`}
                   venueLabel={`${event.venue} — ${event.city}`}
-                  subtitle={`Organized by ${event.organizerName}`}
+                  subtitle={`Hosted by ${event.organizerName}`}
                   heightClassName="h-[320px]"
                 />
               </Suspense>
@@ -328,14 +426,22 @@ export function EventDetailView({
           </div>
         </div>
 
-        {/* Right: Ticket Reservation Box (Public Pricing / TBA Waitlist Mode) */}
+        {/* Right: Ticket Reservation Box */}
         <aside className="lg:col-span-5 lg:sticky lg:top-24 bg-[#281035] border border-[#F6F1F8]/12 p-6 md:p-8">
           <div className="mb-6 pb-4 border-b border-[#F6F1F8]/10">
             <p className="font-mono text-xs text-[#F3BF48] tracking-[0.14em] uppercase mb-1">
-              {eventTba ? 'Official Announcement Pending' : 'Transparent Public Pricing'}
+              {eventTba
+                ? 'Official Announcement Pending'
+                : !eventBookable
+                  ? `Bookings ${event.status}`
+                  : 'Transparent Public Pricing'}
             </p>
             <h2 className="font-display text-2xl md:text-3xl text-[#F6F1F8]">
-              {eventTba ? 'Join Waitlist & Enquiries' : 'Select Pass & Book'}
+              {eventTba
+                ? 'Join Waitlist & Enquiries'
+                : !eventBookable
+                  ? 'Bookings Unavailable'
+                  : 'Select Pass & Book'}
             </h2>
           </div>
 
@@ -343,9 +449,7 @@ export function EventDetailView({
             <div className="space-y-5">
               <div className="border border-[#F3BF48]/35 bg-[#14091E]/70 p-6 space-y-3">
                 <BellRing className="w-6 h-6 text-[#F3BF48]" aria-hidden="true" />
-                <h3 className="font-display text-2xl text-[#F6F1F8]">
-                  Date, Venue &amp; Price — TBA
-                </h3>
+                <h3 className="font-display text-2xl text-[#F6F1F8]">Date, Venue &amp; Price — TBA</h3>
                 <p className="text-sm text-[#B8A9C7] leading-relaxed">
                   We will not charge or issue paid passes until official date, Jaipur venue,
                   capacity, and pricing are confirmed. Register your interest so our team notifies
@@ -376,6 +480,29 @@ export function EventDetailView({
               <p className="text-[11px] text-[#9582AA] text-center leading-relaxed">
                 {paymentGateway.adapter.getStatusLabel(paymentGateway.config)}
               </p>
+            </div>
+          ) : !eventBookable ? (
+            <div className="space-y-4">
+              <div className="border border-[#F3BF48]/35 bg-[#14091E]/70 p-5 text-xs text-[#E3D9EC] leading-relaxed space-y-2">
+                <p className="font-semibold text-[#F3BF48] uppercase">
+                  Event currently marked {event.status}
+                </p>
+                <p>
+                  {event.status === 'postponed'
+                    ? 'New bookings are paused until the rescheduled date is confirmed. Existing pass holders can view updates in Customer Dashboard.'
+                    : 'Bookings are closed for this event. If you hold an existing pass, visit your Customer Dashboard to track refund status.'}
+                </p>
+                {event.statusNote && <p className="font-mono text-[#F3BF48]">Reason: {event.statusNote}</p>}
+              </div>
+              {onOpenEnquiry && (
+                <button
+                  type="button"
+                  onClick={onOpenEnquiry}
+                  className="w-full border border-[#F3BF48]/60 text-[#F3BF48] hover:bg-[#F3BF48] hover:text-[#14091E] py-3 text-xs font-semibold cursor-pointer"
+                >
+                  Contact Support Desk
+                </button>
+              )}
             </div>
           ) : tiersLoading ? (
             <div className="space-y-3 mb-6">
@@ -557,56 +684,38 @@ export function EventDetailView({
                 </div>
               </dl>
 
+              {/* ONE Consolidated Mandatory Policy Consent Checkbox */}
               {user && (
-                <div className="space-y-2.5 pt-2 border-t border-[#F6F1F8]/10">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">
-                    Mandatory Legal Agreements (all 5 required)
-                  </p>
-                  {MANDATORY_CHECKOUT_POLICIES.map((item) => (
-                    <label
-                      key={item.key}
-                      className="flex items-start gap-2.5 text-[11px] text-[#E3D9EC] leading-relaxed cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={consent[item.key]}
-                        onChange={(e) => {
-                          setConsent((prev) => ({ ...prev, [item.key]: e.target.checked }));
-                          if (errors.policies) setErrors((prev) => ({ ...prev, policies: '' }));
-                        }}
-                        className="mt-0.5 accent-[#E00087] w-4 h-4 shrink-0 cursor-pointer"
-                      />
-                      <span>
-                        I have read and agree to the{' '}
-                        <a
-                          href={buildHashUrl(`/policies/${item.slug}`)}
-                          onClick={(e) => {
-                            if (!onOpenPolicy) return;
-                            e.preventDefault();
-                            onOpenPolicy(item.slug);
-                          }}
-                          className="text-[#F3BF48] underline hover:text-[#F8D477]"
-                        >
-                          {item.label}
-                        </a>
-                        .
-                      </span>
-                    </label>
-                  ))}
-                  <label className="flex items-start gap-2.5 text-[11px] text-[#B8A9C7] leading-relaxed cursor-pointer pt-1 border-t border-[#F6F1F8]/5">
+                <div className="space-y-2.5 pt-3 border-t border-[#F6F1F8]/10">
+                  <label className="flex items-start gap-2.5 text-xs text-[#E3D9EC] leading-relaxed cursor-pointer">
                     <input
+                      id="consolidated-policy-consent"
                       type="checkbox"
-                      checked={consent.marketingOptIn}
-                      onChange={(e) =>
-                        setConsent((prev) => ({ ...prev, marketingOptIn: e.target.checked }))
-                      }
-                      className="mt-0.5 accent-[#F3BF48] w-4 h-4 shrink-0 cursor-pointer"
+                      checked={consent.acceptedAllPolicies}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setConsent(buildConsolidatedConsent(checked, consent.marketingOptIn));
+                        setConsentVersionSig(checked ? currentVersionSig : '');
+                        if (errors.policies) setErrors((prev) => ({ ...prev, policies: '' }));
+                      }}
+                      className="mt-1 accent-[#E00087] w-4 h-4 shrink-0 cursor-pointer"
                     />
                     <span>
-                      (Optional) Send me future festival updates &amp; announcements from JASHNIKA EVENTS.
+                      I have read and agree to the{' '}
+                      {renderPolicyAnchor('terms', 'Terms & Conditions')},{' '}
+                      {renderPolicyAnchor('booking-policy', 'Booking and Cancellation Policy')},{' '}
+                      {renderPolicyAnchor('refund-policy', 'Refund Policy')},{' '}
+                      {renderPolicyAnchor('privacy', 'Privacy Policy')}, and{' '}
+                      {renderPolicyAnchor('event-rules', 'all other applicable JASHNIKA EVENTS policies')}.
+                      {' '}I understand that event cancellation, rescheduling, refunds, and other
+                      terms will be handled according to the applicable policies and law.
                     </span>
                   </label>
-                  {errors.policies && <p className="text-xs text-[#FF6B8B] mt-1">{errors.policies}</p>}
+                  <p className="text-[10px] text-[#9582AA] pl-6 leading-relaxed">
+                    Clicking any policy link opens a quick reader modal without losing your checkout
+                    progress. Nothing here waives non-waivable statutory consumer rights under Indian law.
+                  </p>
+                  {errors.policies && <p className="text-xs text-[#FF6B8B] pl-6">{errors.policies}</p>}
                 </div>
               )}
 
@@ -658,12 +767,87 @@ export function EventDetailView({
               <p className="text-[11px] text-[#9582AA] leading-relaxed text-center">
                 {paymentGateway.isLiveReady
                   ? `Secure checkout via ${paymentGateway.adapter.displayName}. Pass issues only after server-verified payment.`
-                  : 'No payment card or UPI account is charged while preview mode is active. Consent acceptance versions & timestamps are recorded immutably.'}
+                  : 'No payment card or UPI account is charged while preview mode is active. Policy consent & version details are stored durably in UTC.'}
               </p>
             </form>
           )}
         </aside>
       </div>
+
+      {/* Non-destructive In-Page Policy Reader Modal (keeps checkout state intact!) */}
+      {modalPolicy && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="policy-modal-title"
+        >
+          <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col bg-[#281035] border border-[#F3BF48]/45 shadow-2xl">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[#F6F1F8]/10 gap-3">
+              <div className="min-w-0">
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">
+                  Version {modalPolicy.version} · Effective {modalPolicy.effectiveDate}
+                </p>
+                <h3 id="policy-modal-title" className="font-display text-xl font-bold text-[#F6F1F8] truncate">
+                  {modalPolicy.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPolicyModalSlug(null)}
+                aria-label="Close policy reader"
+                className="p-1.5 text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="px-5 py-3 border-b border-[#F6F1F8]/10 flex flex-wrap gap-1.5 bg-[#14091E]/60">
+              {LEGAL_POLICIES.slice(0, 6).map((p) => (
+                <button
+                  key={p.slug}
+                  type="button"
+                  onClick={() => setPolicyModalSlug(p.slug)}
+                  className={`px-2 py-1 text-[10px] border cursor-pointer ${
+                    modalPolicy.slug === p.slug
+                      ? 'border-[#E00087] bg-[#E00087]/20 text-white'
+                      : 'border-[#F6F1F8]/15 text-[#B8A9C7] hover:text-[#F6F1F8]'
+                  }`}
+                >
+                  {p.shortTitle}
+                </button>
+              ))}
+            </div>
+            <div className="p-5 overflow-y-auto space-y-4 text-xs text-[#E3D9EC] leading-relaxed">
+              <p className="text-sm text-[#F6F1F8] font-medium">{modalPolicy.summary}</p>
+              {modalPolicy.sections.map((s, idx) => (
+                <div key={idx} className="space-y-1.5">
+                  <h4 className="font-display text-base font-bold text-[#F3BF48]">{s.heading}</h4>
+                  {s.paragraphs.map((p, i) => (
+                    <p key={i}>{p}</p>
+                  ))}
+                  {s.bullets && (
+                    <ul className="list-disc pl-5 space-y-1 text-[#B8A9C7]">
+                      {s.bullets.map((b, i) => (
+                        <li key={i}>{b}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="px-5 py-3.5 border-t border-[#F6F1F8]/10 bg-[#14091E]/60 flex items-center justify-between gap-3">
+              <span className="text-[11px] text-[#B8A9C7]">Your checkout selections remain saved.</span>
+              <button
+                type="button"
+                onClick={() => setPolicyModalSlug(null)}
+                className="bg-[#F3BF48] text-[#14091E] px-4 py-2 text-xs font-semibold cursor-pointer"
+              >
+                Return to Checkout
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

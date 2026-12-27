@@ -12,6 +12,7 @@ import {
   BRAND_NAME,
   BRAND_TAGLINE,
   CEO_NAME,
+  CONSOLIDATED_CONSENT_STATEMENT,
   DEFAULT_CITY,
   DEFAULT_ORGANIZER_NAME,
   FOUNDER_NAME,
@@ -548,7 +549,11 @@ function JashnikaApp() {
         const totalINR = subtotal + serviceFee + taxAmount;
         const localOrderRef = `${selectedEvent.id.slice(0, 8)}-${Date.now().toString(36).toUpperCase()}`;
 
-        const { adapter, config, isLiveReady } = resolvePaymentGateway();
+        if (!user.emailVerified) {
+          throw new Error('Please sign in with a verified Google account to book tickets.');
+        }
+
+        const { adapter, config } = resolvePaymentGateway();
         const paymentResult = await adapter.startCheckout(
           {
             localOrderRef,
@@ -578,6 +583,8 @@ function JashnikaApp() {
           }
         }
 
+        // Security: never mark paymentStatus='verified' solely from client-side response.
+        // Live verified capture must be written by a trusted server webhook / Cloud Function.
         const booking = await createBookingTransaction({
           eventId: selectedEvent.id,
           tierId: params.tier.id,
@@ -585,10 +592,11 @@ function JashnikaApp() {
           attendeeUid: user.uid,
           attendeeName: params.attendeeName,
           attendeeEmail: user.email || params.attendeeEmail,
-          paymentStatus: isLiveReady ? 'verified' : 'preview',
+          paymentStatus: 'preview',
           paymentRef: localOrderRef,
           consent: {
             policyVersions,
+            consentStatement: CONSOLIDATED_CONSENT_STATEMENT,
             ...params.consent,
           },
         });
@@ -864,6 +872,7 @@ function JashnikaApp() {
                 user={user}
                 signingIn={signingIn}
                 submitting={bookingSubmitting}
+                policyOverrides={policyOverrides}
                 onBack={() => handleNavigate('program')}
                 onSignIn={handleSignIn}
                 onOpenEnquiry={() => handleNavigate('program', 'venue-query')}

@@ -38,9 +38,9 @@ export const LEGAL_POLICIES: PolicyDocument[] = [
         ],
       },
       {
-        heading: '4. Governing Law & Jurisdiction',
+        heading: '4. Governing Law, Statutory Rights & Jurisdiction',
         paragraphs: [
-          `These Terms are governed by the laws of India. Subject to mandatory consumer forum jurisdiction under the Consumer Protection Act, 2019, disputes arising from platform use fall under the competent courts in ${DEFAULT_CITY}.`,
+          `These Terms are governed by the laws of India. Nothing in these Terms or checkout consent waives or limits any non-waivable statutory consumer rights under the Consumer Protection Act, 2019 or other applicable Indian laws. Subject to mandatory consumer forum jurisdiction, disputes arising from platform use fall under the competent courts in ${DEFAULT_CITY}.`,
         ],
       },
     ],
@@ -71,10 +71,11 @@ export const LEGAL_POLICIES: PolicyDocument[] = [
         ],
       },
       {
-        heading: '3. Order Limits & Mandatory Consent',
+        heading: '3. Order Limits, Consolidated Consent & Statutory Rights',
         paragraphs: [
-          'Per-order limits apply per ticket tier (maximum 10 passes per order unless configured lower by Admin).',
-          'Before completing any booking, customers must explicitly review and accept separate unchecked consent checkboxes for Terms & Conditions, Ticket Booking Policy, Cancellation & Refund Policy, Privacy Notice, and Event Rules. Consent versions and timestamps are recorded immutably.',
+          'Per-order limits apply per ticket tier (maximum 10 passes per order unless configured lower by Admin/Organiser).',
+          'Before completing any booking, customers must actively tick one consolidated mandatory consent checkbox acknowledging the Terms & Conditions, Booking and Cancellation Policy, Refund Policy, Privacy Policy, Event Rules, and other applicable policies, each linked directly from checkout without losing booking progress.',
+          'Consent versions and UTC timestamps are recorded durably with the booking. Nothing in this consent waives any non-waivable statutory consumer rights available to customers under the Consumer Protection Act, 2019 or other applicable Indian laws.',
         ],
       },
     ],
