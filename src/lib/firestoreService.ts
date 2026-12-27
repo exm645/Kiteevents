@@ -656,10 +656,12 @@ export async function checkInBookingSlot(
 
       const payload: Record<string, unknown> = {
         checkedInSlots: result.nextSlots,
-        status: result.nextStatus,
-        checkedInAt: result.nextStatus === 'checked_in' ? serverTimestamp() : (current.checkedInAt ?? null),
         updatedAt: serverTimestamp(),
       };
+      if (result.nextStatus === 'checked_in') {
+        payload.status = 'checked_in';
+        payload.checkedInAt = serverTimestamp();
+      }
       tx.update(bookingRef, payload);
       return { checkedInSlots: result.nextSlots, status: result.nextStatus };
     });
@@ -676,7 +678,7 @@ export async function checkInBookingSlot(
     const raw = error instanceof Error ? error.message : String(error);
     if (raw.includes('permission-denied') || raw.includes('Missing or insufficient permissions')) {
       throw new Error(
-        'Per-ticket check-in requires publishing the updated firestore.rules in Firebase Console first (or use "Check In All" until rules are published).'
+        `Per-ticket check-in was rejected by Firestore Security Rules (${raw}). Confirm your account has Admin or checkin.manage permission and that the compacted firestore.rules is deployed.`
       );
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -729,7 +731,7 @@ export async function undoCheckInBookingSlot(
     const raw = error instanceof Error ? error.message : String(error);
     if (raw.includes('permission-denied') || raw.includes('Missing or insufficient permissions')) {
       throw new Error(
-        'Per-ticket slot undo requires publishing the updated firestore.rules in Firebase Console first.'
+        `Per-ticket slot undo was rejected by Firestore Security Rules (${raw}). Confirm your account has Admin or checkin.manage permission and that the compacted firestore.rules is deployed.`
       );
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
