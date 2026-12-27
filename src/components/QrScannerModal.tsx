@@ -1,26 +1,33 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import { Camera, CheckCircle2, RotateCcw, Upload, X, AlertTriangle, RefreshCcw, Undo2, Trash2 } from 'lucide-react';
-import { extractBookingCodeFromQr, formatINR, formatRefundLabel } from '../lib/domain';
+import { formatINR, formatRefundLabel, parseQrPassPayload } from '../lib/domain';
 import { parseFriendlyError } from '../lib/firestoreError';
-import type { BookingRecord } from '../types';
+import type { BookingRecord, EventRecord } from '../types';
+
+const MAX_QR_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_QR_CANVAS_DIM = 1600;
 
 interface QrScannerModalProps {
   bookings: BookingRecord[];
+  events?: EventRecord[];
   onClose: () => void;
   onCheckIn: (bookingId: string) => Promise<void>;
   onAdminCancelRefund: (booking: BookingRecord) => Promise<void>;
   onUndoCheckIn?: (bookingId: string) => Promise<void>;
   onDeleteBooking?: (booking: BookingRecord) => Promise<void>;
+  onLookupBookingByCode?: (bookingCode: string, eventId?: string) => Promise<BookingRecord | null>;
 }
 
 export function QrScannerModal({
   bookings,
+  events = [],
   onClose,
   onCheckIn,
   onAdminCancelRefund,
   onUndoCheckIn,
   onDeleteBooking,
+  onLookupBookingByCode,
 }: QrScannerModalProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -31,6 +38,10 @@ export function QrScannerModal({
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [decodedCode, setDecodedCode] = useState('');
+  const [decodedEventId, setDecodedEventId] = useState<string | null>(null);
+  const [selectedEventScope, setSelectedEventScope] = useState<string>('all');
+  const [remoteBooking, setRemoteBooking] = useState<BookingRecord | null>(null);
+  const [lookupLoading, setLookupLoading] = useState(false);
   const [manualCode, setManualCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -49,10 +60,13 @@ export function QrScannerModal({
 
   const handleDecodedRaw = useCallback(
     (raw: string) => {
-      const code = extractBookingCodeFromQr(raw);
-      if (!code) return;
-      setDecodedCode(code);
+      const { bookingCode, eventId } = parseQrPassPayload(raw);
+      if (!bookingCode) return;
+      setDecodedCode(bookingCode);
+      setDecodedEventId(eventId);
+      setRemoteBooking(null);
       setFeedback('');
+      setCameraError('');
       stopCamera();
     },
     [stopCamera]
@@ -68,13 +82,16 @@ export function QrScannerModal({
     const width = video.videoWidth;
     const height = video.videoHeight;
     if (width > 0 && height > 0) {
-      canvas.width = width;
-      canvas.height = height;
+      const scale = Math.min(1, 960 / Math.max(width, height));
+      const drawW = Math.max(1, Math.round(width * scale));
+      const drawH = Math.max(1, Math.round(height * scale));
+      canvas.width = drawW;
+      canvas.height = drawH;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (ctx) {
-        ctx.drawImage(video, 0, 0, width, height);
-        const imageData = ctx.getImageData(0, 0, width, height);
-        const qr = jsQR(imageData.data, width, height, { inversionAttempts: 'dontInvert' });
+        ctx.drawImage(video, 0, 0, drawW, drawH);
+        const imageData = ctx.getImageData(0, 0, drawW, drawH);
+        const qr = jsQR(imageData.data, drawW, drawH, { inversionAttempts: 'dontInvert' });
         if (qr && qr.data) {
           handleDecodedRaw(qr.data);
           return;
@@ -87,13 +104,16 @@ export function QrScannerModal({
   const startCamera = useCallback(async () => {
     setCameraError('');
     setDecodedCode('');
+    setDecodedEventId(null);
+    setRemoteBooking(null);
     setFeedback('');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraError('Camera access is not available in this browser. Upload a QR screenshot instead.');
       return;
     }
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' } },
         audio: false,
       });
@@ -111,12 +131,15 @@ export function QrScannerModal({
         rafRef.current = requestAnimationFrame(scanFrame);
       }
     } catch {
+      if (stream) {
+        stream.getTracks().forEach((track) => track.stop());
+      }
+      stopCamera();
       if (isMountedRef.current) {
         setCameraError('Camera permission denied or unavailable. You can upload a QR pass image below.');
-        setCameraActive(false);
       }
     }
-  }, [scanFrame]);
+  }, [scanFrame, stopCamera]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -137,11 +160,44 @@ export function QrScannerModal({
     };
   }, [stopCamera, onClose]);
 
+  const localMatchedBooking = decodedCode
+    ? bookings.find((b) => b.bookingCode.toUpperCase() === decodedCode.toUpperCase()) ?? null
+    : null;
+
+  useEffect(() => {
+    if (!decodedCode || localMatchedBooking || !onLookupBookingByCode) return;
+    let cancelled = false;
+    setLookupLoading(true);
+    void onLookupBookingByCode(
+      decodedCode,
+      selectedEventScope !== 'all' ? selectedEventScope : undefined
+    )
+      .then((found) => {
+        if (!cancelled) setRemoteBooking(found);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setCameraError(parseFriendlyError(err, 'Could not verify booking code online.'));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLookupLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [decodedCode, localMatchedBooking, onLookupBookingByCode, selectedEventScope]);
+
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setCameraError('');
     setFeedback('');
+    if (file.size > MAX_QR_IMAGE_BYTES) {
+      setCameraError('QR image is too large. Please upload an image under 5 MB.');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onerror = () => {
       setCameraError('Could not read that image file. Please try another QR screenshot.');
@@ -152,14 +208,17 @@ export function QrScannerModal({
         setCameraError('That file could not be loaded as an image. Please upload a PNG or JPG QR screenshot.');
       };
       img.onload = () => {
+        const scale = Math.min(1, MAX_QR_CANVAS_DIM / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
         const canvas = canvasRef.current || document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
+        canvas.width = width;
+        canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
-        ctx.drawImage(img, 0, 0);
-        const imageData = ctx.getImageData(0, 0, img.width, img.height);
-        const qr = jsQR(imageData.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+        ctx.drawImage(img, 0, 0, width, height);
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const qr = jsQR(imageData.data, width, height, { inversionAttempts: 'attemptBoth' });
         if (qr && qr.data) {
           handleDecodedRaw(qr.data);
         } else {
@@ -172,16 +231,28 @@ export function QrScannerModal({
     e.target.value = '';
   };
 
-  const matchedBooking = decodedCode
-    ? bookings.find((b) => b.bookingCode.toUpperCase() === decodedCode.toUpperCase()) ?? null
-    : null;
+  const matchedBooking = localMatchedBooking ?? remoteBooking;
+  const eventMismatchMessage = (() => {
+    if (!matchedBooking) return '';
+    if (decodedEventId && decodedEventId !== matchedBooking.eventId) {
+      return `QR event mismatch: code belongs to "${matchedBooking.eventTitle}", not the event embedded in the QR.`;
+    }
+    if (selectedEventScope !== 'all' && matchedBooking.eventId !== selectedEventScope) {
+      return `Wrong event: this pass is for "${matchedBooking.eventTitle}", not the selected gate event.`;
+    }
+    return '';
+  })();
 
   const handleCheckInClick = async () => {
-    if (!matchedBooking || matchedBooking.status !== 'confirmed') return;
+    if (!matchedBooking || matchedBooking.status !== 'confirmed' || eventMismatchMessage) return;
     setBusy(true);
     setCameraError('');
+    setFeedback('');
     try {
       await onCheckIn(matchedBooking.id);
+      setRemoteBooking((prev) =>
+        prev && prev.id === matchedBooking.id ? { ...prev, status: 'checked_in' } : prev
+      );
       setFeedback(`Checked in ${matchedBooking.attendeeName} (${matchedBooking.quantity} pass${matchedBooking.quantity > 1 ? 'es' : ''}).`);
     } catch (err) {
       setCameraError(parseFriendlyError(err, 'Could not check in guest.'));
@@ -191,11 +262,17 @@ export function QrScannerModal({
   };
 
   const handleCancelClick = async () => {
-    if (!matchedBooking || matchedBooking.status !== 'confirmed') return;
+    if (!matchedBooking || matchedBooking.status !== 'confirmed' || eventMismatchMessage) return;
     setBusy(true);
     setCameraError('');
+    setFeedback('');
     try {
       await onAdminCancelRefund(matchedBooking);
+      setRemoteBooking((prev) =>
+        prev && prev.id === matchedBooking.id
+          ? { ...prev, status: 'cancelled', refundStatus: 'refunded' }
+          : prev
+      );
       setFeedback(`Cancelled ${matchedBooking.bookingCode} and marked ${formatINR(matchedBooking.totalAmount)} refunded.`);
     } catch (err) {
       setCameraError(parseFriendlyError(err, 'Could not cancel and refund pass.'));
@@ -205,11 +282,15 @@ export function QrScannerModal({
   };
 
   const handleUndoClick = async () => {
-    if (!matchedBooking || !onUndoCheckIn || matchedBooking.status !== 'checked_in') return;
+    if (!matchedBooking || !onUndoCheckIn || matchedBooking.status !== 'checked_in' || eventMismatchMessage) return;
     setBusy(true);
     setCameraError('');
+    setFeedback('');
     try {
       await onUndoCheckIn(matchedBooking.id);
+      setRemoteBooking((prev) =>
+        prev && prev.id === matchedBooking.id ? { ...prev, status: 'confirmed' } : prev
+      );
       setFeedback(`Reverted check-in for ${matchedBooking.bookingCode}. Pass is confirmed again.`);
     } catch (err) {
       setCameraError(parseFriendlyError(err, 'Could not undo check-in.'));
@@ -219,13 +300,16 @@ export function QrScannerModal({
   };
 
   const handleDeleteClick = async () => {
-    if (!matchedBooking || !onDeleteBooking) return;
+    if (!matchedBooking || !onDeleteBooking || matchedBooking.status === 'checked_in') return;
     setBusy(true);
     setCameraError('');
+    setFeedback('');
     try {
       const code = matchedBooking.bookingCode;
       await onDeleteBooking(matchedBooking);
+      setRemoteBooking(null);
       setDecodedCode('');
+      setDecodedEventId(null);
       setFeedback(`Deleted booking record ${code}.`);
     } catch (err) {
       setCameraError(parseFriendlyError(err, 'Could not delete booking record.'));
@@ -241,13 +325,13 @@ export function QrScannerModal({
       aria-modal="true"
       aria-labelledby="qr-scanner-title"
     >
-      <div className="w-full max-w-lg bg-[#121216] border border-[#D4AF6A]/40 shadow-2xl my-auto jashnika-modal-in">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#F4EFE6]/10">
+      <div className="w-full max-w-lg bg-[#281035] border border-[#F3BF48]/40 shadow-2xl my-auto jashnika-modal-in">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#F6F1F8]/10">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#D4AF6A]">
+            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#F3BF48]">
               Gate Verification
             </p>
-            <h2 id="qr-scanner-title" className="font-display text-2xl text-[#F4EFE6]">
+            <h2 id="qr-scanner-title" className="font-display text-2xl text-[#F6F1F8]">
               Scan Guest QR Pass
             </h2>
           </div>
@@ -258,15 +342,39 @@ export function QrScannerModal({
               onClose();
             }}
             aria-label="Close QR scanner"
-            className="p-1.5 text-[#A39E93] hover:text-[#F4EFE6] cursor-pointer"
+            className="p-1.5 text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-6 space-y-5">
+          {events.length > 0 && (
+            <div>
+              <label htmlFor="scanner-event-scope" className="block text-[11px] font-mono uppercase tracking-[0.12em] text-[#B8A9C7] mb-1.5">
+                Gate Event Scope
+              </label>
+              <select
+                id="scanner-event-scope"
+                value={selectedEventScope}
+                onChange={(e) => {
+                  setSelectedEventScope(e.target.value);
+                  setFeedback('');
+                }}
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8] focus:border-[#F3BF48]"
+              >
+                <option value="all">All My Events</option>
+                {events.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Camera preview viewport */}
-          <div className="relative w-full aspect-square max-h-[300px] mx-auto bg-[#0B0B0D] border border-[#F4EFE6]/15 overflow-hidden flex items-center justify-center">
+          <div className="relative w-full aspect-square max-h-[300px] mx-auto bg-[#14091E] border border-[#F6F1F8]/15 overflow-hidden flex items-center justify-center">
             <video
               ref={videoRef}
               playsInline
@@ -277,16 +385,16 @@ export function QrScannerModal({
 
             {cameraActive && (
               <>
-                <div className="absolute inset-8 border border-[#D4AF6A]/70 pointer-events-none" />
+                <div className="absolute inset-8 border border-[#F3BF48]/70 pointer-events-none" />
                 <div className="jashnika-scan-line" aria-hidden="true" />
               </>
             )}
 
             {!cameraActive && !decodedCode && (
               <div className="p-6 text-center space-y-3">
-                <Camera className="w-8 h-8 text-[#D4AF6A] mx-auto" aria-hidden="true" />
-                <p className="text-sm text-[#F4EFE6]">Scan live using camera or upload a QR image</p>
-                <p className="text-xs text-[#6E6A61]">
+                <Camera className="w-8 h-8 text-[#F3BF48] mx-auto" aria-hidden="true" />
+                <p className="text-sm text-[#F6F1F8]">Scan live using camera or upload a QR image</p>
+                <p className="text-xs text-[#9582AA]">
                   Works with all Jashnika (JSK-) and legacy (VSP-) digital passes.
                 </p>
               </div>
@@ -294,10 +402,10 @@ export function QrScannerModal({
 
             {decodedCode && !cameraActive && (
               <div className="p-6 text-center space-y-2">
-                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#D4AF6A]">
+                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48]">
                   Decoded Code
                 </p>
-                <p className="font-mono text-2xl text-[#F4EFE6] tracking-[0.08em]">
+                <p className="font-mono text-2xl text-[#F6F1F8] tracking-[0.08em]">
                   {decodedCode}
                 </p>
               </div>
@@ -305,7 +413,7 @@ export function QrScannerModal({
           </div>
 
           {cameraError && (
-            <p role="alert" className="text-xs text-[#D16B6B] bg-[#D16B6B]/10 border border-[#D16B6B]/30 px-3.5 py-2.5">
+            <p role="alert" className="text-xs text-[#FF6B8B] bg-[#FF6B8B]/10 border border-[#FF6B8B]/30 px-3.5 py-2.5">
               {cameraError}
             </p>
           )}
@@ -316,7 +424,7 @@ export function QrScannerModal({
               <button
                 type="button"
                 onClick={stopCamera}
-                className="inline-flex items-center gap-2 border border-[#F4EFE6]/25 px-5 py-2.5 text-xs font-medium text-[#F4EFE6] hover:border-[#D4AF6A] cursor-pointer"
+                className="inline-flex items-center gap-2 border border-[#F6F1F8]/25 px-5 py-2.5 text-xs font-medium text-[#F6F1F8] hover:border-[#F3BF48] cursor-pointer"
               >
                 Stop Camera
               </button>
@@ -324,14 +432,14 @@ export function QrScannerModal({
               <button
                 type="button"
                 onClick={startCamera}
-                className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-5 py-2.5 text-xs font-semibold hover:bg-[#E2C48A] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 bg-[#F3BF48] text-[#14091E] px-5 py-2.5 text-xs font-semibold hover:bg-[#F8D477] transition-colors cursor-pointer"
               >
                 {decodedCode ? <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> : <Camera className="w-3.5 h-3.5" aria-hidden="true" />}
                 {decodedCode ? 'Scan Again' : 'Start Camera'}
               </button>
             )}
 
-            <label className="inline-flex items-center gap-2 border border-[#D4AF6A]/60 text-[#D4AF6A] px-5 py-2.5 text-xs font-medium hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer">
+            <label className="inline-flex items-center gap-2 border border-[#F3BF48]/60 text-[#F3BF48] px-5 py-2.5 text-xs font-medium hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer">
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               Upload QR Image
               <input
@@ -357,11 +465,11 @@ export function QrScannerModal({
               onChange={(e) => setManualCode(e.target.value)}
               placeholder="Or type pass code (JSK-XXXX-XXXX)"
               aria-label="Enter pass code manually"
-              className="flex-1 bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3 py-2 text-xs font-mono uppercase text-[#F4EFE6] placeholder:text-[#6E6A61] focus:border-[#D4AF6A]"
+              className="flex-1 bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs font-mono uppercase text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48]"
             />
             <button
               type="submit"
-              className="border border-[#F4EFE6]/25 px-4 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
+              className="border border-[#F6F1F8]/25 px-4 py-2 text-xs font-medium text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors cursor-pointer"
             >
               Verify
             </button>
@@ -369,12 +477,14 @@ export function QrScannerModal({
 
           {/* Decoded booking verification card */}
           {decodedCode && (
-            <div className="border border-[#F4EFE6]/15 bg-[#0B0B0D]/80 p-4 space-y-3">
-              {!matchedBooking ? (
-                <div className="flex items-start gap-2.5 text-xs text-[#D16B6B]">
+            <div className="border border-[#F6F1F8]/15 bg-[#14091E]/80 p-4 space-y-3">
+              {lookupLoading ? (
+                <p className="text-xs text-[#F3BF48] font-mono">Checking pass online…</p>
+              ) : !matchedBooking ? (
+                <div className="flex items-start gap-2.5 text-xs text-[#FF6B8B]">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <p>
-                    No pass matching <span className="font-mono text-[#F4EFE6]">{decodedCode}</span>{' '}
+                    No pass matching <span className="font-mono text-[#F6F1F8]">{decodedCode}</span>{' '}
                     was found in your events’ guest list.
                   </p>
                 </div>
@@ -382,40 +492,51 @@ export function QrScannerModal({
                 <>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#F4EFE6] truncate">
+                      <p className="text-sm font-semibold text-[#F6F1F8] truncate">
                         {matchedBooking.attendeeName}
                       </p>
-                      <p className="text-xs text-[#A39E93] truncate">{matchedBooking.eventTitle}</p>
-                      <p className="text-xs text-[#6E6A61] mt-0.5">
+                      <p className="text-xs text-[#B8A9C7] truncate">{matchedBooking.eventTitle}</p>
+                      <p className="text-xs text-[#9582AA] mt-0.5">
                         {matchedBooking.tierName} · {matchedBooking.quantity} pass
                         {matchedBooking.quantity > 1 ? 'es' : ''} · {formatINR(matchedBooking.totalAmount)}
                       </p>
                     </div>
                     <span
                       className={`font-mono text-xs whitespace-nowrap ${
-                        matchedBooking.status === 'checked_in'
-                          ? 'text-[#7FB08E]'
-                          : matchedBooking.status === 'cancelled'
-                            ? 'text-[#D16B6B]'
-                            : 'text-[#D4AF6A]'
+                        eventMismatchMessage
+                          ? 'text-[#FF6B8B]'
+                          : matchedBooking.status === 'checked_in'
+                            ? 'text-[#5CD69C]'
+                            : matchedBooking.status === 'cancelled'
+                              ? 'text-[#FF6B8B]'
+                              : 'text-[#F3BF48]'
                       }`}
                     >
-                      {matchedBooking.status === 'checked_in'
-                        ? 'Checked In'
-                        : matchedBooking.status === 'cancelled'
-                          ? formatRefundLabel(matchedBooking)
-                          : 'Valid Pass'}
+                      {eventMismatchMessage
+                        ? 'Wrong Event'
+                        : matchedBooking.status === 'checked_in'
+                          ? 'Checked In'
+                          : matchedBooking.status === 'cancelled'
+                            ? formatRefundLabel(matchedBooking)
+                            : 'Valid Pass'}
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#F4EFE6]/10">
-                    {matchedBooking.status === 'confirmed' && (
+                  {eventMismatchMessage && (
+                    <div role="alert" className="flex items-start gap-2 text-xs text-[#FF6B8B] bg-[#FF6B8B]/10 border border-[#FF6B8B]/30 px-3 py-2">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{eventMismatchMessage}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#F6F1F8]/10">
+                    {matchedBooking.status === 'confirmed' && !eventMismatchMessage && (
                       <>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={handleCheckInClick}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#7FB08E] text-[#0B0B0D] px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#5CD69C] text-[#14091E] px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                           {busy ? 'Updating…' : 'Confirm Check-In'}
@@ -424,30 +545,30 @@ export function QrScannerModal({
                           type="button"
                           disabled={busy}
                           onClick={handleCancelClick}
-                          className="inline-flex items-center justify-center gap-1.5 border border-[#D16B6B]/60 text-[#D16B6B] px-3.5 py-2 text-xs font-medium hover:bg-[#D16B6B] hover:text-[#0B0B0D] disabled:opacity-50 cursor-pointer"
+                          className="inline-flex items-center justify-center gap-1.5 border border-[#FF6B8B]/60 text-[#FF6B8B] px-3.5 py-2 text-xs font-medium hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 cursor-pointer"
                         >
                           <RefreshCcw className="w-3.5 h-3.5" aria-hidden="true" />
                           Cancel &amp; Refund
                         </button>
                       </>
                     )}
-                    {matchedBooking.status === 'checked_in' && onUndoCheckIn && (
+                    {matchedBooking.status === 'checked_in' && onUndoCheckIn && !eventMismatchMessage && (
                       <button
                         type="button"
                         disabled={busy}
                         onClick={handleUndoClick}
-                        className="inline-flex items-center justify-center gap-1.5 border border-[#D4AF6A]/60 text-[#D4AF6A] px-3.5 py-2 text-xs font-medium hover:bg-[#D4AF6A] hover:text-[#0B0B0D] disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 border border-[#F3BF48]/60 text-[#F3BF48] px-3.5 py-2 text-xs font-medium hover:bg-[#F3BF48] hover:text-[#14091E] disabled:opacity-50 cursor-pointer"
                       >
                         <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
                         Undo Check-In
                       </button>
                     )}
-                    {onDeleteBooking && (
+                    {onDeleteBooking && matchedBooking.status !== 'checked_in' && !eventMismatchMessage && (
                       <button
                         type="button"
                         disabled={busy}
                         onClick={handleDeleteClick}
-                        className="inline-flex items-center justify-center gap-1.5 border border-[#D16B6B]/40 text-[#D16B6B] px-3 py-2 text-xs hover:bg-[#D16B6B] hover:text-[#0B0B0D] disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 border border-[#FF6B8B]/40 text-[#FF6B8B] px-3 py-2 text-xs hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         Delete
@@ -456,7 +577,7 @@ export function QrScannerModal({
                   </div>
 
                   {feedback && (
-                    <p role="status" className="text-xs text-[#7FB08E] font-mono">
+                    <p role="status" className="text-xs text-[#5CD69C] font-mono">
                       {feedback}
                     </p>
                   )}

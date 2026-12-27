@@ -37,14 +37,120 @@ export const BLUEPRINT_LIMITS = {
   MAX_CAPACITY: 100000,
 } as const;
 
-export const DEFAULT_ORGANIZER_NAME = 'Narendra Singh Kajla';
-export const DEFAULT_CITY = 'Lalkothi, Jaipur';
+export const FOUNDER_NAME = 'Narendra Singh Kajla';
+export const CEO_NAME = 'Sourabh Singh';
+export const DEFAULT_ORGANIZER_NAME = FOUNDER_NAME;
+export const DEFAULT_CITY = 'Jaipur, Rajasthan';
 export const BRAND_NAME = 'JASHNIKA EVENTS';
-export const BRAND_TAGLINE = 'The premium event managing service';
+export const BRAND_TAGLINE = 'Experiences worth celebrating';
+export const SUPPORT_PHONE_DISPLAY = '+91 96947 06159';
+export const SUPPORT_PHONE_E164 = '+919694706159';
+export const SUPPORT_WHATSAPP = '919694706159';
+export const SUPPORT_EMAIL = 'nsk932001@gmail.com';
+export const KITE_FESTIVAL_ID = 'kite-festival-2027-lalkothi';
+export const SITE_URL = 'https://jashnikaevents.com';
 
 export const EMAIL_REGEX = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+export const PHONE_ALLOWED_REGEX = /^[+\d\s()-]+$/;
 export const ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 export const BOOKING_CODE_REGEX = /^(VSP|JSK)-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
+
+/**
+ * Returns true when an event is still provisional / awaiting client-confirmed
+ * date, venue, capacity, and ticket pricing (per PRD v1.0 Section 07).
+ */
+export function isEventTba(event: Pick<EventRecord, 'id' | 'venue' | 'minPrice' | 'isPreview'>): boolean {
+  if (event.id === KITE_FESTIVAL_ID && (event.isPreview || /to be announced|tba/i.test(event.venue))) {
+    return true;
+  }
+  return /to be announced|\btba\b/i.test(event.venue);
+}
+
+export function formatEventDisplayDate(event: Pick<EventRecord, 'id' | 'startAt' | 'venue' | 'minPrice' | 'isPreview'>): string {
+  if (isEventTba(event)) return 'January 2027 · Date TBA';
+  return formatEventDate(event.startAt);
+}
+
+export function formatEventDisplayShortDate(event: Pick<EventRecord, 'id' | 'startAt' | 'venue' | 'minPrice' | 'isPreview'>): string {
+  if (isEventTba(event)) return 'Jan 2027 · TBA';
+  return formatShortDate(event.startAt);
+}
+
+export function formatEventDisplayVenue(event: Pick<EventRecord, 'id' | 'venue' | 'city' | 'minPrice' | 'isPreview'>): string {
+  if (isEventTba(event)) return 'Jaipur · Venue TBA';
+  return `${event.venue}, ${event.city}`;
+}
+
+export function formatEventDisplayPrice(event: Pick<EventRecord, 'id' | 'venue' | 'minPrice' | 'isPreview'>): string {
+  if (isEventTba(event)) return 'Price TBA';
+  return `From ${formatINR(event.minPrice)}`;
+}
+
+/**
+ * Formats an ISO date-time string as YYYY-MM-DDTHH:mm in Asia/Kolkata (IST, UTC+05:30)
+ * so <input type="datetime-local"> editing never shifts event times across timezones.
+ */
+export function toISTDatetimeLocalValue(iso?: string): string {
+  const sourceDate = iso ? new Date(iso) : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+  if (Number.isNaN(sourceDate.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(sourceDate);
+  const pick = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+  const hour = iso ? pick('hour') : '19';
+  const minute = iso ? pick('minute') : '30';
+  return `${pick('year')}-${pick('month')}-${pick('day')}T${hour}:${minute}`;
+}
+
+/**
+ * Interprets a datetime-local value (YYYY-MM-DDTHH:mm) as Asia/Kolkata (+05:30)
+ * and converts it to a canonical ISO UTC timestamp string.
+ */
+export function parseISTDatetimeLocalToIso(localValue: string): string {
+  const trimmed = (localValue || '').trim();
+  if (!trimmed) return '';
+  if (/[zZ]|[+-]\d{2}:\d{2}$/.test(trimmed)) {
+    const d = new Date(trimmed);
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+  }
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)
+    ? `${trimmed}:00+05:30`
+    : `${trimmed}+05:30`;
+  const d = new Date(normalized);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+}
+
+export function formatWhatsAppPhone(phone: string): string {
+  const digits = (phone || '').replace(/\D/g, '');
+  if (digits.length === 10) return `91${digits}`;
+  if (digits.length === 11 && digits.startsWith('0')) return `91${digits.slice(1)}`;
+  return digits;
+}
+
+export function parseDurationMs(durationLabel?: string): number {
+  const raw = (durationLabel || '').toLowerCase();
+  const hoursMatch = raw.match(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)/);
+  const minsMatch = raw.match(/(\d+)\s*(?:m|min|mins|minute|minutes)/);
+  const hours = hoursMatch ? Number(hoursMatch[1]) : 0;
+  const mins = minsMatch ? Number(minsMatch[1]) : 0;
+  const totalMs = (hours * 60 + mins) * 60 * 1000;
+  return totalMs > 0 ? totalMs : 12 * 60 * 60 * 1000;
+}
+
+export function isEventEnded(
+  event: Pick<EventRecord, 'startAt' | 'durationLabel'>,
+  nowMs = Date.now()
+): boolean {
+  const startMs = new Date(event.startAt).getTime();
+  if (Number.isNaN(startMs)) return false;
+  return startMs + parseDurationMs(event.durationLabel) < nowMs;
+}
 
 /**
  * Computes exact integer INR booking breakdown matching Firestore security rules:
@@ -132,11 +238,20 @@ export function formatRefundLabel(booking: BookingRecord): string {
   return 'Cancelled';
 }
 
+export function parseQrPassPayload(rawValue: string): { bookingCode: string; eventId: string | null } {
+  const cleaned = rawValue.trim();
+  if (!cleaned) return { bookingCode: '', eventId: null };
+  if (cleaned.includes('|')) {
+    const [codePart, eventPart] = cleaned.split('|');
+    const bookingCode = (codePart || '').trim().toUpperCase();
+    const eventId = (eventPart || '').trim() || null;
+    return { bookingCode, eventId };
+  }
+  return { bookingCode: cleaned.toUpperCase(), eventId: null };
+}
+
 export function extractBookingCodeFromQr(rawValue: string): string {
-  const cleaned = rawValue.trim().toUpperCase();
-  if (!cleaned) return '';
-  const candidate = cleaned.includes('|') ? cleaned.split('|')[0].trim() : cleaned;
-  return candidate;
+  return parseQrPassPayload(rawValue).bookingCode;
 }
 
 export function getTierAvailability(tier: TicketTier): {
@@ -263,7 +378,7 @@ export function validateQueryForm(draft: QueryDraftInput): Record<string, string
     errors.email = 'Please enter a valid email address.';
   }
   const digitCount = phone.replace(/\D/g, '').length;
-  if (phone.length < 7 || phone.length > 20 || digitCount < 7) {
+  if (phone.length < 7 || phone.length > 20 || digitCount < 7 || !PHONE_ALLOWED_REGEX.test(phone)) {
     errors.phone = 'Please enter a valid phone or WhatsApp number.';
   }
   if (eventType.length < 2 || eventType.length > 60) {
@@ -294,7 +409,16 @@ export function validateEventDraft(draft: EventDraftInput): Record<string, strin
   if (draft.venue.trim().length < BLUEPRINT_LIMITS.VENUE_MIN || draft.venue.trim().length > BLUEPRINT_LIMITS.VENUE_MAX) {
     errors.venue = 'Enter a valid venue name.';
   }
-  if (!draft.startAt || Number.isNaN(new Date(draft.startAt).getTime())) {
+  if (draft.doorsAt.trim().length > 40) {
+    errors.doorsAt = 'Doors open label cannot exceed 40 characters.';
+  }
+  if (draft.dressCode.trim().length > BLUEPRINT_LIMITS.DRESS_CODE_MAX) {
+    errors.dressCode = `Dress code cannot exceed ${BLUEPRINT_LIMITS.DRESS_CODE_MAX} characters.`;
+  }
+  if (draft.durationLabel.trim().length > 40) {
+    errors.durationLabel = 'Runtime label cannot exceed 40 characters.';
+  }
+  if (!draft.startAt || !parseISTDatetimeLocalToIso(draft.startAt)) {
     errors.startAt = 'Choose a valid event date and time.';
   }
   if (draft.summary.trim().length < BLUEPRINT_LIMITS.SUMMARY_MIN || draft.summary.trim().length > BLUEPRINT_LIMITS.SUMMARY_MAX) {
@@ -303,28 +427,43 @@ export function validateEventDraft(draft: EventDraftInput): Record<string, strin
   if (draft.programNotes.trim().length > BLUEPRINT_LIMITS.PROGRAM_NOTES_MAX) {
     errors.programNotes = `Program notes cannot exceed ${BLUEPRINT_LIMITS.PROGRAM_NOTES_MAX} characters.`;
   }
+  const highlightLines = draft.highlightsText
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  if (highlightLines.length > BLUEPRINT_LIMITS.HIGHLIGHTS_COUNT_MAX) {
+    errors.highlights = `Provide at most ${BLUEPRINT_LIMITS.HIGHLIGHTS_COUNT_MAX} highlights.`;
+  } else if (highlightLines.some((line) => line.length > BLUEPRINT_LIMITS.HIGHLIGHT_MAX)) {
+    errors.highlights = `Each highlight must be ${BLUEPRINT_LIMITS.HIGHLIGHT_MAX} characters or fewer.`;
+  }
 
   const activeTiers = draft.tiers;
   if (activeTiers.length < BLUEPRINT_LIMITS.MIN_TIERS || activeTiers.length > BLUEPRINT_LIMITS.MAX_TIERS) {
     errors.tiers = `Configure between ${BLUEPRINT_LIMITS.MIN_TIERS} and ${BLUEPRINT_LIMITS.MAX_TIERS} pass tiers.`;
   } else {
     activeTiers.forEach((tier, idx) => {
-      const price = Number(tier.price);
-      const capacity = Number(tier.capacity);
-      const maxPerOrder = Number(tier.maxPerOrder);
+      const priceRaw = tier.price.trim();
+      const capRaw = tier.capacity.trim();
+      const maxRaw = tier.maxPerOrder.trim();
+      const price = Number(priceRaw);
+      const capacity = Number(capRaw);
+      const maxPerOrder = Number(maxRaw);
       const sold = tier.soldCount ?? 0;
       if (tier.name.trim().length < BLUEPRINT_LIMITS.TIER_NAME_MIN || tier.name.trim().length > BLUEPRINT_LIMITS.TIER_NAME_MAX) {
         errors[`tier_${idx}_name`] = `Tier ${idx + 1} name must be 2–60 characters.`;
       }
-      if (!Number.isInteger(price) || price < 0 || price > BLUEPRINT_LIMITS.MAX_PRICE) {
+      if (tier.description.trim().length > BLUEPRINT_LIMITS.TIER_DESC_MAX) {
+        errors[`tier_${idx}_description`] = `Tier ${idx + 1} description cannot exceed ${BLUEPRINT_LIMITS.TIER_DESC_MAX} characters.`;
+      }
+      if (priceRaw === '' || !Number.isInteger(price) || price < 0 || price > BLUEPRINT_LIMITS.MAX_PRICE) {
         errors[`tier_${idx}_price`] = `Tier ${idx + 1} price must be a whole INR amount.`;
       }
-      if (!Number.isInteger(capacity) || capacity < Math.max(1, sold) || capacity > BLUEPRINT_LIMITS.MAX_CAPACITY) {
+      if (capRaw === '' || !Number.isInteger(capacity) || capacity < Math.max(1, sold) || capacity > BLUEPRINT_LIMITS.MAX_CAPACITY) {
         errors[`tier_${idx}_capacity`] = sold > 0
           ? `Capacity cannot be less than ${sold} already sold.`
           : `Tier ${idx + 1} capacity must be at least 1.`;
       }
-      if (!Number.isInteger(maxPerOrder) || maxPerOrder < 1 || maxPerOrder > BLUEPRINT_LIMITS.MAX_ORDER_CEILING) {
+      if (maxRaw === '' || !Number.isInteger(maxPerOrder) || maxPerOrder < 1 || maxPerOrder > BLUEPRINT_LIMITS.MAX_ORDER_CEILING) {
         errors[`tier_${idx}_max`] = 'Max per order must be 1–10.';
       }
     });
@@ -398,8 +537,11 @@ export function slugifyId(text: string): string {
 
 export function buildGuestCsv(bookings: BookingRecord[]): string {
   const escapeCell = (val: string | number) => {
-    const str = String(val);
-    if (/[",\n]/.test(str)) {
+    let str = String(val);
+    if (typeof val === 'string' && /^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
+    if (/[",\n\r]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }
     return str;

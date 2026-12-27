@@ -1,6 +1,6 @@
 {
-  "name": "Vespera",
-  "description": "Curated concerts, black-tie galas, and cultural showcases with tiered ticket booking, digital passes, and an organizer console.",
+  "name": "JASHNIKA EVENTS",
+  "description": "Event discovery, curated celebrations, digital QR passes, and organizer console for JASHNIKA EVENTS in Lalkothi, Jaipur.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

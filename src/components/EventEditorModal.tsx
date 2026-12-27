@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { ARTWORK_OPTIONS } from '../lib/artwork';
-import { BLUEPRINT_LIMITS, validateEventDraft } from '../lib/domain';
+import { BLUEPRINT_LIMITS, toISTDatetimeLocalValue, validateEventDraft } from '../lib/domain';
 import { parseFriendlyError } from '../lib/firestoreError';
 import type {
   ArtworkKey,
@@ -20,18 +20,7 @@ interface EventEditorModalProps {
   onSave: (draft: EventDraftInput, existingEventId?: string, existingTiers?: TicketTier[]) => Promise<void>;
 }
 
-function toLocalDatetimeValue(iso?: string): string {
-  if (!iso) {
-    const future = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-    future.setHours(19, 30, 0, 0);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${future.getFullYear()}-${pad(future.getMonth() + 1)}-${pad(future.getDate())}T${pad(future.getHours())}:${pad(future.getMinutes())}`;
-  }
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+const toLocalDatetimeValue = toISTDatetimeLocalValue;
 
 export function EventEditorModal({
   existingEvent,
@@ -178,13 +167,13 @@ export function EventEditorModal({
       aria-modal="true"
       aria-labelledby="event-editor-title"
     >
-      <div className="w-full max-w-3xl bg-[#121216] border border-[#F4EFE6]/15 my-6 shadow-2xl">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#F4EFE6]/10 sticky top-0 bg-[#121216] z-10">
+      <div className="w-full max-w-3xl bg-[#281035] border border-[#F6F1F8]/15 my-6 shadow-2xl">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#F6F1F8]/10 sticky top-0 bg-[#281035] z-10">
           <div>
-            <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.14em]">
+            <p className="font-mono text-xs text-[#F3BF48] tracking-[0.14em]">
               {existingEvent ? 'Edit Event' : 'New Listing'}
             </p>
-            <h2 id="event-editor-title" className="font-display text-2xl text-[#F4EFE6]">
+            <h2 id="event-editor-title" className="font-display text-2xl text-[#F6F1F8]">
               {existingEvent ? existingEvent.title : 'Create Curated Event'}
             </h2>
           </div>
@@ -192,7 +181,7 @@ export function EventEditorModal({
             type="button"
             onClick={onClose}
             aria-label="Close event editor"
-            className="p-1.5 text-[#A39E93] hover:text-[#F4EFE6] cursor-pointer"
+            className="p-1.5 text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -201,7 +190,7 @@ export function EventEditorModal({
         <form onSubmit={handleSubmit} noValidate className="p-6 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="md:col-span-2">
-              <label htmlFor="ev-title" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-title" className="block text-xs text-[#B8A9C7] mb-1">
                 Event Title
               </label>
               <input
@@ -210,13 +199,13 @@ export function EventEditorModal({
                 value={draft.title}
                 onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                 placeholder="e.g. Kite Festival 2027"
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
-              {errors.title && <p className="text-xs text-[#D16B6B] mt-1">{errors.title}</p>}
+              {errors.title && <p className="text-xs text-[#FF6B8B] mt-1">{errors.title}</p>}
             </div>
 
             <div className="md:col-span-2">
-              <label htmlFor="ev-subtitle" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-subtitle" className="block text-xs text-[#B8A9C7] mb-1">
                 Editorial Subtitle
               </label>
               <input
@@ -225,12 +214,13 @@ export function EventEditorModal({
                 value={draft.subtitle}
                 onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })}
                 placeholder="One-line curatorial subtitle"
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
+              {errors.subtitle && <p className="text-xs text-[#FF6B8B] mt-1">{errors.subtitle}</p>}
             </div>
 
             <div>
-              <label htmlFor="ev-org" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-org" className="block text-xs text-[#B8A9C7] mb-1">
                 Presenting House / Organizer
               </label>
               <input
@@ -238,22 +228,22 @@ export function EventEditorModal({
                 type="text"
                 value={draft.organizerName}
                 onChange={(e) => setDraft({ ...draft, organizerName: e.target.value })}
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
               {errors.organizerName && (
-                <p className="text-xs text-[#D16B6B] mt-1">{errors.organizerName}</p>
+                <p className="text-xs text-[#FF6B8B] mt-1">{errors.organizerName}</p>
               )}
             </div>
 
             <div>
-              <label htmlFor="ev-cat" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-cat" className="block text-xs text-[#B8A9C7] mb-1">
                 Category
               </label>
               <select
                 id="ev-cat"
                 value={draft.category}
                 onChange={(e) => setDraft({ ...draft, category: e.target.value as EventCategory })}
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               >
                 <option value="festival">Kite Festival</option>
                 <option value="wedding">Wedding</option>
@@ -267,7 +257,7 @@ export function EventEditorModal({
             </div>
 
             <div>
-              <label htmlFor="ev-city" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-city" className="block text-xs text-[#B8A9C7] mb-1">
                 City
               </label>
               <input
@@ -275,13 +265,13 @@ export function EventEditorModal({
                 type="text"
                 value={draft.city}
                 onChange={(e) => setDraft({ ...draft, city: e.target.value })}
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
-              {errors.city && <p className="text-xs text-[#D16B6B] mt-1">{errors.city}</p>}
+              {errors.city && <p className="text-xs text-[#FF6B8B] mt-1">{errors.city}</p>}
             </div>
 
             <div>
-              <label htmlFor="ev-venue" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-venue" className="block text-xs text-[#B8A9C7] mb-1">
                 Venue / Hall
               </label>
               <input
@@ -290,27 +280,27 @@ export function EventEditorModal({
                 value={draft.venue}
                 onChange={(e) => setDraft({ ...draft, venue: e.target.value })}
                 placeholder="e.g. Lalkothi Heritage Ground, Near Vidhan Sabha"
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
-              {errors.venue && <p className="text-xs text-[#D16B6B] mt-1">{errors.venue}</p>}
+              {errors.venue && <p className="text-xs text-[#FF6B8B] mt-1">{errors.venue}</p>}
             </div>
 
             <div>
-              <label htmlFor="ev-start" className="block text-xs text-[#A39E93] mb-1">
-                Date &amp; Curtain Time
+              <label htmlFor="ev-start" className="block text-xs text-[#B8A9C7] mb-1">
+                Date &amp; Curtain Time (IST)
               </label>
               <input
                 id="ev-start"
                 type="datetime-local"
                 value={draft.startAt}
                 onChange={(e) => setDraft({ ...draft, startAt: e.target.value })}
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] font-mono focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] font-mono focus:border-[#F3BF48]"
               />
-              {errors.startAt && <p className="text-xs text-[#D16B6B] mt-1">{errors.startAt}</p>}
+              {errors.startAt && <p className="text-xs text-[#FF6B8B] mt-1">{errors.startAt}</p>}
             </div>
 
             <div>
-              <label htmlFor="ev-doors" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-doors" className="block text-xs text-[#B8A9C7] mb-1">
                 Doors Open
               </label>
               <input
@@ -319,12 +309,13 @@ export function EventEditorModal({
                 value={draft.doorsAt}
                 onChange={(e) => setDraft({ ...draft, doorsAt: e.target.value })}
                 placeholder="e.g. 6:30 PM"
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
+              {errors.doorsAt && <p className="text-xs text-[#FF6B8B] mt-1">{errors.doorsAt}</p>}
             </div>
 
             <div>
-              <label htmlFor="ev-dress" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-dress" className="block text-xs text-[#B8A9C7] mb-1">
                 Dress Code
               </label>
               <input
@@ -332,12 +323,13 @@ export function EventEditorModal({
                 type="text"
                 value={draft.dressCode}
                 onChange={(e) => setDraft({ ...draft, dressCode: e.target.value })}
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
+              {errors.dressCode && <p className="text-xs text-[#FF6B8B] mt-1">{errors.dressCode}</p>}
             </div>
 
             <div>
-              <label htmlFor="ev-duration" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-duration" className="block text-xs text-[#B8A9C7] mb-1">
                 Runtime
               </label>
               <input
@@ -346,19 +338,20 @@ export function EventEditorModal({
                 value={draft.durationLabel}
                 onChange={(e) => setDraft({ ...draft, durationLabel: e.target.value })}
                 placeholder="e.g. 2h 15m"
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
+              {errors.durationLabel && <p className="text-xs text-[#FF6B8B] mt-1">{errors.durationLabel}</p>}
             </div>
 
             <div>
-              <label htmlFor="ev-status" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-status" className="block text-xs text-[#B8A9C7] mb-1">
                 Publication Status
               </label>
               <select
                 id="ev-status"
                 value={draft.status}
                 onChange={(e) => setDraft({ ...draft, status: e.target.value as EventStatus })}
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               >
                 <option value="published">Published (Live for Booking)</option>
                 <option value="draft">Draft (Hidden)</option>
@@ -367,14 +360,14 @@ export function EventEditorModal({
             </div>
 
             <div>
-              <label htmlFor="ev-art" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-art" className="block text-xs text-[#B8A9C7] mb-1">
                 Event Photo Gallery
               </label>
               <select
                 id="ev-art"
                 value={draft.artworkKey}
                 onChange={(e) => setDraft({ ...draft, artworkKey: e.target.value as ArtworkKey })}
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               >
                 {ARTWORK_OPTIONS.map((opt) => (
                   <option key={opt.key} value={opt.key}>
@@ -390,15 +383,15 @@ export function EventEditorModal({
                 type="checkbox"
                 checked={draft.featured}
                 onChange={(e) => setDraft({ ...draft, featured: e.target.checked })}
-                className="accent-[#D4AF6A] w-4 h-4 cursor-pointer"
+                className="accent-[#F3BF48] w-4 h-4 cursor-pointer"
               />
-              <label htmlFor="ev-featured" className="text-xs text-[#D5CFC3] cursor-pointer">
+              <label htmlFor="ev-featured" className="text-xs text-[#E3D9EC] cursor-pointer">
                 Feature on the main marquee hero
               </label>
             </div>
 
             <div className="md:col-span-2">
-              <label htmlFor="ev-summary" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-summary" className="block text-xs text-[#B8A9C7] mb-1">
                 Synopsis
               </label>
               <textarea
@@ -407,13 +400,13 @@ export function EventEditorModal({
                 value={draft.summary}
                 onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
                 placeholder="Describe the celebration, venue ambience, hospitality, and guest experience…"
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
-              {errors.summary && <p className="text-xs text-[#D16B6B] mt-1">{errors.summary}</p>}
+              {errors.summary && <p className="text-xs text-[#FF6B8B] mt-1">{errors.summary}</p>}
             </div>
 
             <div className="md:col-span-2">
-              <label htmlFor="ev-notes" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-notes" className="block text-xs text-[#B8A9C7] mb-1">
                 Program Notes (Optional)
               </label>
               <textarea
@@ -421,12 +414,13 @@ export function EventEditorModal({
                 rows={2}
                 value={draft.programNotes}
                 onChange={(e) => setDraft({ ...draft, programNotes: e.target.value })}
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
+              {errors.programNotes && <p className="text-xs text-[#FF6B8B] mt-1">{errors.programNotes}</p>}
             </div>
 
             <div className="md:col-span-2">
-              <label htmlFor="ev-highlights" className="block text-xs text-[#A39E93] mb-1">
+              <label htmlFor="ev-highlights" className="block text-xs text-[#B8A9C7] mb-1">
                 Highlights (One per line, max 8)
               </label>
               <textarea
@@ -435,39 +429,40 @@ export function EventEditorModal({
                 value={draft.highlightsText}
                 onChange={(e) => setDraft({ ...draft, highlightsText: e.target.value })}
                 placeholder={'Live DJ & Rajasthani dhol\nCurated welcome drinks & snacks\nDedicated VIP family seating'}
-                className="w-full bg-[#0B0B0D] border border-[#F4EFE6]/15 px-3.5 py-2.5 text-sm text-[#F4EFE6] focus:border-[#D4AF6A]"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48]"
               />
+              {errors.highlights && <p className="text-xs text-[#FF6B8B] mt-1">{errors.highlights}</p>}
             </div>
           </div>
 
           {/* Ticket Tiers */}
-          <div className="pt-5 border-t border-[#F4EFE6]/10 space-y-4">
+          <div className="pt-5 border-t border-[#F6F1F8]/10 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-display text-xl text-[#F4EFE6]">Pass Tiers</h3>
-                <p className="text-xs text-[#6E6A61]">Configure 1 to 4 pass tiers with prices and capacities.</p>
+                <h3 className="font-display text-xl text-[#F6F1F8]">Pass Tiers</h3>
+                <p className="text-xs text-[#9582AA]">Configure 1 to 4 pass tiers with prices and capacities.</p>
               </div>
               {draft.tiers.length < BLUEPRINT_LIMITS.MAX_TIERS && (
                 <button
                   type="button"
                   onClick={addTier}
-                  className="inline-flex items-center gap-1.5 border border-[#D4AF6A]/60 text-[#D4AF6A] px-3 py-1.5 text-xs font-medium hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 border border-[#F3BF48]/60 text-[#F3BF48] px-3 py-1.5 text-xs font-medium hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   Add Tier
                 </button>
               )}
             </div>
-            {errors.tiers && <p className="text-xs text-[#D16B6B]">{errors.tiers}</p>}
+            {errors.tiers && <p className="text-xs text-[#FF6B8B]">{errors.tiers}</p>}
 
             <div className="space-y-3">
               {draft.tiers.map((tier, idx) => (
                 <div
                   key={tier.id || `new-${idx}`}
-                  className="p-4 border border-[#F4EFE6]/10 bg-[#0B0B0D]/60 space-y-3"
+                  className="p-4 border border-[#F6F1F8]/10 bg-[#14091E]/60 space-y-3"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs text-[#D4AF6A]">
+                    <span className="font-mono text-xs text-[#F3BF48]">
                       Tier 0{idx + 1}
                       {typeof tier.soldCount === 'number' && tier.soldCount > 0
                         ? ` · ${tier.soldCount} sold`
@@ -478,7 +473,7 @@ export function EventEditorModal({
                         type="button"
                         onClick={() => removeTier(idx)}
                         aria-label={`Remove tier ${idx + 1}`}
-                        className="text-[#A39E93] hover:text-[#D16B6B] transition-colors cursor-pointer"
+                        className="text-[#B8A9C7] hover:text-[#FF6B8B] transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -487,48 +482,48 @@ export function EventEditorModal({
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                     <div className="sm:col-span-5">
-                      <label className="block text-[11px] text-[#6E6A61] mb-1">Name</label>
+                      <label className="block text-[11px] text-[#9582AA] mb-1">Name</label>
                       <input
                         type="text"
                         value={tier.name}
                         onChange={(e) => updateTier(idx, 'name', e.target.value)}
                         placeholder="General Kite Pass"
-                        className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-xs text-[#F4EFE6]"
+                        className="w-full bg-[#281035] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
                       />
                       {errors[`tier_${idx}_name`] && (
-                        <p className="text-[11px] text-[#D16B6B] mt-1">{errors[`tier_${idx}_name`]}</p>
+                        <p className="text-[11px] text-[#FF6B8B] mt-1">{errors[`tier_${idx}_name`]}</p>
                       )}
                     </div>
                     <div className="sm:col-span-3">
-                      <label className="block text-[11px] text-[#6E6A61] mb-1">Price (INR)</label>
+                      <label className="block text-[11px] text-[#9582AA] mb-1">Price (INR)</label>
                       <input
                         type="number"
                         min={0}
                         step={1}
                         value={tier.price}
                         onChange={(e) => updateTier(idx, 'price', e.target.value)}
-                        className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-xs font-mono text-[#F4EFE6]"
+                        className="w-full bg-[#281035] border border-[#F6F1F8]/15 px-3 py-2 text-xs font-mono text-[#F6F1F8]"
                       />
                       {errors[`tier_${idx}_price`] && (
-                        <p className="text-[11px] text-[#D16B6B] mt-1">{errors[`tier_${idx}_price`]}</p>
+                        <p className="text-[11px] text-[#FF6B8B] mt-1">{errors[`tier_${idx}_price`]}</p>
                       )}
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] text-[#6E6A61] mb-1">Capacity</label>
+                      <label className="block text-[11px] text-[#9582AA] mb-1">Capacity</label>
                       <input
                         type="number"
                         min={Math.max(1, tier.soldCount ?? 0)}
                         step={1}
                         value={tier.capacity}
                         onChange={(e) => updateTier(idx, 'capacity', e.target.value)}
-                        className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-xs font-mono text-[#F4EFE6]"
+                        className="w-full bg-[#281035] border border-[#F6F1F8]/15 px-3 py-2 text-xs font-mono text-[#F6F1F8]"
                       />
                       {errors[`tier_${idx}_capacity`] && (
-                        <p className="text-[11px] text-[#D16B6B] mt-1">{errors[`tier_${idx}_capacity`]}</p>
+                        <p className="text-[11px] text-[#FF6B8B] mt-1">{errors[`tier_${idx}_capacity`]}</p>
                       )}
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] text-[#6E6A61] mb-1">Max/Order</label>
+                      <label className="block text-[11px] text-[#9582AA] mb-1">Max/Order</label>
                       <input
                         type="number"
                         min={1}
@@ -536,21 +531,24 @@ export function EventEditorModal({
                         step={1}
                         value={tier.maxPerOrder}
                         onChange={(e) => updateTier(idx, 'maxPerOrder', e.target.value)}
-                        className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-xs font-mono text-[#F4EFE6]"
+                        className="w-full bg-[#281035] border border-[#F6F1F8]/15 px-3 py-2 text-xs font-mono text-[#F6F1F8]"
                       />
                       {errors[`tier_${idx}_max`] && (
-                        <p className="text-[11px] text-[#D16B6B] mt-1">{errors[`tier_${idx}_max`]}</p>
+                        <p className="text-[11px] text-[#FF6B8B] mt-1">{errors[`tier_${idx}_max`]}</p>
                       )}
                     </div>
                     <div className="sm:col-span-12">
-                      <label className="block text-[11px] text-[#6E6A61] mb-1">Tier Note</label>
+                      <label className="block text-[11px] text-[#9582AA] mb-1">Tier Note</label>
                       <input
                         type="text"
                         value={tier.description}
                         onChange={(e) => updateTier(idx, 'description', e.target.value)}
                         placeholder="Seat view and hospitality included"
-                        className="w-full bg-[#121216] border border-[#F4EFE6]/15 px-3 py-2 text-xs text-[#F4EFE6]"
+                        className="w-full bg-[#281035] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
                       />
+                      {errors[`tier_${idx}_description`] && (
+                        <p className="text-[11px] text-[#FF6B8B] mt-1">{errors[`tier_${idx}_description`]}</p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -559,23 +557,23 @@ export function EventEditorModal({
           </div>
 
           {saveError && (
-            <p role="alert" className="text-xs text-[#D16B6B] bg-[#D16B6B]/10 border border-[#D16B6B]/30 px-3.5 py-2.5">
+            <p role="alert" className="text-xs text-[#FF6B8B] bg-[#FF6B8B]/10 border border-[#FF6B8B]/30 px-3.5 py-2.5">
               {saveError}
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#F4EFE6]/10">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#F6F1F8]/10">
             <button
               type="button"
               onClick={onClose}
-              className="border border-[#F4EFE6]/20 px-5 py-2.5 text-xs font-medium text-[#F4EFE6] hover:border-[#F4EFE6]/40 cursor-pointer"
+              className="border border-[#F6F1F8]/20 px-5 py-2.5 text-xs font-medium text-[#F6F1F8] hover:border-[#F6F1F8]/40 cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-xs font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
+              className="bg-[#F3BF48] text-[#14091E] px-6 py-2.5 text-xs font-semibold hover:bg-[#F8D477] disabled:opacity-60 transition-colors cursor-pointer"
             >
               {saving ? 'Saving…' : existingEvent ? 'Save Changes' : 'Publish Listing'}
             </button>

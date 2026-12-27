@@ -15,8 +15,8 @@ export function PassQrCode({ value, size = 148 }: PassQrCodeProps) {
       margin: 1,
       width: size * 2,
       color: {
-        dark: '#0B0B0D',
-        light: '#F4EFE6',
+        dark: '#14091E',
+        light: '#F6F1F8',
       },
     })
       .then((url) => {
@@ -33,7 +33,7 @@ export function PassQrCode({ value, size = 148 }: PassQrCodeProps) {
   if (!dataUrl) {
     return (
       <div
-        className="bg-[#F4EFE6] flex items-center justify-center text-[#0B0B0D] font-mono text-xs p-2 text-center"
+        className="bg-[#F6F1F8] flex items-center justify-center text-[#14091E] font-mono text-xs p-2 text-center"
         style={{ width: size, height: size }}
         aria-label={`Pass code ${value}`}
       >
@@ -44,7 +44,7 @@ export function PassQrCode({ value, size = 148 }: PassQrCodeProps) {
 
   return (
     <div
-      className="bg-[#F4EFE6] p-2 inline-flex items-center justify-center shrink-0"
+      className="bg-[#F6F1F8] p-2 inline-flex items-center justify-center shrink-0"
       style={{ width: size + 16, height: size + 16 }}
     >
       <img

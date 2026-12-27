@@ -1,27 +1,33 @@
 @import "tailwindcss";
 
 @theme {
-  --color-obsidian: #0B0B0D;
-  --color-charcoal: #121216;
-  --color-onyx: #18181E;
-  --color-alabaster: #F4EFE6;
-  --color-stone-muted: #A39E93;
-  --color-stone-subtle: #6E6A61;
-  --color-champagne: #D4AF6A;
-  --color-champagne-hover: #E2C48A;
-  --color-sage: #7FB08E;
-  --color-amber-warn: #D9A441;
-  --color-crimson-soft: #D16B6B;
+  /* JASHNIKA EVENTS PRD v1.0 Brand Tokens */
+  --color-obsidian: #14091E;
+  --color-charcoal: #281035;
+  --color-onyx: #311542;
+  --color-plum-deep: #14091E;
+  --color-plum-mid: #281035;
+  --color-magenta: #E00087;
+  --color-magenta-hover: #F51D9E;
+  --color-violet: #8E24DB;
+  --color-alabaster: #F6F1F8;
+  --color-stone-muted: #B8A9C7;
+  --color-stone-subtle: #8B7A9E;
+  --color-champagne: #F3BF48;
+  --color-champagne-hover: #F8D477;
+  --color-sage: #5CD69C;
+  --color-amber-warn: #F3BF48;
+  --color-crimson-soft: #FF6B8B;
 
-  --font-display: "Cormorant Garamond", Georgia, serif;
-  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-display: "Manrope", "Inter", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", "Manrope", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   html {
-    background-color: #0B0B0D;
-    color: #F4EFE6;
+    background-color: #14091E;
+    color: #F6F1F8;
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     color-scheme: dark;
@@ -30,8 +36,8 @@
   }
 
   body {
-    background-color: #0B0B0D;
-    color: #F4EFE6;
+    background-color: #14091E;
+    color: #F6F1F8;
     overflow-x: hidden;
     min-height: 100vh;
   }
@@ -42,12 +48,12 @@
   }
 
   ::selection {
-    background-color: rgba(212, 175, 106, 0.28);
-    color: #F4EFE6;
+    background-color: rgba(224, 0, 135, 0.35);
+    color: #FFFFFF;
   }
 
   :focus-visible {
-    outline: 1.5px solid #D4AF6A;
+    outline: 2px solid #F3BF48;
     outline-offset: 2px;
   }
 }
@@ -66,7 +72,7 @@
 @keyframes jashnika-glow-drift {
   0%, 100% {
     background-position: 70% 30%;
-    opacity: 0.9;
+    opacity: 0.92;
   }
   50% {
     background-position: 35% 55%;
@@ -147,8 +153,9 @@
 
 .jashnika-hero-glow {
   background:
-    radial-gradient(ellipse 60% 52% at 72% 35%, rgba(212, 175, 106, 0.14), transparent 72%),
-    radial-gradient(ellipse 40% 40% at 15% 80%, rgba(212, 175, 106, 0.06), transparent 68%);
+    radial-gradient(ellipse 62% 52% at 75% 28%, rgba(224, 0, 135, 0.24), transparent 72%),
+    radial-gradient(ellipse 50% 48% at 18% 82%, rgba(142, 36, 219, 0.22), transparent 68%),
+    radial-gradient(ellipse 35% 35% at 50% 10%, rgba(243, 191, 72, 0.10), transparent 65%);
   background-size: 140% 140%;
   animation: jashnika-glow-drift 14s ease-in-out infinite;
 }
@@ -162,18 +169,20 @@
   left: 12%;
   right: 12%;
   height: 2px;
-  background: linear-gradient(90deg, transparent, #D4AF6A, #F4EFE6, #D4AF6A, transparent);
-  box-shadow: 0 0 12px rgba(212, 175, 106, 0.85);
+  background: linear-gradient(90deg, transparent, #E00087, #F3BF48, #8E24DB, transparent);
+  box-shadow: 0 0 12px rgba(224, 0, 135, 0.85);
   animation: jashnika-scan 2.4s ease-in-out infinite;
   pointer-events: none;
 }
 
-.jashnika-btn-gold {
+.jashnika-btn-gold,
+.jashnika-btn-magenta {
   position: relative;
   overflow: hidden;
 }
 
-.jashnika-btn-gold::after {
+.jashnika-btn-gold::after,
+.jashnika-btn-magenta::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -182,7 +191,8 @@
   pointer-events: none;
 }
 
-.jashnika-btn-gold:hover::after {
+.jashnika-btn-gold:hover::after,
+.jashnika-btn-magenta:hover::after {
   animation: jashnika-shimmer 0.85s ease;
 }
 
@@ -325,7 +335,7 @@
     position: fixed;
     inset: 0;
     background: #ffffff !important;
-    color: #0b0b0d !important;
+    color: #14091E !important;
     padding: 32px !important;
     border: none !important;
     box-shadow: none !important;
