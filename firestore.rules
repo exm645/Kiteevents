@@ -603,6 +603,21 @@ service cloud.firestore {
       return isAdmin() || ex.organizerId == request.auth.uid || isStaffWithPerm('checkin.manage');
     }
 
+    function isBookingCancelRestoreValid(bookingId, ex) {
+      let evP = eventPath(ex.eventId);
+      let tP = tierPath(ex.eventId, ex.tierId);
+      return exists(evP)
+        && exists(tP)
+        && isBookingRestoreRefsValid(
+          bookingId,
+          ex.quantity,
+          get(evP).data,
+          get(tP).data,
+          getAfter(evP).data,
+          getAfter(tP).data
+        );
+    }
+
     function isValidSlotCheckIn(ex, inc, changed) {
       let prev = ex.get('checkedInSlots', []);
       let next = inc.checkedInSlots;
@@ -610,7 +625,7 @@ service cloud.firestore {
         && 'checkedInSlots' in changed
         && changed.hasOnly(['checkedInSlots', 'status', 'checkedInAt', 'updatedAt'])
         && canCheckInBooking(ex)
-        && next is list
+        && isValidCheckedInSlots(next, ex.quantity)
         && next.size() > prev.size()
         && (prev.size() == 0 || next.hasAll(prev))
         && (
@@ -627,26 +642,18 @@ service cloud.firestore {
         && 'checkedInSlots' in changed
         && changed.hasOnly(['checkedInSlots', 'status', 'checkedInAt', 'updatedAt'])
         && canCheckInBooking(ex)
-        && next is list
+        && isValidCheckedInSlots(next, ex.quantity)
         && next.size() < prev.size()
-        && prev.hasAll(next)
+        && (next.size() == 0 || prev.hasAll(next))
         && inc.status == 'confirmed'
         && inc.checkedInAt == null;
     }
 
     function isValidBookingUpdate(bookingId, ex, inc) {
       let changed = inc.diff(ex).affectedKeys();
-      return isValidBooking(inc)
-        && inc.bookingCode == ex.bookingCode
-        && inc.eventId == ex.eventId
-        && inc.organizerId == ex.organizerId
-        && inc.attendeeUid == ex.attendeeUid
-        && inc.tierId == ex.tierId
-        && inc.quantity == ex.quantity
-        && inc.unitPrice == ex.unitPrice
-        && inc.totalAmount == ex.totalAmount
-        && inc.createdAt == ex.createdAt
-        && inc.updatedAt == request.time
+      return inc.updatedAt == request.time
+        && (!('refundNote' in changed) || (inc.refundNote is string && inc.refundNote.size() <= 300))
+        && (!('paymentStatus' in changed) || inc.paymentStatus == 'refunded')
         && (
           // Action 2: Admin / owner / check-in staff checks in confirmed attendee (whole booking)
           (
@@ -680,16 +687,7 @@ service cloud.firestore {
             && inc.refundAmount == ex.totalAmount
             && inc.cancelledBy == 'attendee'
             && changed.hasOnly(['status', 'refundStatus', 'refundAmount', 'cancelledBy', 'updatedAt'])
-            && exists(eventPath(ex.eventId))
-            && exists(tierPath(ex.eventId, ex.tierId))
-            && isBookingRestoreRefsValid(
-              bookingId,
-              ex.quantity,
-              get(eventPath(ex.eventId)).data,
-              get(tierPath(ex.eventId, ex.tierId)).data,
-              getAfter(eventPath(ex.eventId)).data,
-              getAfter(tierPath(ex.eventId, ex.tierId)).data
-            )
+            && isBookingCancelRestoreValid(bookingId, ex)
           )
           // Action 3: Admin / owner / refunds.process staff cancels confirmed reservation & refunds
           || (
@@ -699,19 +697,9 @@ service cloud.firestore {
             && inc.refundAmount == ex.totalAmount
             && inc.refundedAt == request.time
             && inc.cancelledBy in ['organizer', 'admin']
-            && (!('paymentStatus' in changed) || inc.paymentStatus == 'refunded')
             && changed.hasOnly(['status', 'refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'cancelledBy', 'updatedAt'])
             && (isAdmin() || ex.organizerId == request.auth.uid || isStaffWithPerm('refunds.process'))
-            && exists(eventPath(ex.eventId))
-            && exists(tierPath(ex.eventId, ex.tierId))
-            && isBookingRestoreRefsValid(
-              bookingId,
-              ex.quantity,
-              get(eventPath(ex.eventId)).data,
-              get(tierPath(ex.eventId, ex.tierId)).data,
-              getAfter(eventPath(ex.eventId)).data,
-              getAfter(tierPath(ex.eventId, ex.tierId)).data
-            )
+            && isBookingCancelRestoreValid(bookingId, ex)
           )
           // Action 4: Admin / owner / refunds.process staff marks refund completed
           || (
@@ -721,7 +709,6 @@ service cloud.firestore {
             && inc.refundStatus == 'refunded'
             && inc.refundAmount == ex.totalAmount
             && inc.refundedAt == request.time
-            && (!('paymentStatus' in changed) || inc.paymentStatus == 'refunded')
             && changed.hasOnly(['refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'updatedAt'])
             && (isAdmin() || ex.organizerId == request.auth.uid || isStaffWithPerm('refunds.process'))
           )
@@ -737,7 +724,7 @@ service cloud.firestore {
 
     function isEventCancelUpdateValid(eventId, evBefore, evAfter, bkgBefore, bkgAfter) {
       return bkgBefore.eventId == eventId
-        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid || isAdmin())
+        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid || isAdmin() || isStaffWithPerm('refunds.process'))
         && bkgBefore.status == 'confirmed'
         && bkgAfter.status == 'cancelled'
         && (evBefore.totalSold - evAfter.totalSold) == bkgBefore.quantity;
@@ -760,7 +747,7 @@ service cloud.firestore {
     function isTierCancelUpdateValid(eventId, tierId, evBefore, tierBefore, tierAfter, bkgBefore, bkgAfter) {
       return bkgBefore.eventId == eventId
         && bkgBefore.tierId == tierId
-        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid || isAdmin())
+        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid || isAdmin() || isStaffWithPerm('refunds.process'))
         && bkgBefore.status == 'confirmed'
         && bkgAfter.status == 'cancelled'
         && (tierBefore.soldCount - tierAfter.soldCount) == bkgBefore.quantity;
