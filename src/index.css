@@ -426,6 +426,12 @@ select {
   animation: jashnika-swipe-pulse 2.2s ease-in-out infinite;
 }
 
+/* Defer off-screen layout/paint for superfast initial FCP/LCP */
+.atelier-cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
+}
+
 /* ---------- Reduced Motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

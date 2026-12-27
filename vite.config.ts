@@ -46,7 +46,7 @@ export default defineConfig(({ command }) => {
           name: 'JASHNIKA EVENTS',
           short_name: 'Jashnika',
           description:
-            'Experiences worth celebrating — Jaipur, India. Kite Festival 2027 (details TBA), royal weddings, birthdays, farewell & friends nights.',
+            'Experiences worth celebrating — Jaipur, India. Discover live festivals, royal weddings, concerts, birthdays, farewell & private celebrations.',
           theme_color: '#0B0A09',
           background_color: '#0B0A09',
           display: 'standalone',
@@ -75,11 +75,20 @@ export default defineConfig(({ command }) => {
           ],
         },
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/node_modules/**/*', 'src/assets/**/*'],
           navigateFallback,
-          navigateFallbackDenylist: [/^\/api/],
+          navigateFallbackDenylist: [
+            /^\/api/,
+            /\/sw\.js$/,
+            /\/robots\.txt$/,
+            /\/sitemap\.xml$/,
+            /\/manifest\.webmanifest$/,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -115,7 +124,7 @@ export default defineConfig(({ command }) => {
               options: {
                 cacheName: 'jashnika-event-images',
                 expiration: {
-                  maxEntries: 40,
+                  maxEntries: 60,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {
@@ -141,11 +150,23 @@ export default defineConfig(({ command }) => {
       target: 'es2020',
       cssCodeSplit: true,
       chunkSizeWarningLimit: 700,
+      modulePreload: {
+        // Keep lazy-only chunks (Google Maps wrapper & QR encoder/scanner) off the critical initial load path
+        resolveDependencies(_filename, deps) {
+          return deps.filter((dep) => !dep.includes('maps-vendor') && !dep.includes('qr-vendor'));
+        },
+      },
       rollupOptions: {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return undefined;
-            if (id.includes('firebase')) return 'firebase-vendor';
+            if (id.includes('@firebase/firestore') || id.includes('firebase/firestore')) {
+              return 'firebase-firestore';
+            }
+            if (id.includes('@firebase/auth') || id.includes('firebase/auth')) {
+              return 'firebase-auth';
+            }
+            if (id.includes('firebase')) return 'firebase-core';
             if (id.includes('@vis.gl/react-google-maps')) return 'maps-vendor';
             if (id.includes('jsqr') || id.includes('qrcode')) return 'qr-vendor';
             if (id.includes('lucide-react')) return 'icons-vendor';

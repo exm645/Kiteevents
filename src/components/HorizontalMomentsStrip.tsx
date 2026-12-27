@@ -79,7 +79,7 @@ export function HorizontalMomentsStrip({
   return (
     <section
       aria-label={`${galleryTitle} celebration gallery`}
-      className="border-b border-[#FAF5EE]/10 bg-[#0E0C0A]/75 py-16 md:py-24 overflow-x-clip"
+      className="atelier-cv-auto border-b border-[#FAF5EE]/10 bg-[#0E0C0A]/75 py-16 md:py-24 overflow-x-clip"
     >
       <div className="max-w-[1440px] mx-auto px-5 md:px-10">
         <Reveal>

@@ -89,6 +89,9 @@ const LegalPolicyView = lazy(() =>
 const DigitalPassModal = lazy(() =>
   import('./components/DigitalPassModal').then((mod) => ({ default: mod.DigitalPassModal }))
 );
+const LoginPanelModal = lazy(() =>
+  import('./components/LoginPanelModal').then((mod) => ({ default: mod.LoginPanelModal }))
+);
 
 const CATALOG_CACHE_KEY = 'jashnika_catalog_cache_v1';
 
@@ -168,6 +171,8 @@ function JashnikaApp() {
   const [programAlreadySeeded, setProgramAlreadySeeded] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [signInError, setSignInError] = useState('');
+  const [loginPanelOpen, setLoginPanelOpen] = useState(false);
+  const [loginPanelMode, setLoginPanelMode] = useState<'guest' | 'admin'>('guest');
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const [openScannerOnLoad, setOpenScannerOnLoad] = useState(false);
 
@@ -348,10 +353,14 @@ function JashnikaApp() {
     }
     if (activeView === 'tickets') {
       void loadMyBookings(user.uid);
-    } else if (activeView === 'organizer') {
+    } else if (activeView === 'organizer' && isStaff) {
       void loadOrganizerData(user.uid);
+    } else if (activeView === 'organizer' && !isStaff) {
+      setOrganizerEvents([]);
+      setOrganizerBookings([]);
+      setQueries([]);
     }
-  }, [authReady, user, activeView, catalogLoading, catalogError, cloudEvents, previewBundle.events, loadMyBookings, loadOrganizerData]);
+  }, [authReady, user, isStaff, activeView, catalogLoading, catalogError, cloudEvents, previewBundle.events, loadMyBookings, loadOrganizerData]);
 
   // Live tier subscription only when viewing a resolved cloud event detail
   const resolvedEventId = selectedEvent?.id ?? null;
@@ -452,11 +461,18 @@ function JashnikaApp() {
     [syncHash, policySlug]
   );
 
+  const openLoginPanel = useCallback((mode: 'guest' | 'admin' = 'guest') => {
+    setSignInError('');
+    setLoginPanelMode(mode);
+    setLoginPanelOpen(true);
+  }, []);
+
   const handleSignIn = useCallback(async () => {
     setSignInError('');
     try {
       const signedUser = await signInWithGoogle();
       if (signedUser) {
+        setLoginPanelOpen(false);
         notify(`Welcome to ${BRAND_NAME}, ${signedUser.displayName?.split(' ')[0] || 'Guest'}.`, 'success');
       }
     } catch (err) {
@@ -888,13 +904,14 @@ function JashnikaApp() {
       <Header
         activeView={activeView}
         user={user}
+        isStaff={isStaff}
         signingIn={signingIn}
         onNavigate={handleNavigate}
-        onSignIn={handleSignIn}
+        onOpenLogin={() => openLoginPanel('guest')}
         onSignOut={handleSignOut}
       />
 
-      {signInError && (
+      {signInError && !loginPanelOpen && (
         <div
           role="alert"
           className="bg-[#2B1419] border-b border-[#F26D7D]/40 text-[#FAF5EE]"
@@ -941,6 +958,7 @@ function JashnikaApp() {
               loading={catalogLoading}
               isPreviewCatalog={isPreviewCatalog}
               isAuthenticated={Boolean(user)}
+              isStaff={isStaff}
               signingIn={signingIn}
               filters={filters}
               onFiltersChange={setFilters}
@@ -952,7 +970,7 @@ function JashnikaApp() {
                 handleNavigate('organizer');
               }}
               onOpenTickets={() => handleNavigate('tickets')}
-              onSignIn={handleSignIn}
+              onSignIn={() => openLoginPanel('guest')}
               onSubmitQuery={handleSubmitQuery}
             />
           )}
@@ -1157,20 +1175,33 @@ function JashnikaApp() {
               >
                 Map &amp; Query
               </button>
-              <button
-                type="button"
-                onClick={() => handleNavigate('tickets')}
-                className="hover:text-[#FAF5EE] transition-colors cursor-pointer"
-              >
-                My Passes
-              </button>
-              <button
-                type="button"
-                onClick={() => handleNavigate('organizer')}
-                className="hover:text-[#FAF5EE] transition-colors cursor-pointer"
-              >
-                Organizer
-              </button>
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('tickets')}
+                  className="hover:text-[#FAF5EE] transition-colors cursor-pointer"
+                >
+                  My Passes
+                </button>
+              )}
+              {user && isStaff && (
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('organizer')}
+                  className="hover:text-[#FAF5EE] transition-colors cursor-pointer"
+                >
+                  Organizer
+                </button>
+              )}
+              {!user && (
+                <button
+                  type="button"
+                  onClick={() => openLoginPanel('guest')}
+                  className="hover:text-[#E9B95C] transition-colors cursor-pointer"
+                >
+                  Sign In
+                </button>
+              )}
               <PWAInstallButton variant="footer" />
             </div>
           </div>
@@ -1217,6 +1248,24 @@ function JashnikaApp() {
       </footer>
 
       <OfflineIndicator />
+
+      {loginPanelOpen && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center">
+              <p className="font-mono text-xs text-[#E9B95C] tracking-[0.16em]">Loading Sign-In…</p>
+            </div>
+          }
+        >
+          <LoginPanelModal
+            initialMode={loginPanelMode}
+            signingIn={signingIn}
+            error={signInError}
+            onClose={() => setLoginPanelOpen(false)}
+            onSignInGoogle={() => void handleSignIn()}
+          />
+        </Suspense>
+      )}
 
       {activePass && (
         <Suspense

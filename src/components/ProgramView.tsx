@@ -47,6 +47,7 @@ interface ProgramViewProps {
   loading: boolean;
   isPreviewCatalog: boolean;
   isAuthenticated: boolean;
+  isStaff: boolean;
   signingIn: boolean;
   filters: EventFilters;
   onFiltersChange: (next: EventFilters) => void;
@@ -129,6 +130,8 @@ export function ProgramView({
   events,
   loading,
   isPreviewCatalog,
+  isAuthenticated,
+  isStaff,
   filters,
   onFiltersChange,
   onSelectEvent,
@@ -136,6 +139,7 @@ export function ProgramView({
   onOpenPartners,
   onOpenScanner,
   onOpenTickets,
+  onSignIn,
   onSubmitQuery,
 }: ProgramViewProps) {
   const cities = useMemo(() => extractUniqueCities(events), [events]);
@@ -346,13 +350,17 @@ export function ProgramView({
             </span>
           </div>
           {isPreviewCatalog ? (
-            <button
-              type="button"
-              onClick={onOpenOrganizer}
-              className="text-[#E9B95C] hover:text-[#F4CB78] underline underline-offset-4 transition-colors cursor-pointer"
-            >
-              Preview catalog · Manage in Organizer Console
-            </button>
+            isStaff ? (
+              <button
+                type="button"
+                onClick={onOpenOrganizer}
+                className="text-[#E9B95C] hover:text-[#F4CB78] underline underline-offset-4 transition-colors cursor-pointer"
+              >
+                Preview catalog · Manage in Organizer Console
+              </button>
+            ) : (
+              <span className="font-mono text-[#E9B95C]">Preview catalog · Enquiries open</span>
+            )
           ) : (
             <span className="font-mono text-[#4CC38A]">
               {events.length > 0 ? 'Live public pricing enabled' : 'Accepting enquiries'}
@@ -648,7 +656,7 @@ export function ProgramView({
 
       {/* Dynamic Event Calendar */}
       {calendarEvents.length > 0 && (
-        <section id="calendar" className="border-t border-[#FAF5EE]/10 bg-[#0E0C0A]">
+        <section id="calendar" className="atelier-cv-auto border-t border-[#FAF5EE]/10 bg-[#0E0C0A]">
           <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-14 md:py-20">
             <Reveal>
               <SectionHeading
@@ -678,7 +686,7 @@ export function ProgramView({
       )}
 
       {/* Evergreen Commercial Partnerships CTA Band */}
-      <section className="max-w-[1440px] mx-auto px-5 md:px-10 pt-16 md:pt-24">
+      <section className="atelier-cv-auto max-w-[1440px] mx-auto px-5 md:px-10 pt-16 md:pt-24">
         <Reveal variant="scale">
           <div className="rounded-3xl border border-[#D93860]/35 bg-[#141210]/90 backdrop-blur-xl p-8 sm:p-12 lg:p-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.45)]">
             <div
@@ -718,7 +726,7 @@ export function ProgramView({
       </section>
 
       {/* Evergreen Jaipur City Hub Map & Live Query Desk */}
-      <section id="venue-query" className="max-w-[1440px] mx-auto px-5 md:px-10 py-16 md:py-24 border-b border-[#FAF5EE]/10 space-y-16">
+      <section id="venue-query" className="atelier-cv-auto max-w-[1440px] mx-auto px-5 md:px-10 py-16 md:py-24 border-b border-[#FAF5EE]/10 space-y-16">
         <Reveal>
           <div className="space-y-6">
             <SectionHeading
@@ -752,7 +760,7 @@ export function ProgramView({
       </section>
 
       {/* Evergreen Standards & Leadership Spotlight */}
-      <section className="max-w-[1440px] mx-auto px-5 md:px-10 py-16 md:py-24">
+      <section className="atelier-cv-auto max-w-[1440px] mx-auto px-5 md:px-10 py-16 md:py-24">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pb-16 md:pb-20 mb-16 md:mb-20 border-b border-[#FAF5EE]/10">
           {HOUSE_STANDARDS.map((item, idx) => (
             <Reveal key={item.index} delayMs={idx * 90} variant="up">
@@ -785,24 +793,42 @@ export function ProgramView({
                 Jaipur deserves a celebration that feels effortless.”
               </blockquote>
               <p className="text-sm text-[#B8ADA0] leading-[1.75] mb-7 max-w-[46ch]">
-                Manage events, scan guest QR passes live, handle refunds, and reply to incoming
-                customer &amp; partner enquiries directly inside the {BRAND_NAME} Organizer Console.
+                {isStaff
+                  ? `Manage events, scan guest QR passes live, handle refunds, and reply to incoming enquiries directly inside the ${BRAND_NAME} Organizer Console.`
+                  : isAuthenticated
+                    ? `Access your booked QR passes, check event updates, or reach our ${DEFAULT_CITY} desk anytime.`
+                    : `Every celebration is produced with transparent pricing, QR-verified entry, and direct founder support across ${DEFAULT_CITY}.`}
               </p>
               <div className="flex flex-wrap items-center gap-3">
-                <AtelierButton variant="gold-outline" size="md" onClick={onOpenOrganizer}>
-                  Open Organizer Console
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </AtelierButton>
-                {onOpenScanner && (
-                  <AtelierButton variant="primary" size="md" onClick={onOpenScanner}>
-                    <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
-                    Scan QR Pass
-                  </AtelierButton>
+                {isStaff && (
+                  <>
+                    <AtelierButton variant="gold-outline" size="md" onClick={onOpenOrganizer}>
+                      Open Organizer Console
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </AtelierButton>
+                    {onOpenScanner && (
+                      <AtelierButton variant="primary" size="md" onClick={onOpenScanner}>
+                        <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                        Scan QR Pass
+                      </AtelierButton>
+                    )}
+                  </>
                 )}
-                {onOpenTickets && (
+                {isAuthenticated && onOpenTickets && (
                   <AtelierButton variant="outline" size="md" onClick={onOpenTickets}>
                     My Passes &amp; Refunds
                   </AtelierButton>
+                )}
+                {!isAuthenticated && (
+                  <>
+                    <AtelierButton variant="primary" size="md" onClick={() => scrollToSection('venue-query')}>
+                      Send Enquiry
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </AtelierButton>
+                    <AtelierButton variant="gold-outline" size="md" onClick={onSignIn}>
+                      Sign In
+                    </AtelierButton>
+                  </>
                 )}
               </div>
             </div>

@@ -21,6 +21,7 @@ import {
   ExternalLink,
   Eye,
   Copy,
+  AlertCircle,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -266,26 +267,46 @@ export function OrganizerConsoleView({
   if (!user) {
     return (
       <section className="max-w-[1440px] mx-auto px-5 md:px-10 py-20 md:py-28">
-        <div className="max-w-xl mx-auto border border-[#FAF5EE]/12 bg-[#141210] p-8 md:p-12 text-center jashnika-reveal">
+        <div className="max-w-md mx-auto atelier-glass rounded-3xl p-8 md:p-10 text-center jashnika-reveal">
           <LayoutDashboard className="w-8 h-8 text-[#E9B95C] mx-auto mb-5" aria-hidden="true" />
           <p className="font-mono text-xs text-[#E9B95C] tracking-[0.16em] uppercase mb-3">
-            {BRAND_NAME} · Organizer Desk
+            {BRAND_NAME} · Restricted Access
           </p>
-          <h1 className="font-display text-3xl md:text-4xl text-[#FAF5EE] mb-3">
-            Sign in to open the Organizer Console
+          <h1 className="font-display text-3xl text-[#FAF5EE] mb-3">
+            Staff Sign-In Required
           </h1>
-          <p className="text-sm text-[#B8ADA0] leading-relaxed mb-8">
-            Publish {DEFAULT_CITY} events, scan guest QR passes live, cancel bookings &amp; issue
-            refunds, and manage customer inquiries. Organizer: {DEFAULT_ORGANIZER_NAME}.
+          <p className="text-sm text-[#B8ADA0] leading-relaxed mb-7">
+            This workspace is restricted to authorized {BRAND_NAME} staff accounts. Sign in with
+            your verified staff Google account to continue.
           </p>
           <button
             type="button"
             onClick={onSignIn}
             disabled={signingIn}
-            className="jashnika-btn-gold bg-[#E9B95C] text-[#0B0A09] px-7 py-3 text-sm font-semibold hover:bg-[#F4CB78] disabled:opacity-60 transition-colors cursor-pointer"
+            className="rounded-full bg-gradient-to-r from-[#E9B95C] to-[#F4CB78] text-[#0B0A09] px-7 py-3 text-sm font-semibold hover:brightness-105 disabled:opacity-60 transition-all cursor-pointer"
           >
             {signingIn ? 'Signing In…' : 'Sign In with Google'}
           </button>
+        </div>
+      </section>
+    );
+  }
+
+  if (!isStaff) {
+    return (
+      <section className="max-w-[1440px] mx-auto px-5 md:px-10 py-20 md:py-28">
+        <div className="max-w-md mx-auto atelier-glass rounded-3xl p-8 md:p-10 text-center jashnika-reveal">
+          <AlertCircle className="w-8 h-8 text-[#F26D7D] mx-auto mb-5" aria-hidden="true" />
+          <p className="font-mono text-xs text-[#F26D7D] tracking-[0.16em] uppercase mb-3">
+            Access Restricted
+          </p>
+          <h1 className="font-display text-3xl text-[#FAF5EE] mb-3">
+            Authorized Staff Only
+          </h1>
+          <p className="text-sm text-[#B8ADA0] leading-relaxed">
+            You are signed in as <span className="text-[#FAF5EE]">{user.email}</span>, which has
+            customer access. Organizer tools are only visible to verified staff accounts.
+          </p>
         </div>
       </section>
     );

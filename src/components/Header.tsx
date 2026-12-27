@@ -9,18 +9,20 @@ export type AppView = 'program' | 'detail' | 'partners' | 'tickets' | 'organizer
 interface HeaderProps {
   activeView: AppView;
   user: User | null;
+  isStaff: boolean;
   signingIn: boolean;
   onNavigate: (view: AppView, anchor?: string) => void;
-  onSignIn: () => void;
+  onOpenLogin: () => void;
   onSignOut: () => void;
 }
 
 export function Header({
   activeView,
   user,
+  isStaff,
   signingIn,
   onNavigate,
-  onSignIn,
+  onOpenLogin,
   onSignOut,
 }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -29,8 +31,8 @@ export function Header({
     { label: 'Events', view: 'program' },
     { label: 'Partners', view: 'partners' },
     { label: 'Venue & Query', view: 'program', anchor: 'venue-query' },
-    { label: 'My Passes', view: 'tickets' },
-    { label: 'Organizer', view: 'organizer' },
+    ...(user ? [{ label: 'My Passes', view: 'tickets' as const }] : []),
+    ...(user && isStaff ? [{ label: 'Organizer', view: 'organizer' as const }] : []),
   ];
 
   const handleNav = (view: AppView, anchor?: string) => {
@@ -42,7 +44,7 @@ export function Header({
   const logoSrc = `${import.meta.env.BASE_URL}logo-mark-192.png`;
 
   return (
-    <header className="sticky top-0 z-40 h-16 bg-[#0B0A09]/80 backdrop-blur-xl border-b border-[#FAF5EE]/10">
+    <header className="sticky top-0 z-40 h-16 bg-[#0B0A09]/85 backdrop-blur-xl border-b border-[#FAF5EE]/10">
       <div className="max-w-[1440px] mx-auto h-full px-5 md:px-10 flex items-center justify-between gap-4">
         {/* Zone 1: Brand emblem + wordmark + tagline */}
         <button
@@ -56,6 +58,7 @@ export function Header({
             alt={`${BRAND_NAME} logo`}
             width={36}
             height={36}
+            decoding="async"
             className="w-9 h-9 rounded-xl border border-[#E9B95C]/45 bg-[#141210] object-cover shrink-0 group-hover:border-[#E9B95C] group-hover:scale-105 transition-all duration-300"
           />
           <span className="flex flex-col items-start">
@@ -68,7 +71,7 @@ export function Header({
           </span>
         </button>
 
-        {/* Zone 2: Pill-framed frosted navigation */}
+        {/* Zone 2: Pill-framed frosted navigation (strictly role-scoped) */}
         <nav
           aria-label="Primary"
           className="hidden lg:flex items-center gap-1 rounded-full bg-[#141210]/85 border border-[#FAF5EE]/10 p-1 backdrop-blur-md"
@@ -94,7 +97,7 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: Install App + primary auth action */}
+        {/* Zone 3: Install App + clean Sign In / Account pill */}
         <div className="hidden lg:flex items-center gap-2.5 shrink-0">
           <PWAInstallButton variant="header" />
           {user ? (
@@ -104,17 +107,24 @@ export function Header({
               aria-label={`Sign out ${firstName}`}
               className="inline-flex items-center gap-2 rounded-full border border-[#FAF5EE]/20 bg-[#141210]/80 px-4 py-2 text-xs font-medium tracking-[0.04em] text-[#FAF5EE] hover:border-[#E9B95C] hover:text-[#E9B95C] transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
+              {isStaff && (
+                <span
+                  className="w-2 h-2 rounded-full bg-[#E9B95C] shrink-0"
+                  title="Verified staff account"
+                  aria-hidden="true"
+                />
+              )}
               <span className="max-w-[110px] truncate">{firstName}</span>
               <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </button>
           ) : (
             <button
               type="button"
-              onClick={onSignIn}
+              onClick={onOpenLogin}
               disabled={signingIn}
               className="jashnika-btn-magenta rounded-full bg-[#D93860] text-white px-5 py-2 text-xs font-semibold tracking-[0.04em] hover:bg-[#EC4A72] disabled:opacity-60 transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {signingIn ? 'Signing In…' : 'Join / Sign In'}
+              {signingIn ? 'Signing In…' : 'Sign In'}
             </button>
           )}
         </div>
@@ -158,6 +168,12 @@ export function Header({
                 }}
                 className="w-full rounded-full inline-flex items-center justify-center gap-2 border border-[#FAF5EE]/20 py-2.5 text-sm text-[#FAF5EE] hover:border-[#E9B95C] transition-colors cursor-pointer"
               >
+                {isStaff && (
+                  <span
+                    className="w-2 h-2 rounded-full bg-[#E9B95C] shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
                 <span>Sign Out ({firstName})</span>
                 <LogOut className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -166,12 +182,12 @@ export function Header({
                 type="button"
                 onClick={() => {
                   setMobileOpen(false);
-                  onSignIn();
+                  onOpenLogin();
                 }}
                 disabled={signingIn}
-                className="w-full rounded-full bg-[#D93860] text-white py-2.5 text-sm font-semibold hover:bg-[#EC4A72] transition-colors cursor-pointer"
+                className="w-full rounded-full bg-[#D93860] text-white py-2.5 text-sm font-semibold hover:bg-[#EC4A72] disabled:opacity-60 transition-colors cursor-pointer"
               >
-                {signingIn ? 'Signing In…' : 'Register / Sign In with Google'}
+                {signingIn ? 'Signing In…' : 'Sign In'}
               </button>
             )}
           </div>
