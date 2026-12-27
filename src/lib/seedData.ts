@@ -24,7 +24,7 @@ export const CURATED_PROGRAM: CuratedSeedItem[] = [
       artworkKey: 'kite',
       featured: true,
       summary:
-        'Flagship upcoming kite festival curated by JASHNIKA EVENTS (Narendra Singh Kajla & Sourabh Singh) in Jaipur. Final festival name, exact January 2027 date, venue, capacity, age policy, and ticket pricing are currently to be announced. Register your interest to receive the official launch update first.',
+        'Flagship upcoming kite festival curated by JASHNIKA EVENTS (Narendra Singh Kajla & Sourabh Singh Chouhan) in Jaipur. Final festival name, exact January 2027 date, venue, capacity, age policy, and ticket pricing are currently to be announced. Register your interest to receive the official launch update first.',
       programNotes:
         'Proposed experiences include a daytime kite-flying arena, family zone, curated food & beverage stalls, sunset transition, and evening DJ set. Final programme, safety guidelines, and entry/re-entry rules will be published only after official confirmation.',
       highlights: [

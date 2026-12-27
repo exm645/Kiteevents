@@ -15,11 +15,46 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
-    function isStaff() {
+    function isAdmin() {
       return isVerified() && (
         request.auth.token.get('admin', false) == true
-        || request.auth.token.get('role', '') in ['owner', 'admin', 'support', 'staff']
+        || request.auth.token.get('role', '') in ['owner', 'admin']
       );
+    }
+
+    function staffPath(uid) {
+      return /databases/$(database)/documents/staff/$(uid);
+    }
+
+    function isStaffDocActive(s) {
+      return s.get('active', false) == true;
+    }
+
+    function isStaffDocWithPerm(s, perm) {
+      return s.get('active', false) == true && (perm in s.get('permissions', []));
+    }
+
+    function isStaffDocWithAnyPerm(s, p1, p2) {
+      return s.get('active', false) == true
+        && (p1 in s.get('permissions', []) || p2 in s.get('permissions', []));
+    }
+
+    function isAuthorizedStaff() {
+      return isVerified()
+        && exists(staffPath(request.auth.uid))
+        && isStaffDocActive(get(staffPath(request.auth.uid)).data);
+    }
+
+    function isStaffWithPerm(perm) {
+      return isVerified()
+        && exists(staffPath(request.auth.uid))
+        && isStaffDocWithPerm(get(staffPath(request.auth.uid)).data, perm);
+    }
+
+    function isStaffWithAnyPerm(p1, p2) {
+      return isVerified()
+        && exists(staffPath(request.auth.uid))
+        && isStaffDocWithAnyPerm(get(staffPath(request.auth.uid)).data, p1, p2);
     }
 
     function incoming() {
@@ -42,19 +77,93 @@ service cloud.firestore {
       return email is string && email.size() >= 3 && email.size() <= 160 && email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
     }
 
+    function isValidHttpsOrEmpty(url) {
+      return url is string && (url == '' || (url.size() <= 500 && url.matches('^https://.*$')));
+    }
+
+    function isValidPhone(phone) {
+      return phone is string && phone.size() >= 7 && phone.size() <= 20 && phone.matches('^[+\\d\\s()\\-]+$');
+    }
+
     function isIntInRange(val, minVal, maxVal) {
       return val is int && val >= minVal && val <= maxVal;
+    }
+
+    function isNonBlankString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStaffPerms(perms) {
+      return perms is list
+        && perms.size() <= 9
+        && perms.hasOnly([
+          'events.view', 'events.manage', 'bookings.view', 'checkin.manage',
+          'queries.view', 'queries.reply', 'refunds.view', 'refunds.process', 'reports.view'
+        ]);
+    }
+
+    function isValidPolicyVersionMap(mapVal) {
+      return mapVal is map
+        && mapVal.size() <= 5
+        && mapVal.keys().hasOnly([
+          'terms', 'booking-policy', 'refund-policy', 'privacy', 'event-rules'
+        ])
+        && (!('terms' in mapVal) || (mapVal.terms is string && mapVal.terms.size() >= 1 && mapVal.terms.size() <= 20))
+        && (!('booking-policy' in mapVal) || (mapVal['booking-policy'] is string && mapVal['booking-policy'].size() >= 1 && mapVal['booking-policy'].size() <= 20))
+        && (!('refund-policy' in mapVal) || (mapVal['refund-policy'] is string && mapVal['refund-policy'].size() >= 1 && mapVal['refund-policy'].size() <= 20))
+        && (!('privacy' in mapVal) || (mapVal.privacy is string && mapVal.privacy.size() >= 1 && mapVal.privacy.size() <= 20))
+        && (!('event-rules' in mapVal) || (mapVal['event-rules'] is string && mapVal['event-rules'].size() >= 1 && mapVal['event-rules'].size() <= 20));
+    }
+
+    function isValidPolicySectionAt(sections, idx) {
+      return sections.size() <= idx
+        || (
+          sections[idx] is map
+          && sections[idx].keys().hasAll(['heading', 'paragraphs'])
+          && sections[idx].keys().hasOnly(['heading', 'paragraphs', 'bullets'])
+          && sections[idx].heading is string && sections[idx].heading.size() >= 1 && sections[idx].heading.size() <= 200
+          && sections[idx].paragraphs is list && sections[idx].paragraphs.size() <= 20
+          && (!('bullets' in sections[idx]) || (sections[idx].bullets is list && sections[idx].bullets.size() <= 25))
+        );
+    }
+
+    function isValidPolicySections(sections) {
+      return sections is list
+        && sections.size() >= 1
+        && sections.size() <= 20
+        && isValidPolicySectionAt(sections, 0)
+        && isValidPolicySectionAt(sections, 1)
+        && isValidPolicySectionAt(sections, 2)
+        && isValidPolicySectionAt(sections, 3)
+        && isValidPolicySectionAt(sections, 4);
     }
 
     // ---------- Entity Validation Blueprints ----------
     function isValidUser(data, uid) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoUrl', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoUrl', 'phone', 'role', 'accountStatus', 'createdAt', 'updatedAt'])
         && data.uid is string && data.uid == uid && isValidId(data.uid)
-        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isNonBlankString(data.displayName, 1, 100)
         && isValidEmail(data.email)
-        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
-        && data.role is string && data.role == 'member'
+        && (!('photoUrl' in data) || isValidHttpsOrEmpty(data.photoUrl))
+        && (!('phone' in data) || (data.phone is string && (data.phone == '' || isValidPhone(data.phone))))
+        && data.role is string && data.role in ['member', 'customer']
+        && (!('accountStatus' in data) || (data.accountStatus is string && data.accountStatus in ['active', 'deactivated']))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'title', 'active', 'permissions', 'assignedBy', 'assignedByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'title', 'active', 'permissions', 'assignedBy', 'assignedByEmail', 'createdAt', 'updatedAt'])
+        && data.uid == uid && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && isNonBlankString(data.displayName, 1, 100)
+        && isNonBlankString(data.title, 1, 80)
+        && data.active is bool
+        && isValidStaffPerms(data.permissions)
+        && isValidId(data.assignedBy)
+        && isValidEmail(data.assignedByEmail)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -88,25 +197,26 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'organizerId', 'organizerName', 'title', 'subtitle', 'category',
           'city', 'venue', 'dressCode', 'startAt', 'doorsAt', 'durationLabel',
-          'status', 'artworkKey', 'featured', 'summary', 'programNotes',
+          'status', 'statusNote', 'artworkKey', 'featured', 'summary', 'programNotes',
           'highlights', 'minPrice', 'totalCapacity', 'totalSold',
           'lastBookingId', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.organizerId)
-        && data.organizerName is string && data.organizerName.size() >= 1 && data.organizerName.size() <= 120
-        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && isNonBlankString(data.organizerName, 1, 120)
+        && isNonBlankString(data.title, 3, 120)
         && data.subtitle is string && data.subtitle.size() <= 200
         && data.category is string && data.category in ['concert', 'gala', 'cultural', 'festival', 'wedding', 'birthday', 'farewell', 'friends']
-        && data.city is string && data.city.size() >= 2 && data.city.size() <= 60
-        && data.venue is string && data.venue.size() >= 2 && data.venue.size() <= 120
+        && isNonBlankString(data.city, 2, 60)
+        && isNonBlankString(data.venue, 2, 120)
         && data.dressCode is string && data.dressCode.size() <= 80
         && data.startAt is string && data.startAt.size() >= 10 && data.startAt.size() <= 40
         && data.doorsAt is string && data.doorsAt.size() <= 40
         && data.durationLabel is string && data.durationLabel.size() <= 40
-        && data.status is string && data.status in ['draft', 'published', 'archived']
+        && data.status is string && data.status in ['draft', 'published', 'postponed', 'cancelled', 'archived']
+        && (!('statusNote' in data) || (data.statusNote is string && data.statusNote.size() <= 300))
         && data.artworkKey is string && data.artworkKey in ['symphony', 'candlelight', 'gala', 'sitar', 'opera', 'atrium', 'poster', 'kite', 'kite_terrace', 'kite_artisan', 'wedding', 'royal_mandap', 'luxury_banquet', 'birthday', 'vip_birthday', 'farewell', 'rooftop_stage', 'friends', 'sangeet']
         && data.featured is bool
-        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 1200
+        && isNonBlankString(data.summary, 10, 1200)
         && data.programNotes is string && data.programNotes.size() <= 2400
         && isValidHighlights(data.highlights)
         && isIntInRange(data.minPrice, 0, 10000000)
@@ -127,7 +237,7 @@ service cloud.firestore {
           'soldCount', 'maxPerOrder', 'sortOrder', 'lastBookingId'
         ])
         && data.eventId is string && data.eventId == eventId && isValidId(data.eventId)
-        && data.name is string && data.name.size() >= 2 && data.name.size() <= 60
+        && isNonBlankString(data.name, 2, 60)
         && data.description is string && data.description.size() <= 240
         && isIntInRange(data.price, 0, 10000000)
         && isIntInRange(data.capacity, 1, 100000)
@@ -149,50 +259,200 @@ service cloud.firestore {
           'bookingCode', 'eventId', 'eventTitle', 'eventVenue', 'eventCity',
           'eventStartAt', 'organizerId', 'attendeeUid', 'attendeeName',
           'attendeeEmail', 'tierId', 'tierName', 'quantity', 'unitPrice',
-          'subtotal', 'serviceFee', 'taxAmount', 'totalAmount', 'status',
-          'refundStatus', 'refundAmount', 'refundedAt', 'cancelledBy',
-          'createdAt', 'updatedAt', 'checkedInAt'
+          'subtotal', 'serviceFee', 'taxAmount', 'totalAmount', 'paymentStatus',
+          'paymentRef', 'consentId', 'status', 'refundStatus', 'refundAmount',
+          'refundNote', 'refundedAt', 'cancelledBy', 'createdAt', 'updatedAt', 'checkedInAt'
         ])
-        && data.bookingCode is string && data.bookingCode.size() == 13 && data.bookingCode.matches('^(VSP|JSK)-[A-Z0-9]{4}-[A-Z0-9]{4}$')
-        && isValidId(data.eventId)
+        && data.bookingCode is string && data.bookingCode.matches('^(VSP|JSK)-[A-Z0-9]{4}-[A-Z0-9]{4}$')
+        && data.eventId is string && data.eventId.size() <= 128
         && data.eventTitle is string && data.eventTitle.size() >= 1 && data.eventTitle.size() <= 120
         && data.eventVenue is string && data.eventVenue.size() >= 1 && data.eventVenue.size() <= 120
         && data.eventCity is string && data.eventCity.size() >= 1 && data.eventCity.size() <= 60
         && data.eventStartAt is string && data.eventStartAt.size() >= 10 && data.eventStartAt.size() <= 40
-        && isValidId(data.organizerId)
-        && isValidId(data.attendeeUid)
+        && data.organizerId is string && data.organizerId.size() <= 128
+        && data.attendeeUid is string && data.attendeeUid.size() <= 128
         && data.attendeeName is string && data.attendeeName.size() >= 2 && data.attendeeName.size() <= 100
-        && isValidEmail(data.attendeeEmail)
-        && isValidId(data.tierId)
+        && data.attendeeEmail is string && data.attendeeEmail.size() >= 3 && data.attendeeEmail.size() <= 160
+        && data.tierId is string && data.tierId.size() <= 128
         && data.tierName is string && data.tierName.size() >= 1 && data.tierName.size() <= 60
-        && isIntInRange(data.quantity, 1, 10)
-        && isIntInRange(data.unitPrice, 0, 10000000)
-        && isIntInRange(data.subtotal, 0, 100000000)
-        && isIntInRange(data.serviceFee, 0, 10000000)
-        && isIntInRange(data.taxAmount, 0, 30000000)
-        && isIntInRange(data.totalAmount, 0, 150000000)
-        && data.status is string && data.status in ['confirmed', 'checked_in', 'cancelled']
-        && (!('refundStatus' in data) || (data.refundStatus is string && data.refundStatus in ['none', 'requested', 'refunded']))
-        && (!('refundAmount' in data) || isIntInRange(data.refundAmount, 0, 150000000))
-        && (!('refundedAt' in data) || data.refundedAt == null || data.refundedAt is timestamp)
-        && (!('cancelledBy' in data) || (data.cancelledBy is string && data.cancelledBy in ['', 'attendee', 'organizer']))
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 10
+        && data.unitPrice is int && data.unitPrice >= 0 && data.unitPrice <= 10000000
+        && data.subtotal is int && data.subtotal >= 0 && data.subtotal <= 100000000
+        && data.serviceFee is int && data.serviceFee >= 0 && data.serviceFee <= 10000000
+        && data.taxAmount is int && data.taxAmount >= 0 && data.taxAmount <= 30000000
+        && data.totalAmount is int && data.totalAmount >= 0 && data.totalAmount <= 150000000
+        && data.get('paymentStatus', 'preview') in ['preview', 'pending', 'verified', 'failed', 'refunded']
+        && data.get('paymentRef', '') is string && data.get('paymentRef', '').size() <= 80
+        && data.get('consentId', '') is string && data.get('consentId', '').size() <= 128
+        && data.status in ['confirmed', 'checked_in', 'cancelled']
+        && data.get('refundStatus', 'none') in ['none', 'requested', 'refunded']
+        && data.get('refundAmount', 0) is int && data.get('refundAmount', 0) >= 0 && data.get('refundAmount', 0) <= 150000000
+        && data.get('refundNote', '') is string && data.get('refundNote', '').size() <= 300
+        && data.get('cancelledBy', '') in ['', 'attendee', 'organizer', 'admin']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
         && (data.checkedInAt == null || data.checkedInAt is timestamp);
     }
 
+    function isValidConsent(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'bookingId', 'bookingCode', 'eventId', 'eventTitle',
+          'policyVersions', 'termsAccepted', 'bookingPolicyAccepted',
+          'refundPolicyAccepted', 'privacyNoticeAccepted', 'eventRulesAccepted',
+          'marketingOptIn', 'acceptedAt', 'userAgent'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'bookingId', 'bookingCode', 'eventId', 'eventTitle',
+          'policyVersions', 'termsAccepted', 'bookingPolicyAccepted',
+          'refundPolicyAccepted', 'privacyNoticeAccepted', 'eventRulesAccepted',
+          'marketingOptIn', 'acceptedAt', 'userAgent'
+        ])
+        && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && isValidId(data.bookingId)
+        && data.bookingCode is string && data.bookingCode.size() == 13 && data.bookingCode.matches('^(VSP|JSK)-[A-Z0-9]{4}-[A-Z0-9]{4}$')
+        && isValidId(data.eventId)
+        && isNonBlankString(data.eventTitle, 1, 120)
+        && isValidPolicyVersionMap(data.policyVersions)
+        && data.termsAccepted == true
+        && data.bookingPolicyAccepted == true
+        && data.refundPolicyAccepted == true
+        && data.privacyNoticeAccepted == true
+        && data.eventRulesAccepted == true
+        && data.marketingOptIn is bool
+        && data.acceptedAt is timestamp
+        && data.userAgent is string && data.userAgent.size() <= 300;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'actorRole', 'action', 'entityType', 'entityId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorEmail', 'actorRole', 'action', 'entityType', 'entityId', 'summary', 'details', 'createdAt'])
+        && isValidId(data.actorUid)
+        && isValidEmail(data.actorEmail)
+        && data.actorRole in ['admin', 'staff']
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80 && data.action.matches('^[a-zA-Z0-9_.\\-]+$')
+        && data.entityType in ['event', 'booking', 'query', 'staff', 'user', 'policy', 'siteConfig', 'consent', 'accountRequest']
+        && isValidId(data.entityId)
+        && isNonBlankString(data.summary, 2, 280)
+        && (!('details' in data) || (data.details is string && data.details.size() <= 800))
+        && data.createdAt is timestamp;
+    }
+
     function isValidQuery(data) {
       return data.keys().hasAll(['name', 'email', 'phone', 'eventType', 'message', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'email', 'phone', 'eventType', 'message', 'status', 'replyMessage', 'repliedBy', 'repliedAt', 'createdAt', 'updatedAt'])
-        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.keys().hasOnly([
+          'refCode', 'submitterUid', 'name', 'email', 'phone', 'eventType', 'subject',
+          'message', 'status', 'assignedToUid', 'assignedToName', 'escalated',
+          'replyMessage', 'repliedBy', 'repliedAt', 'createdAt', 'updatedAt'
+        ])
+        && (!('refCode' in data) || (data.refCode is string && data.refCode.size() <= 24 && data.refCode.matches('^QRY-[A-Z0-9]+$')))
+        && (!('submitterUid' in data) || isValidId(data.submitterUid))
+        && isNonBlankString(data.name, 2, 100)
         && isValidEmail(data.email)
-        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20
-        && data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 60
-        && data.message is string && data.message.size() >= 10 && data.message.size() <= 1500
-        && data.status is string && data.status in ['open', 'resolved']
+        && isValidPhone(data.phone)
+        && isNonBlankString(data.eventType, 2, 60)
+        && (!('subject' in data) || (data.subject is string && data.subject.size() <= 120))
+        && isNonBlankString(data.message, 10, 1500)
+        && data.status is string && data.status in ['open', 'in_progress', 'awaiting_customer', 'resolved', 'closed']
+        && (!('assignedToUid' in data) || isOptionalId(data.assignedToUid))
+        && (!('assignedToName' in data) || (data.assignedToName is string && data.assignedToName.size() <= 100))
+        && (!('escalated' in data) || data.escalated is bool)
         && (!('replyMessage' in data) || (data.replyMessage is string && data.replyMessage.size() <= 1500))
         && (!('repliedBy' in data) || (data.repliedBy is string && data.repliedBy.size() <= 120))
         && (!('repliedAt' in data) || data.repliedAt == null || data.repliedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQueryMessage(data, queryId) {
+      return data.keys().hasAll(['queryId', 'senderUid', 'senderName', 'senderRole', 'body', 'createdAt'])
+        && data.keys().hasOnly(['queryId', 'senderUid', 'senderName', 'senderRole', 'body', 'createdAt'])
+        && data.queryId == queryId
+        && isValidId(data.senderUid)
+        && isNonBlankString(data.senderName, 1, 100)
+        && data.senderRole in ['admin', 'staff', 'customer']
+        && isNonBlankString(data.body, 1, 1500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPolicy(data, slug) {
+      return data.keys().hasAll([
+          'slug', 'title', 'shortTitle', 'category', 'version', 'effectiveDate',
+          'summary', 'statutoryReferences', 'isDraftPendingLegalReview',
+          'sections', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slug', 'title', 'shortTitle', 'category', 'version', 'effectiveDate',
+          'summary', 'statutoryReferences', 'isDraftPendingLegalReview',
+          'sections', 'updatedBy', 'updatedAt'
+        ])
+        && data.slug == slug && isValidId(data.slug)
+        && isNonBlankString(data.title, 3, 140)
+        && isNonBlankString(data.shortTitle, 2, 60)
+        && data.category in ['Core Legal', 'Booking & Refunds', 'Privacy & Security', 'Event & Safety', 'Partners & Operations']
+        && isNonBlankString(data.version, 1, 20)
+        && data.effectiveDate is string && data.effectiveDate.size() >= 8 && data.effectiveDate.size() <= 20
+        && isNonBlankString(data.summary, 5, 400)
+        && data.statutoryReferences is list && data.statutoryReferences.size() <= 8
+        && data.isDraftPendingLegalReview is bool
+        && isValidPolicySections(data.sections)
+        && isValidEmail(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPolicyVersion(data) {
+      return data.keys().hasAll([
+          'slug', 'version', 'effectiveDate', 'summary',
+          'updatedBy', 'updatedByEmail', 'sections', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'slug', 'version', 'effectiveDate', 'summary',
+          'updatedBy', 'updatedByEmail', 'sections', 'createdAt'
+        ])
+        && isValidId(data.slug)
+        && isNonBlankString(data.version, 1, 20)
+        && data.effectiveDate is string && data.effectiveDate.size() >= 8 && data.effectiveDate.size() <= 20
+        && isNonBlankString(data.summary, 5, 400)
+        && isValidId(data.updatedBy)
+        && isValidEmail(data.updatedByEmail)
+        && isValidPolicySections(data.sections)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'brandTagline', 'heroEyebrow', 'heroHeadline', 'heroDescription',
+          'supportEmail', 'supportPhoneDisplay', 'officeAddress',
+          'announcementBanner', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'brandTagline', 'heroEyebrow', 'heroHeadline', 'heroDescription',
+          'supportEmail', 'supportPhoneDisplay', 'officeAddress',
+          'announcementBanner', 'updatedBy', 'updatedAt'
+        ])
+        && data.brandTagline is string && data.brandTagline.size() <= 100
+        && data.heroEyebrow is string && data.heroEyebrow.size() <= 100
+        && data.heroHeadline is string && data.heroHeadline.size() <= 160
+        && data.heroDescription is string && data.heroDescription.size() <= 400
+        && isValidEmail(data.supportEmail)
+        && data.supportPhoneDisplay is string && data.supportPhoneDisplay.size() <= 40
+        && data.officeAddress is string && data.officeAddress.size() <= 200
+        && data.announcementBanner is string && data.announcementBanner.size() <= 240
+        && isValidEmail(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccountRequest(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'requestType', 'reason', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'requestType', 'reason', 'status', 'resolutionNote', 'handledBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && isNonBlankString(data.displayName, 1, 100)
+        && data.requestType in ['closure', 'data_export', 'data_correction']
+        && isNonBlankString(data.reason, 8, 600)
+        && data.status in ['open', 'in_review', 'completed', 'rejected']
+        && (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 400))
+        && (!('handledBy' in data) || (data.handledBy is string && data.handledBy.size() <= 120))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -205,7 +465,7 @@ service cloud.firestore {
         && isIntInRange(data.version, 1, 100);
     }
 
-    // ---------- Relational Helpers ----------
+    // ---------- Relational Helpers (Single-Read Optimized) ----------
     function eventPath(eventId) {
       return /databases/$(database)/documents/events/$(eventId);
     }
@@ -216,6 +476,14 @@ service cloud.firestore {
 
     function bookingPath(bookingId) {
       return /databases/$(database)/documents/bookings/$(bookingId);
+    }
+
+    function queryPath(queryId) {
+      return /databases/$(database)/documents/queries/$(queryId);
+    }
+
+    function consentPath(consentId) {
+      return /databases/$(database)/documents/consents/$(consentId);
     }
 
     function isBookingMathValid(data) {
@@ -257,9 +525,15 @@ service cloud.firestore {
 
     function isEventCancelUpdateValid(eventId, evBefore, evAfter, bkgBefore, bkgAfter) {
       return bkgBefore.eventId == eventId
-        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid)
+        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid || isAdmin())
         && bkgBefore.status == 'confirmed'
         && bkgAfter.status == 'cancelled'
+        && (evBefore.totalSold - evAfter.totalSold) == bkgBefore.quantity;
+    }
+
+    function isEventDeleteRestoreValid(eventId, evBefore, evAfter, bkgBefore) {
+      return bkgBefore.eventId == eventId
+        && bkgBefore.status == 'confirmed'
         && (evBefore.totalSold - evAfter.totalSold) == bkgBefore.quantity;
     }
 
@@ -274,49 +548,101 @@ service cloud.firestore {
     function isTierCancelUpdateValid(eventId, tierId, evBefore, tierBefore, tierAfter, bkgBefore, bkgAfter) {
       return bkgBefore.eventId == eventId
         && bkgBefore.tierId == tierId
-        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid)
+        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid || isAdmin())
         && bkgBefore.status == 'confirmed'
         && bkgAfter.status == 'cancelled'
         && (tierBefore.soldCount - tierAfter.soldCount) == bkgBefore.quantity;
     }
 
-    // ---------- /users/{uid} (PII Isolated) ----------
+    function isTierDeleteRestoreValid(eventId, tierId, tierBefore, tierAfter, bkgBefore) {
+      return bkgBefore.eventId == eventId
+        && bkgBefore.tierId == tierId
+        && bkgBefore.status == 'confirmed'
+        && (tierBefore.soldCount - tierAfter.soldCount) == bkgBefore.quantity;
+    }
+
+    function isConsentMatchesBooking(consentData, bookingData) {
+      return bookingData.attendeeUid == request.auth.uid
+        && bookingData.bookingCode == consentData.bookingCode
+        && bookingData.eventId == consentData.eventId
+        && bookingData.eventTitle == consentData.eventTitle;
+    }
+
+    // ---------- /users/{uid} ----------
     match /users/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
-      allow list: if false;
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
       allow create: if isVerified()
         && isValidId(uid)
         && request.auth.uid == uid
         && isValidUser(incoming(), uid)
         && incoming().email == request.auth.token.email
+        && (!('accountStatus' in incoming()) || incoming().accountStatus == 'active')
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isVerified()
         && isValidId(uid)
-        && request.auth.uid == uid
         && isValidUser(incoming(), uid)
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt'])
         && incoming().uid == existing().uid
         && incoming().email == existing().email
         && incoming().role == existing().role
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          (
+            request.auth.uid == uid
+            && existing().get('accountStatus', 'active') == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'phone', 'updatedAt'])
+          )
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'updatedAt'])
+          )
+        );
       allow delete: if false;
+    }
+
+    // ---------- /staff/{uid} (Admin-Managed Granular Permissions) ----------
+    match /staff/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(uid)
+        && isValidStaffRecord(incoming(), uid)
+        && incoming().assignedBy == request.auth.uid
+        && incoming().assignedByEmail == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(uid)
+        && isValidStaffRecord(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().assignedBy == existing().assignedBy
+        && incoming().assignedByEmail == existing().assignedByEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(uid);
     }
 
     // ---------- /events/{eventId} ----------
     match /events/{eventId} {
-      allow get: if isValidId(eventId) && (
-        existing().status == 'published'
+      allow get: if isValidId(eventId) && resource != null && (
+        existing().status in ['published', 'postponed', 'cancelled']
+        || isAdmin()
         || (isSignedIn() && existing().organizerId == request.auth.uid)
+        || isStaffWithAnyPerm('events.view', 'events.manage')
       );
-      allow list: if resource.data.status == 'published'
-        || (isSignedIn() && resource.data.organizerId == request.auth.uid);
-      allow create: if isVerified()
+      allow list: if resource.data.status in ['published', 'postponed', 'cancelled']
+        || isAdmin()
+        || (isSignedIn() && resource.data.organizerId == request.auth.uid)
+        || isStaffWithAnyPerm('events.view', 'events.manage');
+      allow create: if (isAdmin() || isStaffWithPerm('events.manage'))
         && isValidId(eventId)
         && isValidEvent(incoming())
         && incoming().organizerId == request.auth.uid
-        && (isStaff() || incoming().featured == false)
+        && incoming().status in ['draft', 'published']
+        && (isAdmin() || incoming().featured == false)
         && incoming().totalSold == 0
         && incoming().lastBookingId == ''
         && incoming().createdAt == request.time
@@ -328,16 +654,16 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Organizer updates event details
+          // Action 1: Admin or events.manage staff updates event details / status
           (
-            existing().organizerId == request.auth.uid
+            (isAdmin() || isStaffWithPerm('events.manage'))
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'organizerName', 'title', 'subtitle', 'category', 'city', 'venue',
-              'dressCode', 'startAt', 'doorsAt', 'durationLabel', 'status',
+              'dressCode', 'startAt', 'doorsAt', 'durationLabel', 'status', 'statusNote',
               'artworkKey', 'featured', 'summary', 'programNotes', 'highlights',
               'minPrice', 'totalCapacity', 'updatedAt'
             ])
-            && (isStaff() || !('featured' in incoming().diff(existing()).affectedKeys()))
+            && (isAdmin() || !('featured' in incoming().diff(existing()).affectedKeys()))
           )
           // Action 2: Atomic ticket reservation increments totalSold alongside new booking
           || (
@@ -349,7 +675,7 @@ service cloud.firestore {
             && existsAfter(bookingPath(incoming().lastBookingId))
             && isEventReservationCreateValid(eventId, existing(), incoming(), getAfter(bookingPath(incoming().lastBookingId)).data)
           )
-          // Action 3: Atomic cancellation (by attendee OR organizer) decrements totalSold alongside cancelled booking
+          // Action 3: Atomic cancellation decrements totalSold alongside cancelled booking
           || (
             incoming().diff(existing()).affectedKeys().hasOnly(['totalSold', 'lastBookingId', 'updatedAt'])
             && isValidId(incoming().lastBookingId)
@@ -364,42 +690,42 @@ service cloud.firestore {
               getAfter(bookingPath(incoming().lastBookingId)).data
             )
           )
-          // Action 4: Organizer deletes a confirmed booking record and restores event totalSold atomically
+          // Action 4: Admin deletes a confirmed booking and restores event totalSold
           || (
-            existing().organizerId == request.auth.uid
+            isAdmin()
             && incoming().diff(existing()).affectedKeys().hasOnly(['totalSold', 'lastBookingId', 'updatedAt'])
             && isValidId(incoming().lastBookingId)
             && incoming().totalSold < existing().totalSold
             && exists(bookingPath(incoming().lastBookingId))
             && !existsAfter(bookingPath(incoming().lastBookingId))
-            && get(bookingPath(incoming().lastBookingId)).data.eventId == eventId
-            && get(bookingPath(incoming().lastBookingId)).data.status == 'confirmed'
-            && (existing().totalSold - incoming().totalSold) == get(bookingPath(incoming().lastBookingId)).data.quantity
+            && isEventDeleteRestoreValid(eventId, existing(), incoming(), get(bookingPath(incoming().lastBookingId)).data)
           )
         );
-      allow delete: if isVerified()
+      allow delete: if isAdmin()
         && isValidId(eventId)
-        && existing().organizerId == request.auth.uid
         && existing().totalSold == 0;
 
       // ---------- /events/{eventId}/tiers/{tierId} ----------
       match /tiers/{tierId} {
         allow get: if isValidId(eventId) && isValidId(tierId) && exists(eventPath(eventId)) && (
-          get(eventPath(eventId)).data.status == 'published'
+          get(eventPath(eventId)).data.status in ['published', 'postponed', 'cancelled']
+          || isAdmin()
           || (isSignedIn() && get(eventPath(eventId)).data.organizerId == request.auth.uid)
+          || isStaffWithAnyPerm('events.view', 'events.manage')
         );
         allow list: if exists(eventPath(eventId)) && (
-          get(eventPath(eventId)).data.status == 'published'
+          get(eventPath(eventId)).data.status in ['published', 'postponed', 'cancelled']
+          || isAdmin()
           || (isSignedIn() && get(eventPath(eventId)).data.organizerId == request.auth.uid)
+          || isStaffWithAnyPerm('events.view', 'events.manage')
         );
-        allow create: if isVerified()
+        allow create: if (isAdmin() || isStaffWithPerm('events.manage'))
           && isValidId(eventId)
           && isValidId(tierId)
           && isValidTier(incoming(), eventId)
           && incoming().soldCount == 0
           && incoming().lastBookingId == ''
-          && existsAfter(eventPath(eventId))
-          && getAfter(eventPath(eventId)).data.organizerId == request.auth.uid;
+          && existsAfter(eventPath(eventId));
         allow update: if isVerified()
           && isValidId(eventId)
           && isValidId(tierId)
@@ -407,14 +733,12 @@ service cloud.firestore {
           && incoming().eventId == existing().eventId
           && exists(eventPath(eventId))
           && (
-            // Action 1: Organizer updates tier config (cannot shrink capacity below soldCount)
             (
-              get(eventPath(eventId)).data.organizerId == request.auth.uid
+              (isAdmin() || isStaffWithPerm('events.manage'))
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'name', 'description', 'price', 'capacity', 'maxPerOrder', 'sortOrder'
               ])
             )
-            // Action 2: Atomic ticket reservation increments soldCount
             || (
               get(eventPath(eventId)).data.status == 'published'
               && incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'lastBookingId'])
@@ -424,7 +748,6 @@ service cloud.firestore {
               && existsAfter(bookingPath(incoming().lastBookingId))
               && isTierReservationCreateValid(eventId, tierId, existing(), incoming(), getAfter(bookingPath(incoming().lastBookingId)).data)
             )
-            // Action 3: Atomic booking cancellation (by attendee OR organizer) decrements soldCount
             || (
               incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'lastBookingId'])
               && isValidId(incoming().lastBookingId)
@@ -441,49 +764,52 @@ service cloud.firestore {
                 getAfter(bookingPath(incoming().lastBookingId)).data
               )
             )
-            // Action 4: Organizer deletes a confirmed booking record and restores tier soldCount atomically
             || (
-              get(eventPath(eventId)).data.organizerId == request.auth.uid
+              isAdmin()
               && incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'lastBookingId'])
               && isValidId(incoming().lastBookingId)
               && incoming().soldCount < existing().soldCount
               && exists(bookingPath(incoming().lastBookingId))
               && !existsAfter(bookingPath(incoming().lastBookingId))
-              && get(bookingPath(incoming().lastBookingId)).data.eventId == eventId
-              && get(bookingPath(incoming().lastBookingId)).data.tierId == tierId
-              && get(bookingPath(incoming().lastBookingId)).data.status == 'confirmed'
-              && (existing().soldCount - incoming().soldCount) == get(bookingPath(incoming().lastBookingId)).data.quantity
+              && isTierDeleteRestoreValid(eventId, tierId, existing(), incoming(), get(bookingPath(incoming().lastBookingId)).data)
             )
           );
-        allow delete: if isVerified()
+        allow delete: if (isAdmin() || isStaffWithPerm('events.manage'))
           && isValidId(eventId)
           && isValidId(tierId)
           && exists(eventPath(eventId))
-          && get(eventPath(eventId)).data.organizerId == request.auth.uid
           && existing().soldCount == 0;
       }
     }
 
-    // ---------- /bookings/{bookingId} (PII Isolated) ----------
+    // ---------- /bookings/{bookingId} ----------
     match /bookings/{bookingId} {
       allow get: if isSignedIn() && isValidId(bookingId) && (
         existing().attendeeUid == request.auth.uid
         || existing().organizerId == request.auth.uid
+        || isAdmin()
+        || (isVerified() && exists(staffPath(request.auth.uid)) && get(staffPath(request.auth.uid)).data.get('active', false) == true && get(staffPath(request.auth.uid)).data.get('permissions', []).hasAny(['bookings.view', 'checkin.manage', 'refunds.view', 'reports.view']))
       );
       allow list: if isSignedIn() && (
         resource.data.attendeeUid == request.auth.uid
         || resource.data.organizerId == request.auth.uid
+        || isAdmin()
+        || (isVerified() && exists(staffPath(request.auth.uid)) && get(staffPath(request.auth.uid)).data.get('active', false) == true && get(staffPath(request.auth.uid)).data.get('permissions', []).hasAny(['bookings.view', 'checkin.manage', 'refunds.view', 'reports.view']))
       );
       allow create: if isVerified()
         && isValidId(bookingId)
         && isValidBooking(incoming())
         && incoming().attendeeUid == request.auth.uid
+        && incoming().attendeeEmail == request.auth.token.email
         && incoming().status == 'confirmed'
         && incoming().checkedInAt == null
+        && !('refundNote' in incoming())
         && (!('refundStatus' in incoming()) || incoming().refundStatus == 'none')
         && (!('refundAmount' in incoming()) || incoming().refundAmount == 0)
         && (!('refundedAt' in incoming()) || incoming().refundedAt == null)
         && (!('cancelledBy' in incoming()) || incoming().cancelledBy == '')
+        && (!('paymentStatus' in incoming()) || incoming().paymentStatus == 'preview')
+        && (!('consentId' in incoming()) || incoming().consentId == '' || existsAfter(consentPath(incoming().consentId)))
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && isBookingMathValid(incoming())
@@ -511,7 +837,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Attendee cancels upcoming reservation & requests refund (restores inventory atomically)
+          // Action 1: Attendee cancels upcoming reservation & requests refund
           (
             existing().status == 'confirmed'
             && existing().attendeeUid == request.auth.uid
@@ -531,24 +857,25 @@ service cloud.firestore {
               getAfter(tierPath(existing().eventId, existing().tierId)).data
             )
           )
-          // Action 2: Event organizer checks in confirmed attendee
+          // Action 2: Admin / owner / check-in staff checks in confirmed attendee
           || (
             existing().status == 'confirmed'
-            && existing().organizerId == request.auth.uid
+            && (isAdmin() || existing().organizerId == request.auth.uid || isStaffWithPerm('checkin.manage'))
             && incoming().status == 'checked_in'
             && incoming().checkedInAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'checkedInAt', 'updatedAt'])
           )
-          // Action 3: Event organizer cancels confirmed reservation & issues refund (restores inventory atomically)
+          // Action 3: Admin / owner / refunds.process staff cancels confirmed reservation & refunds
           || (
             existing().status == 'confirmed'
-            && existing().organizerId == request.auth.uid
+            && (isAdmin() || existing().organizerId == request.auth.uid || isStaffWithPerm('refunds.process'))
             && incoming().status == 'cancelled'
             && incoming().refundStatus == 'refunded'
             && incoming().refundAmount == existing().totalAmount
             && incoming().refundedAt == request.time
-            && incoming().cancelledBy == 'organizer'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'refundStatus', 'refundAmount', 'refundedAt', 'cancelledBy', 'updatedAt'])
+            && incoming().cancelledBy in ['organizer', 'admin']
+            && (!('paymentStatus' in incoming().diff(existing()).affectedKeys()) || incoming().paymentStatus == 'refunded')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'cancelledBy', 'updatedAt'])
             && exists(eventPath(existing().eventId))
             && exists(tierPath(existing().eventId, existing().tierId))
             && isBookingRestoreRefsValid(
@@ -560,29 +887,29 @@ service cloud.firestore {
               getAfter(tierPath(existing().eventId, existing().tierId)).data
             )
           )
-          // Action 4: Event organizer approves & completes refund for a cancelled reservation (one-time transition)
+          // Action 4: Admin / owner / refunds.process staff marks refund completed
           || (
             existing().status == 'cancelled'
             && (!('refundStatus' in existing()) || existing().refundStatus in ['none', 'requested'])
-            && existing().organizerId == request.auth.uid
+            && (isAdmin() || existing().organizerId == request.auth.uid || isStaffWithPerm('refunds.process'))
             && incoming().status == 'cancelled'
             && incoming().refundStatus == 'refunded'
             && incoming().refundAmount == existing().totalAmount
             && incoming().refundedAt == request.time
-            && incoming().diff(existing()).affectedKeys().hasOnly(['refundStatus', 'refundAmount', 'refundedAt', 'updatedAt'])
+            && (!('paymentStatus' in incoming().diff(existing()).affectedKeys()) || incoming().paymentStatus == 'refunded')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'updatedAt'])
           )
-          // Action 5: Event organizer undoes check-in (restores confirmed state)
+          // Action 5: Admin / owner / check-in staff undoes check-in
           || (
             existing().status == 'checked_in'
-            && existing().organizerId == request.auth.uid
+            && (isAdmin() || existing().organizerId == request.auth.uid || isStaffWithPerm('checkin.manage'))
             && incoming().status == 'confirmed'
             && incoming().checkedInAt == null
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'checkedInAt', 'updatedAt'])
           )
         );
-      allow delete: if isVerified()
+      allow delete: if isAdmin()
         && isValidId(bookingId)
-        && existing().organizerId == request.auth.uid
         && (
           existing().status == 'cancelled'
           || (
@@ -601,19 +928,63 @@ service cloud.firestore {
         );
     }
 
-    // ---------- /queries/{queryId} (Public Inquiry Drop-box; Staff-Only Management) ----------
+    // ---------- /consents/{consentId} (Immutable Evidence Tied to Booking) ----------
+    match /consents/{consentId} {
+      allow get: if isValidId(consentId) && (
+        isAdmin()
+        || (isSignedIn() && existing().uid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(consentId)
+        && isValidConsent(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().acceptedAt == request.time
+        && existsAfter(bookingPath(incoming().bookingId))
+        && isConsentMatchesBooking(incoming(), getAfter(bookingPath(incoming().bookingId)).data);
+      allow update, delete: if false;
+    }
+
+    // ---------- /auditLogs/{logId} (Immutable & Role-Bound) ----------
+    match /auditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().actorEmail == request.auth.token.email
+        && incoming().createdAt == request.time
+        && (
+          (isAdmin() && incoming().actorRole == 'admin')
+          || (isAuthorizedStaff() && incoming().actorRole == 'staff' && incoming().entityType in ['event', 'booking', 'query'])
+        );
+      allow update, delete: if false;
+    }
+
+    // ---------- /queries/{queryId} & Threaded Messages ----------
     match /queries/{queryId} {
-      allow get: if isStaff() && isValidId(queryId);
-      allow list: if isStaff();
+      allow get: if isValidId(queryId) && resource != null && (
+        isAdmin()
+        || (isSignedIn() && existing().get('submitterUid', '') == request.auth.uid)
+        || isStaffWithAnyPerm('queries.view', 'queries.reply')
+      );
+      allow list: if isAdmin()
+        || (isSignedIn() && resource.data.get('submitterUid', '') == request.auth.uid)
+        || isStaffWithAnyPerm('queries.view', 'queries.reply');
       allow create: if isValidId(queryId)
         && isValidQuery(incoming())
         && incoming().status == 'open'
+        && (!('submitterUid' in incoming()) || (isVerified() && incoming().submitterUid == request.auth.uid && incoming().email == request.auth.token.email))
+        && (!('escalated' in incoming()) || incoming().escalated == false)
+        && !('assignedToUid' in incoming())
+        && !('assignedToName' in incoming())
         && !('replyMessage' in incoming())
         && !('repliedBy' in incoming())
         && !('repliedAt' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isStaff()
+      allow update: if isVerified()
         && isValidId(queryId)
         && isValidQuery(incoming())
         && incoming().name == existing().name
@@ -623,16 +994,122 @@ service cloud.firestore {
         && incoming().message == existing().message
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (!('repliedAt' in incoming().diff(existing()).affectedKeys()) || incoming().repliedAt == null || incoming().repliedAt == request.time)
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'replyMessage', 'repliedBy', 'repliedAt', 'updatedAt']);
-      allow delete: if isStaff() && isValidId(queryId);
+        && (
+          (
+            (isAdmin() || isStaffWithPerm('queries.reply'))
+            && (!('repliedAt' in incoming().diff(existing()).affectedKeys()) || incoming().repliedAt == null || incoming().repliedAt == request.time)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'assignedToUid', 'assignedToName', 'escalated',
+              'replyMessage', 'repliedBy', 'repliedAt', 'updatedAt'
+            ])
+          )
+          || (
+            existing().get('submitterUid', '') == request.auth.uid
+            && existing().status in ['open', 'in_progress', 'awaiting_customer', 'resolved']
+            && incoming().status == 'open'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(queryId);
+
+      match /messages/{msgId} {
+        allow get, list: if isValidId(queryId) && exists(queryPath(queryId)) && (
+          isAdmin()
+          || isStaffWithAnyPerm('queries.view', 'queries.reply')
+          || (isSignedIn() && get(queryPath(queryId)).data.get('submitterUid', '') == request.auth.uid)
+        );
+        allow create: if isVerified()
+          && isValidId(queryId)
+          && isValidId(msgId)
+          && exists(queryPath(queryId))
+          && isValidQueryMessage(incoming(), queryId)
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && (
+            (isAdmin() && incoming().senderRole == 'admin')
+            || (isStaffWithPerm('queries.reply') && incoming().senderRole == 'staff')
+            || (
+              incoming().senderRole == 'customer'
+              && get(queryPath(queryId)).data.get('submitterUid', '') == request.auth.uid
+              && get(queryPath(queryId)).data.status != 'closed'
+            )
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- /policies/{slug} & /policyVersions/{versionId} ----------
+    match /policies/{slug} {
+      allow get, list: if true;
+      allow create, update: if isAdmin()
+        && isValidId(slug)
+        && isValidPolicy(incoming(), slug)
+        && incoming().updatedBy == request.auth.token.email
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /policyVersions/{versionId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(versionId)
+        && isValidPolicyVersion(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedByEmail == request.auth.token.email
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/policies/$(incoming().slug));
+      allow update, delete: if false;
+    }
+
+    // ---------- /siteConfig/{docId} ----------
+    match /siteConfig/{docId} {
+      allow get: if docId == 'main';
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && docId == 'main'
+        && isValidSiteConfig(incoming())
+        && incoming().updatedBy == request.auth.token.email
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ---------- /accountRequests/{reqId} ----------
+    match /accountRequests/{reqId} {
+      allow get: if isValidId(reqId) && (
+        isAdmin()
+        || (isSignedIn() && existing().uid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidId(reqId)
+        && isValidAccountRequest(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && !('resolutionNote' in incoming())
+        && !('handledBy' in incoming())
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(reqId)
+        && isValidAccountRequest(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().displayName == existing().displayName
+        && incoming().requestType == existing().requestType
+        && incoming().reason == existing().reason
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'handledBy', 'updatedAt'])
+        && incoming().get('handledBy', '') == request.auth.token.email;
+      allow delete: if false;
     }
 
     // ---------- /meta/{docId} ----------
     match /meta/{docId} {
-      allow get: if isSignedIn() && docId == 'jashnika_seed_v2';
+      allow get: if isVerified() && docId == 'jashnika_seed_v2';
       allow list: if false;
-      allow create: if isStaff()
+      allow create: if isAdmin()
         && docId == 'jashnika_seed_v2'
         && isValidMetaSeed(incoming())
         && incoming().seededBy == request.auth.uid

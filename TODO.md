@@ -245,7 +245,7 @@
 
 #### TODO-FEAT-04 — Replace hardcoded provisional Kite Festival details with approved client data
 - **Task title:** Replace hardcoded provisional Kite Festival details with approved client data
-- **Description:** PRD Section 07 warns that event name (*Gulaabi Aasmaan* suggested), date (*16 or 17 January 2027*), time (*12 PM–11 PM*), venue (*Jaipur, not finalized*), capacity, ticket prices, age policy, and artists are ALL TBD/unconfirmed. The codebase currently hardcodes *16 January 2027*, *10:00 AM / 7 Hours*, *Lalkothi Heritage Ground, Near Vidhan Sabha*, *₹500*, and *200 passes* in `index.html`, `seedData.ts`, `ProgramView.tsx`, `QuerySection.tsx`, `artwork.ts`, and `OrganizerConsoleView.tsx`. Also note `DEFAULT_ORGANIZER_NAME` lists only one client (*Narendra Singh Kajla*), omitting *Sourabh Singh* named in PRD Section 01.
+- **Description:** PRD Section 07 warns that event name (*Gulaabi Aasmaan* suggested), date (*16 or 17 January 2027*), time (*12 PM–11 PM*), venue (*Jaipur, not finalized*), capacity, ticket prices, age policy, and artists are ALL TBD/unconfirmed. The codebase currently hardcodes *16 January 2027*, *10:00 AM / 7 Hours*, *Lalkothi Heritage Ground, Near Vidhan Sabha*, *₹500*, and *200 passes* in `index.html`, `seedData.ts`, `ProgramView.tsx`, `QuerySection.tsx`, `artwork.ts`, and `OrganizerConsoleView.tsx`. Also note `DEFAULT_ORGANIZER_NAME` lists only one client (*Narendra Singh Kajla*), omitting *Sourabh Singh Chouhan* named in PRD Section 01.
 - **Current status:** Not Started
 - **Priority:** P0
 - **Affected module:** Content, SEO meta, seed data & UI copy

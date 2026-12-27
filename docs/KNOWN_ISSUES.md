@@ -1,7 +1,5 @@
 # Known Issues — JASHNIKA EVENTS
 
-> **Historical Snapshot Notice:** This document was originally audited against baseline commit `898fc67`. Since then, PRs #1–#3 and subsequent fixes resolved several cited items (public pricing, TBA mode, hash routing, legal & partner views, payment gateway plugin in `manual_preview` mode, WebP image compression, `firebase.json` + `firestore.indexes.json`, hardened `firestore.rules` with `isStaff()` claims and `highlights[0..7]` validation, removal of `DRAFT_firestore.rules` and `ensureCuratedEventPublished`, formula-safe CSV export, PII-free `handleFirestoreError`, and removal of unused legacy packages). See [`../README.md`](../README.md) and [`../SECURITY.md`](../SECURITY.md) for current state.
-
 Every issue listed below was **directly verified** by reading the repository source, rules, and config at commit `898fc67` (27 December 2026) and comparing against the JASHNIKA EVENTS PRD v1.0. No issues are fabricated or assumed.
 
 ## Critical / P0 Issues (Block Live Paid Launch)
@@ -29,7 +27,7 @@ Every issue listed below was **directly verified** by reading the repository sou
 ### KI-05 — Hardcoded unconfirmed Kite Festival facts published as live
 - **Severity:** High (`P0` business/legal) · **TODO:** `TODO-FEAT-04`
 - **Evidence:** `index.html:7-9`, `src/lib/seedData.ts:11-50`, `src/lib/artwork.ts:110,134`, `src/components/ProgramView.tsx:216-220`, `src/components/QuerySection.tsx:71`, `src/components/OrganizerConsoleView.tsx:462-463` publish *16 January 2027*, *Lalkothi Heritage Ground, Near Vidhan Sabha*, *₹500*, and *200 passes* as confirmed facts.
-- **Impact:** Conflicts with PRD v1.0 Section 07 (dated 27 Dec 2026), which states date (16 or 17 Jan 2027), venue, time (12 PM–11 PM vs code's 10 AM / 7h), capacity, and pricing are **all TBD / unconfirmed**. Also omits co-client *Sourabh Singh* listed in PRD Section 01.
+- **Impact:** Conflicts with PRD v1.0 Section 07 (dated 27 Dec 2026), which states date (16 or 17 Jan 2027), venue, time (12 PM–11 PM vs code's 10 AM / 7h), capacity, and pricing are **all TBD / unconfirmed**. Also omits co-client *Sourabh Singh Chouhan* listed in PRD Section 01.
 
 ---
 
