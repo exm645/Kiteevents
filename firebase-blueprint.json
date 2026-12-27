@@ -165,7 +165,7 @@
           "description": "Bounded list of up to 8 evening highlights."
         },
         "minPrice": {
-          "type": "number",
+          "type": "integer",
           "description": "Lowest ticket tier price in INR."
         },
         "totalCapacity": {
@@ -287,8 +287,8 @@
         "bookingCode": {
           "type": "string",
           "description": "Human-readable pass code formatted JSK-XXXX-XXXX (or legacy VSP-XXXX-XXXX).",
-          "minLength": 8,
-          "maxLength": 20,
+          "minLength": 13,
+          "maxLength": 13,
           "pattern": "^(VSP|JSK)-[A-Z0-9]{4}-[A-Z0-9]{4}$"
         },
         "eventId": {

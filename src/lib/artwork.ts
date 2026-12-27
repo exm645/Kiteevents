@@ -107,31 +107,31 @@ const KITE_FESTIVAL_GALLERY: GallerySlide[] = [
     key: 'kite-1',
     url: kiteFestivalJaipur,
     title: 'Golden-Hour Kite Sky',
-    caption: 'Silk and saffron kites rising above Lalkothi heritage domes on 16 January 2027.',
+    caption: 'Illustrative preview: silk and saffron kites rising above Jaipur heritage skies (January 2027 · date TBA).',
   },
   {
     key: 'kite-2',
     url: kiteTerraceDhol,
     title: 'Terrace Dhol & Celebration',
-    caption: 'Live Rajasthani dhol ensembles energizing guests under marigold-lined sandstone arches.',
+    caption: 'Illustrative preview: live folk percussion and festival ambience.',
   },
   {
     key: 'kite-3',
     url: kiteArtisanSetup,
     title: 'Artisan Kites & Welcome',
-    caption: 'Handcrafted designer bamboo kites paired with chilled saffron welcome thandai.',
+    caption: 'Illustrative preview: handcrafted bamboo kites and festive hospitality.',
   },
   {
     key: 'kite-4',
     url: kiteSweetsChai,
     title: 'Til-Gud Sweets & Masala Chai',
-    caption: 'Traditional Makar Sankranti sesame laddoos, kesar thandai, and kulhad chai on the terrace.',
+    caption: 'Illustrative preview: curated Rajasthani festive delicacies and chai zone.',
   },
   {
     key: 'kite-5',
     url: kiteCrowdSky,
     title: 'Sunset Flying Lawn',
-    caption: 'Friends and families flying kites together at golden hour with strictly 200 passes.',
+    caption: 'Illustrative preview: friends and families enjoying sunset kite flying in Jaipur.',
   },
 ];
 

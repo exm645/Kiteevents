@@ -1,6 +1,5 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
@@ -34,7 +33,8 @@ export default defineConfig(({ command }) => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'icon.svg',
+          'jashnika-logo.png',
+          'logo-mark-192.png',
           'apple-touch-icon.png',
           'favicon-32x32.png',
           'pwa-192x192.png',
@@ -46,9 +46,9 @@ export default defineConfig(({ command }) => {
           name: 'JASHNIKA EVENTS',
           short_name: 'Jashnika',
           description:
-            'The premium event managing service — Lalkothi, Jaipur. Kite Festival 2027, weddings, birthdays, farewell & friends nights.',
-          theme_color: '#0B0B0D',
-          background_color: '#0B0B0D',
+            'Experiences worth celebrating — Jaipur, India. Kite Festival 2027 (details TBA), royal weddings, birthdays, farewell & friends nights.',
+          theme_color: '#14091E',
+          background_color: '#14091E',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: manifestStartUrl,
@@ -131,24 +131,6 @@ export default defineConfig(({ command }) => {
           navigateFallback: 'index.html',
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
-      {
-        name: 'copy-unbundled-src-assets',
-        apply: 'build',
-        closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
-          }
-        },
-      },
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
@@ -176,7 +158,7 @@ export default defineConfig(({ command }) => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

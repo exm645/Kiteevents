@@ -54,7 +54,7 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
 
   const statusMeta =
     booking.status === 'checked_in'
-      ? { label: 'Checked In', color: 'text-[#7FB08E]' }
+      ? { label: 'Checked In', color: 'text-[#5CD69C]' }
       : booking.status === 'cancelled'
         ? {
             label:
@@ -63,9 +63,9 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
                 : booking.refundStatus === 'requested'
                   ? 'Cancelled · Refund Requested'
                   : 'Cancelled',
-            color: booking.refundStatus === 'refunded' ? 'text-[#7FB08E]' : 'text-[#D16B6B]',
+            color: booking.refundStatus === 'refunded' ? 'text-[#5CD69C]' : 'text-[#FF6B8B]',
           }
-        : { label: 'Confirmed Pass', color: 'text-[#D4AF6A]' };
+        : { label: 'Confirmed Pass', color: 'text-[#F3BF48]' };
 
   return (
     <div
@@ -74,16 +74,16 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
       aria-modal="true"
       aria-labelledby="digital-pass-title"
     >
-      <div className="relative w-full max-w-2xl bg-[#121216] border border-[#D4AF6A]/40 shadow-2xl my-auto jashnika-modal-in">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#F4EFE6]/10">
-          <p className="font-mono text-xs tracking-[0.18em] uppercase text-[#D4AF6A]">
+      <div className="relative w-full max-w-2xl bg-[#281035] border border-[#F3BF48]/40 shadow-2xl my-auto jashnika-modal-in">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#F6F1F8]/10">
+          <p className="font-mono text-xs tracking-[0.18em] uppercase text-[#F3BF48]">
             {BRAND_NAME} · Digital Pass
           </p>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close digital pass"
-            className="p-1.5 text-[#A39E93] hover:text-[#F4EFE6] transition-colors cursor-pointer"
+            className="p-1.5 text-[#B8A9C7] hover:text-[#F6F1F8] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -97,37 +97,37 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
               </p>
               <h2
                 id="digital-pass-title"
-                className="font-display text-3xl md:text-4xl text-[#F4EFE6] leading-tight mb-2"
+                className="font-display text-3xl md:text-4xl text-[#F6F1F8] leading-tight mb-2"
               >
                 {booking.eventTitle}
               </h2>
-              <p className="text-sm text-[#A39E93] mb-6">
+              <p className="text-sm text-[#B8A9C7] mb-6">
                 {booking.eventVenue} · {booking.eventCity}
               </p>
 
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm border-t border-[#F4EFE6]/10 pt-5">
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm border-t border-[#F6F1F8]/10 pt-5">
                 <div>
-                  <dt className="text-xs text-[#6E6A61] mb-1">Date &amp; Time</dt>
-                  <dd className="font-mono text-[#F4EFE6] tabular-nums">
+                  <dt className="text-xs text-[#9582AA] mb-1">Date &amp; Time</dt>
+                  <dd className="font-mono text-[#F6F1F8] tabular-nums">
                     {formatEventDate(booking.eventStartAt)}
                     {formatEventTime(booking.eventStartAt) ? ` · ${formatEventTime(booking.eventStartAt)}` : ''}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#6E6A61] mb-1">Pass Tier</dt>
-                  <dd className="text-[#F4EFE6]">
+                  <dt className="text-xs text-[#9582AA] mb-1">Pass Tier</dt>
+                  <dd className="text-[#F6F1F8]">
                     {booking.tierName} · {booking.quantity} pass{booking.quantity > 1 ? 'es' : ''}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#6E6A61] mb-1">Primary Guest</dt>
-                  <dd className="text-[#F4EFE6] truncate">{booking.attendeeName}</dd>
+                  <dt className="text-xs text-[#9582AA] mb-1">Primary Guest</dt>
+                  <dd className="text-[#F6F1F8] truncate">{booking.attendeeName}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#6E6A61] mb-1">
+                  <dt className="text-xs text-[#9582AA] mb-1">
                     {booking.status === 'cancelled' ? 'Refund Amount' : 'Reservation Total'}
                   </dt>
-                  <dd className="font-mono text-[#F4EFE6] tabular-nums">
+                  <dd className="font-mono text-[#F6F1F8] tabular-nums">
                     {formatINR(
                       booking.status === 'cancelled'
                         ? (booking.refundAmount ?? booking.totalAmount)
@@ -140,13 +140,13 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
 
             <div className="flex flex-col items-center shrink-0 self-center md:self-start pt-2">
               <PassQrCode value={`${booking.bookingCode}|${booking.eventId}`} size={140} />
-              <p className="font-mono text-sm text-[#F4EFE6] tracking-[0.08em] mt-3 tabular-nums">
+              <p className="font-mono text-sm text-[#F6F1F8] tracking-[0.08em] mt-3 tabular-nums">
                 {booking.bookingCode}
               </p>
               <button
                 type="button"
                 onClick={handleCopy}
-                className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#D4AF6A] hover:text-[#E2C48A] transition-colors cursor-pointer"
+                className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#F3BF48] hover:text-[#F8D477] transition-colors cursor-pointer"
               >
                 {copied ? (
                   <>
@@ -163,17 +163,17 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
             </div>
           </div>
 
-          <div className="mt-6 pt-5 border-t border-[#F4EFE6]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#A39E93]">
+          <div className="mt-6 pt-5 border-t border-[#F6F1F8]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#B8A9C7]">
             <span>Present this QR pass at the venue entry gate for quick check-in.</span>
             <span className="font-mono tabular-nums">Includes 4% fee + 18% GST</span>
           </div>
         </div>
 
-        <div className="px-6 py-4 border-t border-[#F4EFE6]/10 bg-[#0B0B0D]/60 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4 border-t border-[#F6F1F8]/10 bg-[#14091E]/60 flex flex-wrap items-center justify-between gap-3">
           {booking.status === 'confirmed' && onCancel ? (
             confirmCancel ? (
               <div className="flex items-center gap-3 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 text-xs text-[#D16B6B]">
+                <span className="inline-flex items-center gap-1.5 text-xs text-[#FF6B8B]">
                   <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
                   Cancel &amp; request {formatINR(booking.totalAmount)} refund?
                 </span>
@@ -181,14 +181,14 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
                   type="button"
                   onClick={handleConfirmCancel}
                   disabled={cancelling}
-                  className="bg-[#D16B6B] text-[#0B0B0D] px-3 py-1.5 text-xs font-semibold hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer"
+                  className="bg-[#FF6B8B] text-[#14091E] px-3 py-1.5 text-xs font-semibold hover:opacity-90 disabled:opacity-60 transition-opacity cursor-pointer"
                 >
                   {cancelling ? 'Cancelling…' : 'Confirm Cancel & Refund'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmCancel(false)}
-                  className="text-xs text-[#A39E93] hover:text-[#F4EFE6] cursor-pointer"
+                  className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
                 >
                   Keep Pass
                 </button>
@@ -197,13 +197,13 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
               <button
                 type="button"
                 onClick={() => setConfirmCancel(true)}
-                className="text-xs text-[#D16B6B] hover:underline cursor-pointer"
+                className="text-xs text-[#FF6B8B] hover:underline cursor-pointer"
               >
                 Cancel Pass &amp; Request Refund
               </button>
             )
           ) : (
-            <span className="text-xs text-[#6E6A61]">
+            <span className="text-xs text-[#9582AA]">
               {booking.status === 'cancelled'
                 ? `${formatRefundLabel(booking)} — passes released back to inventory.`
                 : booking.status === 'checked_in'
@@ -216,7 +216,7 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-2 border border-[#F4EFE6]/20 px-4 py-2 text-xs font-medium text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-2 border border-[#F6F1F8]/20 px-4 py-2 text-xs font-medium text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors whitespace-nowrap cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" aria-hidden="true" />
               Print Pass
@@ -224,7 +224,7 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
             <button
               type="button"
               onClick={onClose}
-              className="bg-[#D4AF6A] text-[#0B0B0D] px-5 py-2 text-xs font-semibold hover:bg-[#E2C48A] transition-colors whitespace-nowrap cursor-pointer"
+              className="bg-[#F3BF48] text-[#14091E] px-5 py-2 text-xs font-semibold hover:bg-[#F8D477] transition-colors whitespace-nowrap cursor-pointer"
             >
               Done
             </button>

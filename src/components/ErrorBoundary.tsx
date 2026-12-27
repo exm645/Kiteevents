@@ -39,22 +39,22 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   render() {
     if (this.state.hasError) {
       return (
-        <main className="min-h-screen bg-[#0B0B0D] text-[#F4EFE6] flex items-center justify-center p-6">
-          <div className="max-w-lg w-full border border-[#F4EFE6]/15 bg-[#121216] p-8 md:p-10 text-center">
-            <p className="text-xs font-mono text-[#D4AF6A] tracking-[0.2em] uppercase mb-3">
+        <main className="min-h-screen bg-[#14091E] text-[#F6F1F8] flex items-center justify-center p-6">
+          <div className="max-w-lg w-full border border-[#F6F1F8]/15 bg-[#281035] p-8 md:p-10 text-center">
+            <p className="text-xs font-mono text-[#F3BF48] tracking-[0.2em] uppercase mb-3">
               Application Recovery
             </p>
-            <h1 className="font-display text-3xl text-[#F4EFE6] mb-3">
+            <h1 className="font-display text-3xl text-[#F6F1F8] mb-3">
               Something interrupted this view
             </h1>
-            <p className="text-sm text-[#A39E93] leading-relaxed mb-6 break-words">
+            <p className="text-sm text-[#B8A9C7] leading-relaxed mb-6 break-words">
               {this.state.message.slice(0, 260)}
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={this.handleReset}
-                className="inline-flex items-center gap-2 bg-[#D4AF6A] text-[#0B0B0D] px-6 py-2.5 text-sm font-medium hover:bg-[#E2C48A] transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-2 bg-[#F3BF48] text-[#14091E] px-6 py-2.5 text-sm font-medium hover:bg-[#F8D477] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" aria-hidden="true" />
                 Reload Jashnika Events
@@ -62,7 +62,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
               <button
                 type="button"
                 onClick={this.handleCopy}
-                className="border border-[#F4EFE6]/20 text-[#F4EFE6] px-5 py-2.5 text-sm hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors whitespace-nowrap cursor-pointer"
+                className="border border-[#F6F1F8]/20 text-[#F6F1F8] px-5 py-2.5 text-sm hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors whitespace-nowrap cursor-pointer"
               >
                 {this.state.copied ? 'Copied' : 'Copy Error'}
               </button>

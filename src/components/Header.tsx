@@ -4,7 +4,7 @@ import type { User } from 'firebase/auth';
 import { BRAND_NAME, BRAND_TAGLINE } from '../lib/domain';
 import { PWAInstallButton } from './PWAInstallButton';
 
-export type AppView = 'program' | 'detail' | 'tickets' | 'organizer';
+export type AppView = 'program' | 'detail' | 'partners' | 'tickets' | 'organizer' | 'policy';
 
 interface HeaderProps {
   activeView: AppView;
@@ -27,7 +27,7 @@ export function Header({
 
   const navItems: { label: string; view: AppView; anchor?: string }[] = [
     { label: 'Events', view: 'program' },
-    { label: 'Calendar', view: 'program', anchor: 'calendar' },
+    { label: 'Partners', view: 'partners' },
     { label: 'Venue & Query', view: 'program', anchor: 'venue-query' },
     { label: 'My Passes', view: 'tickets' },
     { label: 'Organizer', view: 'organizer' },
@@ -39,10 +39,10 @@ export function Header({
   };
 
   const firstName = user?.displayName?.split(' ')[0] || user?.email?.split('@')[0] || 'Account';
-  const logoSrc = `${import.meta.env.BASE_URL}pwa-192x192.png`;
+  const logoSrc = `${import.meta.env.BASE_URL}logo-mark-192.png`;
 
   return (
-    <header className="sticky top-0 z-40 h-16 bg-[#0B0B0D]/95 backdrop-blur-md border-b border-[#F4EFE6]/10">
+    <header className="sticky top-0 z-40 h-16 bg-[#14091E]/95 backdrop-blur-md border-b border-[#F6F1F8]/10">
       <div className="max-w-[1440px] mx-auto h-full px-5 md:px-10 flex items-center justify-between gap-4">
         {/* Zone 1: Brand emblem + wordmark + tagline */}
         <button
@@ -56,13 +56,13 @@ export function Header({
             alt={`${BRAND_NAME} logo`}
             width={36}
             height={36}
-            className="w-9 h-9 rounded-md border border-[#D4AF6A]/40 bg-[#0B0B0D] object-cover shrink-0 group-hover:border-[#D4AF6A] transition-colors"
+            className="w-9 h-9 rounded-md border border-[#F3BF48]/40 bg-[#14091E] object-cover shrink-0 group-hover:border-[#F3BF48] transition-colors"
           />
           <span className="flex flex-col items-start">
-            <span className="font-display text-xl sm:text-[22px] font-semibold tracking-[0.09em] text-[#F4EFE6] group-hover:text-[#D4AF6A] transition-colors leading-none">
+            <span className="font-display text-xl sm:text-[22px] font-semibold tracking-[0.09em] text-[#F6F1F8] group-hover:text-[#F3BF48] transition-colors leading-none">
               {BRAND_NAME}
             </span>
-            <span className="font-mono text-[8px] sm:text-[9px] tracking-[0.14em] uppercase text-[#D4AF6A]/85 leading-none mt-1">
+            <span className="font-mono text-[8px] sm:text-[9px] tracking-[0.14em] uppercase text-[#F3BF48]/85 leading-none mt-1">
               {BRAND_TAGLINE}
             </span>
           </span>
@@ -81,8 +81,8 @@ export function Header({
                 onClick={() => handleNav(item.view, item.anchor)}
                 className={`text-sm tracking-[0.02em] whitespace-nowrap shrink-0 py-1 border-b transition-colors cursor-pointer ${
                   isActive
-                    ? 'text-[#F4EFE6] border-[#D4AF6A]'
-                    : 'text-[#A39E93] border-transparent hover:text-[#F4EFE6] hover:border-[#F4EFE6]/30'
+                    ? 'text-[#F6F1F8] border-[#E00087]'
+                    : 'text-[#B8A9C7] border-transparent hover:text-[#F6F1F8] hover:border-[#F6F1F8]/30'
                 }`}
               >
                 {item.label}
@@ -99,7 +99,7 @@ export function Header({
               type="button"
               onClick={onSignOut}
               aria-label={`Sign out ${firstName}`}
-              className="inline-flex items-center gap-2 border border-[#F4EFE6]/20 px-4 py-2 text-xs font-medium tracking-[0.04em] text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 border border-[#F6F1F8]/20 px-4 py-2 text-xs font-medium tracking-[0.04em] text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span className="max-w-[110px] truncate">{firstName}</span>
               <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -109,7 +109,7 @@ export function Header({
               type="button"
               onClick={onSignIn}
               disabled={signingIn}
-              className="jashnika-btn-gold bg-[#D4AF6A] text-[#0B0B0D] px-4 py-2 text-xs font-semibold tracking-[0.05em] hover:bg-[#E2C48A] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="jashnika-btn-magenta bg-[#E00087] text-white px-4 py-2 text-xs font-semibold tracking-[0.05em] hover:bg-[#F51D9E] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {signingIn ? 'Signing In…' : 'Join / Sign In'}
             </button>
@@ -122,7 +122,7 @@ export function Header({
           onClick={() => setMobileOpen((open) => !open)}
           aria-expanded={mobileOpen}
           aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          className="lg:hidden p-2 text-[#F4EFE6] hover:text-[#D4AF6A] transition-colors cursor-pointer"
+          className="lg:hidden p-2 text-[#F6F1F8] hover:text-[#F3BF48] transition-colors cursor-pointer"
         >
           {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
@@ -132,14 +132,14 @@ export function Header({
       {mobileOpen && (
         <nav
           aria-label="Mobile"
-          className="lg:hidden bg-[#121216] border-b border-[#F4EFE6]/10 px-5 py-4 flex flex-col gap-1 jashnika-modal-in"
+          className="lg:hidden bg-[#281035] border-b border-[#F6F1F8]/10 px-5 py-4 flex flex-col gap-1 jashnika-modal-in"
         >
           {navItems.map((item) => (
             <button
               key={item.label}
               type="button"
               onClick={() => handleNav(item.view, item.anchor)}
-              className="text-left py-3 text-sm text-[#F4EFE6] border-b border-[#F4EFE6]/5 hover:text-[#D4AF6A] transition-colors cursor-pointer"
+              className="text-left py-3 text-sm text-[#F6F1F8] border-b border-[#F6F1F8]/5 hover:text-[#F3BF48] transition-colors cursor-pointer"
             >
               {item.label}
             </button>
@@ -153,7 +153,7 @@ export function Header({
                   setMobileOpen(false);
                   onSignOut();
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 border border-[#F4EFE6]/20 py-2.5 text-sm text-[#F4EFE6] hover:border-[#D4AF6A] transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 border border-[#F6F1F8]/20 py-2.5 text-sm text-[#F6F1F8] hover:border-[#F3BF48] transition-colors cursor-pointer"
               >
                 <span>Sign Out ({firstName})</span>
                 <LogOut className="w-4 h-4" aria-hidden="true" />
@@ -166,7 +166,7 @@ export function Header({
                   onSignIn();
                 }}
                 disabled={signingIn}
-                className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-2.5 text-sm font-semibold hover:bg-[#E2C48A] transition-colors cursor-pointer"
+                className="w-full bg-[#E00087] text-white py-2.5 text-sm font-semibold hover:bg-[#F51D9E] transition-colors cursor-pointer"
               >
                 {signingIn ? 'Signing In…' : 'Register / Sign In with Google'}
               </button>

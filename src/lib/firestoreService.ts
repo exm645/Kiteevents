@@ -20,7 +20,9 @@ import { db } from './firebase';
 import {
   calculatePricing,
   generateBookingCode,
+  isEventEnded,
   parseHighlights,
+  parseISTDatetimeLocalToIso,
   slugifyId,
 } from './domain';
 import { handleFirestoreError, OperationType } from './firestoreError';
@@ -183,6 +185,36 @@ export async function fetchBookingsForEvent(
   }
 }
 
+export async function fetchBookingByCode(
+  organizerId: string,
+  bookingCode: string,
+  eventId?: string
+): Promise<BookingRecord | null> {
+  const path = 'bookings';
+  const normalizedCode = bookingCode.trim().toUpperCase();
+  if (!normalizedCode) return null;
+  try {
+    const constraints = eventId
+      ? [
+          where('organizerId', '==', organizerId),
+          where('bookingCode', '==', normalizedCode),
+          where('eventId', '==', eventId),
+          limit(1),
+        ]
+      : [
+          where('organizerId', '==', organizerId),
+          where('bookingCode', '==', normalizedCode),
+          limit(1),
+        ];
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    if (snap.empty) return null;
+    const d = snap.docs[0];
+    return { ...(d.data() as Omit<BookingRecord, 'id'>), id: d.id };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
 export async function createBookingTransaction(params: {
   eventId: string;
   tierId: string;
@@ -206,6 +238,9 @@ export async function createBookingTransaction(params: {
       const eventData = eventSnap.data() as Omit<EventRecord, 'id'>;
       if (eventData.status !== 'published') {
         throw new Error('Reservations are only open for published events.');
+      }
+      if (isEventEnded(eventData)) {
+        throw new Error('This event has already ended and bookings are closed.');
       }
 
       const tierSnap = await tx.get(tierRef);
@@ -282,7 +317,15 @@ export async function createBookingTransaction(params: {
 
     return created;
   } catch (error) {
-    if (error instanceof Error && (error.message.includes('sold out') || error.message.includes('remain') || error.message.includes('available') || error.message.includes('Maximum'))) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('sold out') ||
+        error.message.includes('remain') ||
+        error.message.includes('available') ||
+        error.message.includes('Maximum') ||
+        error.message.includes('already ended') ||
+        error.message.includes('only open for published'))
+    ) {
       throw error;
     }
     handleFirestoreError(error, OperationType.WRITE, `bookings/${bookingId}`);
@@ -402,31 +445,41 @@ export async function deleteBookingRecord(booking: BookingRecord): Promise<void>
       const bookingSnap = await tx.get(bookingRef);
       if (!bookingSnap.exists()) return;
       const current = bookingSnap.data() as BookingRecord;
-      const needsInventoryRestore = current.status === 'confirmed' || current.status === 'checked_in';
-      if (needsInventoryRestore) {
+      if (current.status === 'checked_in') {
+        throw new Error('Checked-in bookings cannot be deleted. Undo check-in first if you need to adjust this record.');
+      }
+      if (current.status === 'confirmed') {
         const eventSnap = await tx.get(eventRef);
         const tierSnap = await tx.get(tierRef);
-        if (eventSnap.exists() && tierSnap.exists()) {
-          const eventData = eventSnap.data() as EventRecord;
-          const tierData = tierSnap.data() as TicketTier;
-          if (eventData.totalSold >= current.quantity) {
-            tx.update(eventRef, {
-              totalSold: eventData.totalSold - current.quantity,
-              lastBookingId: booking.id,
-              updatedAt: serverTimestamp(),
-            });
-          }
-          if (tierData.soldCount >= current.quantity) {
-            tx.update(tierRef, {
-              soldCount: tierData.soldCount - current.quantity,
-              lastBookingId: booking.id,
-            });
-          }
+        if (!eventSnap.exists() || !tierSnap.exists()) {
+          throw new Error('Associated event or tier record is missing; cannot safely restore inventory.');
         }
+        const eventData = eventSnap.data() as EventRecord;
+        const tierData = tierSnap.data() as TicketTier;
+        if (eventData.totalSold < current.quantity || tierData.soldCount < current.quantity) {
+          throw new Error('Inventory count mismatch; cancel or reconcile this booking before deleting.');
+        }
+        tx.update(eventRef, {
+          totalSold: eventData.totalSold - current.quantity,
+          lastBookingId: booking.id,
+          updatedAt: serverTimestamp(),
+        });
+        tx.update(tierRef, {
+          soldCount: tierData.soldCount - current.quantity,
+          lastBookingId: booking.id,
+        });
       }
       tx.delete(bookingRef);
     });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('Checked-in bookings') ||
+        error.message.includes('cannot safely restore') ||
+        error.message.includes('Inventory count mismatch'))
+    ) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.DELETE, `bookings/${booking.id}`);
   }
 }
@@ -567,39 +620,15 @@ export async function saveEventWithTiers(params: {
 }): Promise<string> {
   const { organizerId, draft, existingEventId, existingTiers = [] } = params;
   const eventId = existingEventId || `${slugifyId(draft.title)}-${Date.now().toString(36)}`;
-  const batch = writeBatch(db);
   const eventRef = doc(db, 'events', eventId);
 
-  const existingTierMap = new Map(existingTiers.map((t) => [t.id, t]));
-  const normalizedTiers = draft.tiers.map((tier, idx) => {
-    const resolvedId = tier.id || `tier-${idx + 1}-${Date.now().toString(36)}`;
-    const liveSold = existingTierMap.get(resolvedId)?.soldCount ?? tier.soldCount ?? 0;
-    const rawCap = Math.round(Number(tier.capacity));
-    return {
-      id: resolvedId,
-      name: tier.name.trim().slice(0, 60),
-      description: tier.description.trim().slice(0, 240),
-      price: Math.max(0, Math.round(Number(tier.price))),
-      capacity: Math.max(Math.max(1, liveSold), rawCap),
-      maxPerOrder: Math.min(10, Math.max(1, Math.round(Number(tier.maxPerOrder)))),
-      sortOrder: idx,
-      soldCount: liveSold,
-    };
-  });
+  const isoStart = parseISTDatetimeLocalToIso(draft.startAt);
+  if (!isoStart) {
+    throw new Error('Choose a valid event date and time.');
+  }
 
-  const keepIdSet = new Set(normalizedTiers.map((t) => t.id));
-  const retainedSoldCapacity = existingTiers
-    .filter((t) => !keepIdSet.has(t.id) && t.soldCount > 0)
-    .reduce((sum, t) => sum + t.capacity, 0);
-
-  const minPrice = Math.min(...normalizedTiers.map((t) => t.price));
-  const totalCapacity =
-    normalizedTiers.reduce((sum, t) => sum + t.capacity, 0) + retainedSoldCapacity;
   const highlights = parseHighlights(draft.highlightsText);
-
-  const isoStart = new Date(draft.startAt).toISOString();
-
-  const commonFields = {
+  const baseCommonFields = {
     organizerName: draft.organizerName.trim().slice(0, 120),
     title: draft.title.trim().slice(0, 120),
     subtitle: draft.subtitle.trim().slice(0, 200),
@@ -616,15 +645,27 @@ export async function saveEventWithTiers(params: {
     summary: draft.summary.trim().slice(0, 1200),
     programNotes: draft.programNotes.trim().slice(0, 2400),
     highlights,
-    minPrice,
-    totalCapacity,
     updatedAt: serverTimestamp(),
   };
 
   try {
     if (!existingEventId) {
+      const batch = writeBatch(db);
+      const normalizedTiers = draft.tiers.map((tier, idx) => ({
+        id: tier.id || `tier-${idx + 1}-${Date.now().toString(36)}`,
+        name: tier.name.trim().slice(0, 60),
+        description: tier.description.trim().slice(0, 240),
+        price: Math.max(0, Math.round(Number(tier.price))),
+        capacity: Math.max(1, Math.round(Number(tier.capacity))),
+        maxPerOrder: Math.min(10, Math.max(1, Math.round(Number(tier.maxPerOrder)))),
+        sortOrder: idx,
+      }));
+      const minPrice = Math.min(...normalizedTiers.map((t) => t.price));
+      const totalCapacity = normalizedTiers.reduce((sum, t) => sum + t.capacity, 0);
       batch.set(eventRef, {
-        ...commonFields,
+        ...baseCommonFields,
+        minPrice,
+        totalCapacity,
         organizerId,
         totalSold: 0,
         lastBookingId: '',
@@ -644,19 +685,70 @@ export async function saveEventWithTiers(params: {
           lastBookingId: '',
         });
       }
-    } else {
-      batch.update(eventRef, commonFields);
-      const keepIds = new Set(normalizedTiers.map((t) => t.id));
-      for (const oldTier of existingTiers) {
-        if (!keepIds.has(oldTier.id) && oldTier.soldCount === 0) {
-          batch.delete(doc(db, 'events', eventId, 'tiers', oldTier.id));
+      await batch.commit();
+      return eventId;
+    }
+
+    await runTransaction(db, async (tx) => {
+      const eventSnap = await tx.get(eventRef);
+      if (!eventSnap.exists()) {
+        throw new Error('This event no longer exists.');
+      }
+      const existingTierSnaps = await Promise.all(
+        existingTiers.map((t) => tx.get(doc(db, 'events', eventId, 'tiers', t.id)))
+      );
+      const liveTierMap = new Map<string, TicketTier>();
+      existingTierSnaps.forEach((snap) => {
+        if (snap.exists()) {
+          liveTierMap.set(snap.id, { ...(snap.data() as Omit<TicketTier, 'id'>), id: snap.id });
+        }
+      });
+
+      const normalizedTiers = draft.tiers.map((tier, idx) => {
+        const resolvedId = tier.id || `tier-${idx + 1}-${Date.now().toString(36)}`;
+        const liveSold = liveTierMap.get(resolvedId)?.soldCount ?? 0;
+        const rawCap = Math.round(Number(tier.capacity));
+        if (rawCap < liveSold) {
+          throw new Error(`Tier "${tier.name.trim() || idx + 1}" capacity cannot be less than ${liveSold} already sold.`);
+        }
+        return {
+          id: resolvedId,
+          name: tier.name.trim().slice(0, 60),
+          description: tier.description.trim().slice(0, 240),
+          price: Math.max(0, Math.round(Number(tier.price))),
+          capacity: Math.max(Math.max(1, liveSold), rawCap),
+          maxPerOrder: Math.min(10, Math.max(1, Math.round(Number(tier.maxPerOrder)))),
+          sortOrder: idx,
+          soldCount: liveSold,
+        };
+      });
+
+      const keepIdSet = new Set(normalizedTiers.map((t) => t.id));
+      let retainedSoldCapacity = 0;
+      for (const oldTier of liveTierMap.values()) {
+        if (!keepIdSet.has(oldTier.id) && oldTier.soldCount > 0) {
+          retainedSoldCapacity += oldTier.capacity;
         }
       }
-      const existingIds = new Set(existingTiers.map((t) => t.id));
+      const minPrice = Math.min(...normalizedTiers.map((t) => t.price));
+      const totalCapacity =
+        normalizedTiers.reduce((sum, t) => sum + t.capacity, 0) + retainedSoldCapacity;
+
+      tx.update(eventRef, {
+        ...baseCommonFields,
+        minPrice,
+        totalCapacity,
+      });
+
+      for (const oldTier of liveTierMap.values()) {
+        if (!keepIdSet.has(oldTier.id) && oldTier.soldCount === 0) {
+          tx.delete(doc(db, 'events', eventId, 'tiers', oldTier.id));
+        }
+      }
       for (const tier of normalizedTiers) {
         const tierRef = doc(db, 'events', eventId, 'tiers', tier.id);
-        if (existingIds.has(tier.id)) {
-          batch.update(tierRef, {
+        if (liveTierMap.has(tier.id)) {
+          tx.update(tierRef, {
             name: tier.name,
             description: tier.description,
             price: tier.price,
@@ -665,7 +757,7 @@ export async function saveEventWithTiers(params: {
             sortOrder: tier.sortOrder,
           });
         } else {
-          batch.set(tierRef, {
+          tx.set(tierRef, {
             eventId,
             name: tier.name,
             description: tier.description,
@@ -678,11 +770,12 @@ export async function saveEventWithTiers(params: {
           });
         }
       }
-    }
-
-    await batch.commit();
+    });
     return eventId;
   } catch (error) {
+    if (error instanceof Error && (error.message.includes('capacity cannot be less') || error.message.includes('no longer exists') || error.message.includes('valid event date'))) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, `events/${eventId}`);
   }
 }
@@ -693,7 +786,15 @@ export async function deleteUnusedEvent(
   relatedBookings: BookingRecord[] = []
 ): Promise<void> {
   const path = `events/${eventId}`;
+  const activeCount = relatedBookings.filter((b) => b.status !== 'cancelled').length;
+  const tierSoldCount = tiers.reduce((sum, t) => sum + t.soldCount, 0);
+  if (activeCount > 0 || tierSoldCount > 0) {
+    throw new Error(
+      'Cannot delete an event with active or checked-in bookings. Archive this event instead to preserve order history.'
+    );
+  }
   try {
+    // Firestore batch limit is 500 ops; delete event + tiers + cancelled bookings atomically when within limit
     const ops: { ref: ReturnType<typeof doc> }[] = [];
     for (const b of relatedBookings) {
       ops.push({ ref: doc(db, 'bookings', b.id) });
@@ -703,15 +804,30 @@ export async function deleteUnusedEvent(
     }
     ops.push({ ref: doc(db, 'events', eventId) });
 
-    // Commit in safe chunks below Firestore's 500-op batch limit
-    const chunkSize = 400;
-    for (let i = 0; i < ops.length; i += chunkSize) {
+    if (ops.length <= 450) {
       const batch = writeBatch(db);
-      for (const item of ops.slice(i, i + chunkSize)) {
+      for (const item of ops) {
         batch.delete(item.ref);
       }
       await batch.commit();
+      return;
     }
+
+    // For >450 cancelled records, delete cancelled bookings first and event + tiers atomically last
+    const eventTierOps = ops.slice(relatedBookings.length);
+    const chunkSize = 400;
+    for (let i = 0; i < relatedBookings.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      for (const b of relatedBookings.slice(i, i + chunkSize)) {
+        batch.delete(doc(db, 'bookings', b.id));
+      }
+      await batch.commit();
+    }
+    const finalBatch = writeBatch(db);
+    for (const item of eventTierOps) {
+      finalBatch.delete(item.ref);
+    }
+    await finalBatch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
@@ -809,7 +925,9 @@ export async function ensureCuratedEventPublished(
   }
 }
 
-export async function seedCuratedProgramOnce(organizerId: string): Promise<{ seeded: boolean; alreadySeeded: boolean }> {
+export async function seedCuratedProgramOnce(
+  organizerId: string
+): Promise<{ seeded: boolean; alreadySeeded: boolean; allDraftOrArchived?: boolean }> {
   const metaRef = doc(db, 'meta', SEED_SENTINEL_ID);
   try {
     const [existingMeta, publishedSnap] = await Promise.all([
@@ -819,7 +937,7 @@ export async function seedCuratedProgramOnce(organizerId: string): Promise<{ see
 
     // If sentinel exists AND published events are already live, do not duplicate
     if (existingMeta.exists() && !publishedSnap.empty) {
-      return { seeded: false, alreadySeeded: true };
+      return { seeded: false, alreadySeeded: true, allDraftOrArchived: false };
     }
 
     const batch = writeBatch(db);
@@ -855,7 +973,7 @@ export async function seedCuratedProgramOnce(organizerId: string): Promise<{ see
     }
 
     if (createdCount === 0 && existingMeta.exists()) {
-      return { seeded: false, alreadySeeded: true };
+      return { seeded: false, alreadySeeded: true, allDraftOrArchived: publishedSnap.empty };
     }
 
     await batch.commit();

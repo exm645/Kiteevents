@@ -1,29 +1,36 @@
-# Vespera Firestore Security Specification (Phase 0)
+# JASHNIKA EVENTS Firestore Security Specification
+
+> Updated to match the hardened active [`firestore.rules`](firestore.rules) on branch `fix/audit-bugs-and-security`.
 
 ## 1. Data Invariants
 
-1. **Identity Integrity**: A `users/{uid}` document can only be created or read by `request.auth.uid == uid`, and `role` is permanently locked to `"member"`. No blanket `list` is permitted on `users`.
-2. **Ownership Scoping**: Only the creator (`organizerId == request.auth.uid`) can edit, archive, delete, or read draft versions of `events/{eventId}` and manage its `tiers`.
-3. **PII Isolation**: `bookings/{bookingId}` carries `attendeeName` and `attendeeEmail` and is strictly readable only by `attendeeUid == request.auth.uid` or `organizerId == request.auth.uid`.
-4. **Atomic Inventory Sync**: A booking `create` or attendee `cancel` MUST execute inside the same atomic transaction that updates `events/{eventId}/tiers/{tierId}.soldCount` and `events/{eventId}.totalSold` with matching `lastBookingId`.
-5. **Financial Integrity**: `unitPrice`, `subtotal`, `serviceFee` (4% rounded), `taxAmount` (18% GST rounded), and `totalAmount` must match the live server-stored `tiers/{tierId}.price` and `quantity`.
-6. **Terminal State Lock**: Once a booking reaches `status == "cancelled"` or `"checked_in"`, no further updates are permitted by anyone.
-7. **Temporal Integrity**: `createdAt`, `updatedAt`, and `checkedInAt` must equal `request.time`.
-8. **Strict Key & Size Bounds**: Every write validates required/allowed keys (`hasAll` + `hasOnly`), type safety, numeric bounds, and string `.size()` ceilings. Document IDs match `^[a-zA-Z0-9_\-]+$` and are `<= 128` chars.
-9. **Verified Users**: All writes require `request.auth.token.email_verified == true`.
-10. **Secure List Queries**: `allow list` on `events` enforces `resource.data.status == 'published' || (isSignedIn() && resource.data.organizerId == request.auth.uid)`. `allow list` on `bookings` enforces `resource.data.attendeeUid == request.auth.uid || resource.data.organizerId == request.auth.uid`.
+1. **Identity Integrity**: A `users/{uid}` document can only be created or read by `request.auth.uid == uid`, and `role` is permanently locked to `"member"`. No `list` or `delete` is permitted on `users`.
+2. **Ownership Scoping**: Only the creator (`organizerId == request.auth.uid`) can edit, archive, delete (only when `totalSold == 0`), or read draft versions of `events/{eventId}` and manage its `tiers`.
+3. **PII Isolation**:
+   - `bookings/{bookingId}` carries `attendeeName` and `attendeeEmail` and is readable only by `attendeeUid == request.auth.uid` or `organizerId == request.auth.uid`.
+   - `queries/{queryId}` carries customer inquiry PII (`name`, `email`, `phone`, `message`). Public `create` is allowed (`status == 'open'`), while `get`, `list`, `update`, and `delete` require `isStaff()` (verified auth token with `admin == true` or `role` in `['owner', 'admin', 'support', 'staff']`).
+4. **Atomic Inventory Sync**: Booking `create`, attendee/organizer `cancel`, and organizer `confirmed`-booking `delete` MUST execute inside the same atomic transaction updating `events/{eventId}/tiers/{tierId}.soldCount` and `events/{eventId}.totalSold` with matching `lastBookingId`.
+5. **Financial & Snapshot Integrity**: `unitPrice`, `subtotal`, `serviceFee` (4% rounded), `taxAmount` (18% GST rounded), `totalAmount`, `eventTitle`, `eventVenue`, `eventCity`, `eventStartAt`, and `tierName` must match the live server-stored `events/{eventId}` and `tiers/{tierId}` documents and `quantity`.
+6. **Booking State Locks**:
+   - `checked_in` bookings cannot be deleted (preventing attendance record loss and seat restoration).
+   - Organizer may undo `checked_in` → `confirmed` (`checkedInAt == null`).
+   - Once `cancelled` booking reaches `refundStatus == "refunded"`, no further updates are permitted.
+7. **Temporal Integrity**: `createdAt`, `updatedAt`, `checkedInAt`, and `refundedAt` must equal `request.time`.
+8. **Strict Key & Size Bounds**: Every write validates required/allowed keys (`hasAll` + `hasOnly`), type safety, numeric bounds, and string `.size()` ceilings (including all `highlights[0..7]` items). Document IDs match `^[a-zA-Z0-9_-]+$` and are `<= 128` chars.
+9. **Verified Users**: All writes (except public `/queries` create) require `request.auth.token.email_verified == true`.
+10. **Secure List Queries**: `allow list` on `events` enforces `status == 'published' || organizerId == request.auth.uid`; `allow list` on `bookings` enforces `attendeeUid == request.auth.uid || organizerId == request.auth.uid`; `allow list` on `queries` enforces `isStaff()`.
 
-## 2. The "Dirty Dozen" Attack Payloads
+## 2. Verification Scenarios
 
 1. **Privilege Escalation (Shadow Role)**: Creating `users/alice` with `{ role: "admin" }` → DENIED.
-2. **PII Scraping (List Users)**: Querying `collection("users")` as a signed-in user → DENIED.
-3. **Cross-User Booking Read**: Alice attempting `get("bookings/b_bob")` where `attendeeUid != alice` and `organizerId != alice` → DENIED.
-4. **Blanket Booking Query**: Mallory running `list("bookings")` without scoping `where` clause → DENIED.
-5. **Organizer Impersonation**: Mallory creating `events/ev1` with `organizerId: "alice"` → DENIED.
-6. **Shadow Field Injection**: Updating `events/ev1` with an undeclared field `{ isVerified: true }` → DENIED.
-7. **Price Tampering**: Creating `bookings/b1` with `unitPrice: 1` when `tiers/t1.price == 8500` → DENIED.
-8. **Ghost Inventory Decrement**: Updating `events/ev1/tiers/t1` `soldCount` without creating a matching `bookings/{lastBookingId}` in the same transaction → DENIED.
-9. **Over-Selling Bypass**: Booking `quantity: 5` when only `2` seats remain in `tiers/t1` → DENIED.
-10. **Terminal State Resurrection**: Updating a `cancelled` booking back to `confirmed` → DENIED.
-11. **Timestamp Forgery**: Creating a booking with client-supplied `createdAt` in the past → DENIED.
-12. **ID Poisoning & Unverified Email**: Creating an event with a 200-char ID or an unverified auth token (`email_verified: false`) → DENIED.
+2. **PII Scraping (List Users)**: Querying `collection("users")` → DENIED.
+3. **Cross-User Booking Read**: Alice reading `bookings/b_bob` → DENIED.
+4. **Blanket Booking Query**: Unscoped `list("bookings")` → DENIED.
+5. **Query Inbox PII Exposure**: Ordinary signed-in user calling `get`/`list`/`update`/`delete` on `queries` → DENIED.
+6. **Organizer Impersonation**: Creating `events/ev1` with another user's `organizerId` → DENIED.
+7. **Shadow Field Injection**: Updating `events/ev1` with undeclared keys → DENIED.
+8. **Price / Label Tampering**: Creating `bookings/b1` with spoofed `unitPrice`, `eventTitle`, or `tierName` → DENIED.
+9. **Ghost Inventory Decrement / Uncoupled Delete**: Modifying `soldCount` without matching booking write, or deleting a `confirmed` booking without restoring `events`/`tiers` → DENIED.
+10. **Over-Selling / Past Event / Checked-In Delete**: Exceeding tier capacity → DENIED; deleting `checked_in` booking → DENIED; deleting event with `totalSold > 0` → DENIED.
+11. **Refund State Re-Write**: Updating an already-`refunded` booking → DENIED.
+12. **Highlight Item Injection**: Non-string or >140-char `highlights[1..7]` → DENIED.

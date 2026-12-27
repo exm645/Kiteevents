@@ -45,21 +45,21 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           const Icon = toast.tone === 'success' ? Check : toast.tone === 'error' ? AlertCircle : Info;
           const borderColor =
             toast.tone === 'success'
-              ? 'border-[#7FB08E]/40'
+              ? 'border-[#5CD69C]/40'
               : toast.tone === 'error'
-                ? 'border-[#D16B6B]/50'
-                : 'border-[#D4AF6A]/40';
+                ? 'border-[#FF6B8B]/50'
+                : 'border-[#F3BF48]/40';
           const iconColor =
             toast.tone === 'success'
-              ? 'text-[#7FB08E]'
+              ? 'text-[#5CD69C]'
               : toast.tone === 'error'
-                ? 'text-[#D16B6B]'
-                : 'text-[#D4AF6A]';
+                ? 'text-[#FF6B8B]'
+                : 'text-[#F3BF48]';
           return (
             <div
               key={toast.id}
               role="status"
-              className={`pointer-events-auto flex items-start gap-3 bg-[#18181E] border ${borderColor} text-[#F4EFE6] px-4 py-3 text-sm shadow-2xl transition-all duration-200`}
+              className={`pointer-events-auto flex items-start gap-3 bg-[#311542] border ${borderColor} text-[#F6F1F8] px-4 py-3 text-sm shadow-2xl transition-all duration-200`}
             >
               <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${iconColor}`} aria-hidden="true" />
               <span className="flex-1 leading-snug">{toast.message}</span>
@@ -67,7 +67,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={() => dismiss(toast.id)}
                 aria-label="Dismiss notification"
-                className="text-[#A39E93] hover:text-[#F4EFE6] p-0.5 shrink-0 transition-colors"
+                className="text-[#B8A9C7] hover:text-[#F6F1F8] p-0.5 shrink-0 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>

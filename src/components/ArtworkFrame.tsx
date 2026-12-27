@@ -26,25 +26,25 @@ export function ArtworkFrame({
   if (showFallback) {
     return (
       <div
-        className={`relative overflow-hidden bg-gradient-to-br from-[#1A1815] via-[#121216] to-[#0B0B0D] flex flex-col justify-end p-6 border border-[#F4EFE6]/10 ${className}`}
+        className={`relative overflow-hidden bg-gradient-to-br from-[#2E143B] via-[#281035] to-[#14091E] flex flex-col justify-end p-6 border border-[#F6F1F8]/10 ${className}`}
       >
         <div
           aria-hidden="true"
           className="absolute inset-0 opacity-25"
           style={{
             backgroundImage:
-              'radial-gradient(circle at 80% 20%, rgba(212,175,106,0.35), transparent 55%), linear-gradient(135deg, transparent 48%, rgba(244,239,230,0.06) 49%, transparent 50%)',
+              'radial-gradient(circle at 80% 20%, rgba(243,191,72,0.35), transparent 55%), linear-gradient(135deg, transparent 48%, rgba(246,241,248,0.06) 49%, transparent 50%)',
           }}
         />
         <div className="relative z-10">
-          <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.18em] mb-2">
+          <p className="font-mono text-xs text-[#F3BF48] tracking-[0.18em] mb-2">
             Jashnika Edition
           </p>
-          <p className="font-display text-2xl md:text-3xl text-[#F4EFE6] leading-tight">
+          <p className="font-display text-2xl md:text-3xl text-[#F6F1F8] leading-tight">
             {title}
           </p>
           {subtitle && (
-            <p className="text-xs text-[#A39E93] mt-2 line-clamp-2">{subtitle}</p>
+            <p className="text-xs text-[#B8A9C7] mt-2 line-clamp-2">{subtitle}</p>
           )}
         </div>
       </div>
@@ -52,7 +52,7 @@ export function ArtworkFrame({
   }
 
   return (
-    <div className={`relative overflow-hidden bg-[#121216] ${className}`}>
+    <div className={`relative overflow-hidden bg-[#281035] ${className}`}>
       <img
         src={asset.url!}
         alt={`${title} — ${asset.label}`}

@@ -94,14 +94,14 @@ export function EventGalleryCarousel({
     <div className="space-y-3" aria-label={`${eventTitle} photo gallery`}>
       {/* Main Interactive Slide Frame */}
       <div
-        className={`group relative ${aspectClassName} w-full overflow-hidden border border-[#F4EFE6]/15 bg-[#121216] select-none touch-pan-y`}
+        className={`group relative ${aspectClassName} w-full overflow-hidden border border-[#F6F1F8]/15 bg-[#281035] select-none touch-pan-y`}
         onPointerDown={onPointerDown}
         onPointerUp={onPointerUp}
       >
         {failedKeys[current.key] ? (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-[#121216] p-6 text-center">
-            <p className="font-display text-2xl text-[#D4AF6A] mb-1">{current.title}</p>
-            <p className="text-xs text-[#A39E93] max-w-sm">{current.caption}</p>
+          <div className="w-full h-full flex flex-col items-center justify-center bg-[#281035] p-6 text-center">
+            <p className="font-display text-2xl text-[#F3BF48] mb-1">{current.title}</p>
+            <p className="text-xs text-[#B8A9C7] max-w-sm">{current.caption}</p>
           </div>
         ) : (
           <img
@@ -115,17 +115,17 @@ export function EventGalleryCarousel({
         )}
 
         {/* Scrim & Caption */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B0D]/90 via-transparent to-[#0B0B0D]/30 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#14091E]/90 via-transparent to-[#14091E]/30 pointer-events-none" />
 
         <div className="absolute top-3.5 left-4 right-4 flex items-center justify-between gap-3">
-          <span className="font-mono text-[11px] tracking-[0.16em] uppercase bg-[#0B0B0D]/75 border border-[#D4AF6A]/40 text-[#D4AF6A] px-2.5 py-1 tabular-nums">
+          <span className="font-mono text-[11px] tracking-[0.16em] uppercase bg-[#14091E]/75 border border-[#F3BF48]/40 text-[#F3BF48] px-2.5 py-1 tabular-nums">
             {paddedIndex} / {paddedTotal}
           </span>
           <button
             type="button"
             onClick={() => setLightboxOpen(true)}
             aria-label="Open fullscreen gallery"
-            className="inline-flex items-center gap-1.5 bg-[#0B0B0D]/75 border border-[#F4EFE6]/25 text-[#F4EFE6] px-2.5 py-1 text-[11px] font-mono uppercase tracking-[0.1em] hover:border-[#D4AF6A] hover:text-[#D4AF6A] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-[#14091E]/75 border border-[#F6F1F8]/25 text-[#F6F1F8] px-2.5 py-1 text-[11px] font-mono uppercase tracking-[0.1em] hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors cursor-pointer"
           >
             <Maximize2 className="w-3 h-3" aria-hidden="true" />
             Full View
@@ -137,7 +137,7 @@ export function EventGalleryCarousel({
           type="button"
           onClick={goPrev}
           aria-label="Previous photo"
-          className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center bg-[#0B0B0D]/75 border border-[#D4AF6A]/45 text-[#F4EFE6] hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+          className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center bg-[#14091E]/75 border border-[#F3BF48]/45 text-[#F6F1F8] hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer"
         >
           <ChevronLeft className="w-5 h-5" aria-hidden="true" />
         </button>
@@ -145,16 +145,16 @@ export function EventGalleryCarousel({
           type="button"
           onClick={goNext}
           aria-label="Next photo"
-          className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center bg-[#0B0B0D]/75 border border-[#D4AF6A]/45 text-[#F4EFE6] hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+          className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center bg-[#14091E]/75 border border-[#F3BF48]/45 text-[#F6F1F8] hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer"
         >
           <ChevronRight className="w-5 h-5" aria-hidden="true" />
         </button>
 
         <div className="absolute bottom-0 inset-x-0 px-4 sm:px-6 pb-4 pt-8 pointer-events-none">
-          <p className="font-display text-xl sm:text-2xl text-[#F4EFE6] leading-tight">
+          <p className="font-display text-xl sm:text-2xl text-[#F6F1F8] leading-tight">
             {current.title}
           </p>
-          <p className="text-xs text-[#D5CFC3] mt-0.5 line-clamp-2 max-w-xl">
+          <p className="text-xs text-[#E3D9EC] mt-0.5 line-clamp-2 max-w-xl">
             {current.caption}
           </p>
         </div>
@@ -176,8 +176,8 @@ export function EventGalleryCarousel({
               aria-current={active ? 'true' : undefined}
               className={`snap-start relative shrink-0 w-24 sm:w-28 aspect-[16/10] overflow-hidden border transition-all cursor-pointer ${
                 active
-                  ? 'border-[#D4AF6A] ring-1 ring-[#D4AF6A]/60 opacity-100'
-                  : 'border-[#F4EFE6]/15 opacity-55 hover:opacity-90 hover:border-[#F4EFE6]/40'
+                  ? 'border-[#F3BF48] ring-1 ring-[#F3BF48]/60 opacity-100'
+                  : 'border-[#F6F1F8]/15 opacity-55 hover:opacity-90 hover:border-[#F6F1F8]/40'
               }`}
             >
               <img
@@ -205,10 +205,10 @@ export function EventGalleryCarousel({
           >
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#D4AF6A] tabular-nums">
+                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48] tabular-nums">
                   {paddedIndex} / {paddedTotal} · Swipe or use arrow keys
                 </p>
-                <p className="font-display text-xl sm:text-2xl text-[#F4EFE6] truncate">
+                <p className="font-display text-xl sm:text-2xl text-[#F6F1F8] truncate">
                   {eventTitle} — {current.title}
                 </p>
               </div>
@@ -216,7 +216,7 @@ export function EventGalleryCarousel({
                 type="button"
                 onClick={() => setLightboxOpen(false)}
                 aria-label="Close fullscreen gallery"
-                className="p-2 border border-[#F4EFE6]/25 text-[#F4EFE6] hover:border-[#D4AF6A] hover:text-[#D4AF6A] cursor-pointer shrink-0"
+                className="p-2 border border-[#F6F1F8]/25 text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48] cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -231,7 +231,7 @@ export function EventGalleryCarousel({
                 type="button"
                 onClick={goPrev}
                 aria-label="Previous photo"
-                className="absolute left-2 sm:left-4 z-10 w-11 h-11 flex items-center justify-center bg-[#0B0B0D]/80 border border-[#D4AF6A]/50 text-[#F4EFE6] hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                className="absolute left-2 sm:left-4 z-10 w-11 h-11 flex items-center justify-center bg-[#14091E]/80 border border-[#F3BF48]/50 text-[#F6F1F8] hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-6 h-6" />
               </button>
@@ -241,21 +241,21 @@ export function EventGalleryCarousel({
                 src={current.url}
                 alt={`${eventTitle} — ${current.title}`}
                 draggable={false}
-                className="max-w-full max-h-[72vh] object-contain border border-[#F4EFE6]/10 jashnika-photo-pop"
+                className="max-w-full max-h-[72vh] object-contain border border-[#F6F1F8]/10 jashnika-photo-pop"
               />
 
               <button
                 type="button"
                 onClick={goNext}
                 aria-label="Next photo"
-                className="absolute right-2 sm:right-4 z-10 w-11 h-11 flex items-center justify-center bg-[#0B0B0D]/80 border border-[#D4AF6A]/50 text-[#F4EFE6] hover:bg-[#D4AF6A] hover:text-[#0B0B0D] transition-colors cursor-pointer"
+                className="absolute right-2 sm:right-4 z-10 w-11 h-11 flex items-center justify-center bg-[#14091E]/80 border border-[#F3BF48]/50 text-[#F6F1F8] hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-6 h-6" />
               </button>
             </div>
 
             <div className="text-center space-y-3">
-              <p className="text-xs sm:text-sm text-[#D5CFC3] max-w-xl mx-auto">
+              <p className="text-xs sm:text-sm text-[#E3D9EC] max-w-xl mx-auto">
                 {current.caption}
               </p>
               <div className="flex items-center justify-center gap-2 overflow-x-auto pb-1 jashnika-hide-scrollbar">
@@ -267,8 +267,8 @@ export function EventGalleryCarousel({
                     aria-label={`Jump to photo ${idx + 1}`}
                     className={`h-1.5 transition-all cursor-pointer ${
                       idx === safeIndex
-                        ? 'w-8 bg-[#D4AF6A]'
-                        : 'w-2.5 bg-[#F4EFE6]/30 hover:bg-[#F4EFE6]/60'
+                        ? 'w-8 bg-[#F3BF48]'
+                        : 'w-2.5 bg-[#F6F1F8]/30 hover:bg-[#F6F1F8]/60'
                     }`}
                   />
                 ))}
