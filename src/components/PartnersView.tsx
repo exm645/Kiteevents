@@ -14,8 +14,7 @@ import {
 } from 'lucide-react';
 import {
   BRAND_NAME,
-  CEO_NAME,
-  FOUNDER_NAME,
+  FOUNDERS_NAMES,
   SUPPORT_EMAIL,
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_E164,
@@ -158,20 +157,20 @@ export function PartnersView({ onBack, onSubmitQuery }: PartnersViewProps) {
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-2 text-xs text-[#B8A9C7] hover:text-[#F6F1F8] transition-colors cursor-pointer"
+        className="inline-flex items-center gap-2 text-xs text-[#B8ADA0] hover:text-[#FAF5EE] transition-colors cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" aria-hidden="true" />
         Back to Events
       </button>
 
       <div className="max-w-3xl space-y-3">
-        <p className="font-mono text-xs text-[#F3BF48] tracking-[0.18em] uppercase">
+        <p className="font-mono text-xs text-[#E9B95C] tracking-[0.18em] uppercase">
           Commercial Partnerships · Jaipur
         </p>
-        <h1 className="font-display text-4xl md:text-5xl font-bold text-[#F6F1F8] leading-tight">
+        <h1 className="font-display text-4xl md:text-5xl font-bold text-[#FAF5EE] leading-tight">
           Partner With {BRAND_NAME}
         </h1>
-        <p className="text-sm md:text-base text-[#B8A9C7] leading-relaxed">
+        <p className="text-sm md:text-base text-[#B8ADA0] leading-relaxed">
           Apply for brand sponsorships, food &amp; exhibitor stalls, artist bookings, tourism/corporate
           groups, or press accreditation. Submitting an enquiry confirms receipt only — our team will
           follow up directly.
@@ -192,54 +191,54 @@ export function PartnersView({ onBack, onSubmitQuery }: PartnersViewProps) {
                 setSubmittedRef('');
                 setErrors({});
               }}
-              className={`text-left p-4 border transition-colors cursor-pointer ${
+              className={`rounded-2xl text-left p-4 border transition-all cursor-pointer ${
                 active
-                  ? 'bg-[#311542] border-[#E00087] text-[#F6F1F8]'
-                  : 'bg-[#281035] border-[#F6F1F8]/12 text-[#B8A9C7] hover:border-[#F3BF48]/60'
+                  ? 'bg-[#1C1915] border-[#D93860] text-[#FAF5EE] shadow-[0_10px_28px_rgba(217,56,96,0.18)]'
+                  : 'bg-[#141210]/80 border-[#FAF5EE]/12 text-[#B8ADA0] hover:border-[#E9B95C]/60'
               }`}
             >
               <Icon
-                className={`w-5 h-5 mb-2.5 ${active ? 'text-[#E00087]' : 'text-[#F3BF48]'}`}
+                className={`w-5 h-5 mb-2.5 ${active ? 'text-[#D93860]' : 'text-[#E9B95C]'}`}
                 aria-hidden="true"
               />
-              <p className="text-sm font-semibold text-[#F6F1F8]">{item.title}</p>
-              <p className="text-xs text-[#B8A9C7] mt-1 leading-relaxed">{item.desc}</p>
+              <p className="text-sm font-semibold text-[#FAF5EE]">{item.title}</p>
+              <p className="text-xs text-[#B8ADA0] mt-1 leading-relaxed">{item.desc}</p>
             </button>
           );
         })}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-8 bg-[#281035] border border-[#F6F1F8]/12 p-6 md:p-8">
+        <div className="lg:col-span-8 atelier-glass rounded-3xl p-6 md:p-8">
           {submittedRef ? (
             <div className="py-10 text-center space-y-4">
-              <CheckCircle2 className="w-11 h-11 text-[#5CD69C] mx-auto" aria-hidden="true" />
-              <h2 className="font-display text-3xl font-bold text-[#F6F1F8]">
+              <CheckCircle2 className="w-11 h-11 text-[#4CC38A] mx-auto" aria-hidden="true" />
+              <h2 className="font-display text-3xl font-bold text-[#FAF5EE]">
                 Enquiry Received
               </h2>
-              <p className="font-mono text-xs text-[#F3BF48] tracking-[0.12em]">
+              <p className="font-mono text-xs text-[#E9B95C] tracking-[0.12em]">
                 Reference: {submittedRef}
               </p>
-              <p className="text-sm text-[#B8A9C7] max-w-md mx-auto leading-relaxed">
+              <p className="text-sm text-[#B8ADA0] max-w-md mx-auto leading-relaxed">
                 Thank you for reaching out about <strong>{selected}</strong>. Our partnerships desk
                 has logged your enquiry (this confirms receipt, not final approval).
               </p>
               <button
                 type="button"
                 onClick={() => setSubmittedRef('')}
-                className="bg-[#E00087] hover:bg-[#F51D9E] text-white px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.1em] transition-colors cursor-pointer"
+                className="bg-[#D93860] hover:bg-[#EC4A72] text-white px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.1em] transition-colors cursor-pointer"
               >
                 Submit Another Enquiry
               </button>
             </div>
           ) : (
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
-              <h2 className="font-display text-2xl font-bold text-[#F6F1F8] mb-2">
+              <h2 className="font-display text-2xl font-bold text-[#FAF5EE] mb-2">
                 {meta.title} Enquiry
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="prt-name" className="block text-xs text-[#B8A9C7] mb-1.5">
+                  <label htmlFor="prt-name" className="block text-xs text-[#B8ADA0] mb-1.5">
                     Contact Name
                   </label>
                   <input
@@ -248,12 +247,12 @@ export function PartnersView({ onBack, onSubmitQuery }: PartnersViewProps) {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Your full name"
-                    className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#E00087]"
+                    className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] focus:border-[#D93860]"
                   />
-                  {errors.name && <p className="text-xs text-[#FF6B8B] mt-1">{errors.name}</p>}
+                  {errors.name && <p className="text-xs text-[#F26D7D] mt-1">{errors.name}</p>}
                 </div>
                 <div>
-                  <label htmlFor="prt-org" className="block text-xs text-[#B8A9C7] mb-1.5">
+                  <label htmlFor="prt-org" className="block text-xs text-[#B8ADA0] mb-1.5">
                     {meta.orgLabel}
                   </label>
                   <input
@@ -262,11 +261,11 @@ export function PartnersView({ onBack, onSubmitQuery }: PartnersViewProps) {
                     value={org}
                     onChange={(e) => setOrg(e.target.value)}
                     placeholder="Optional"
-                    className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#E00087]"
+                    className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] focus:border-[#D93860]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="prt-phone" className="block text-xs text-[#B8A9C7] mb-1.5">
+                  <label htmlFor="prt-phone" className="block text-xs text-[#B8ADA0] mb-1.5">
                     Phone / WhatsApp
                   </label>
                   <input
@@ -275,12 +274,12 @@ export function PartnersView({ onBack, onSubmitQuery }: PartnersViewProps) {
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+91 96947 06159"
-                    className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#E00087]"
+                    className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] focus:border-[#D93860]"
                   />
-                  {errors.phone && <p className="text-xs text-[#FF6B8B] mt-1">{errors.phone}</p>}
+                  {errors.phone && <p className="text-xs text-[#F26D7D] mt-1">{errors.phone}</p>}
                 </div>
                 <div>
-                  <label htmlFor="prt-email" className="block text-xs text-[#B8A9C7] mb-1.5">
+                  <label htmlFor="prt-email" className="block text-xs text-[#B8ADA0] mb-1.5">
                     Email Address
                   </label>
                   <input
@@ -289,21 +288,21 @@ export function PartnersView({ onBack, onSubmitQuery }: PartnersViewProps) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@company.com"
-                    className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#E00087]"
+                    className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] focus:border-[#D93860]"
                   />
-                  {errors.email && <p className="text-xs text-[#FF6B8B] mt-1">{errors.email}</p>}
+                  {errors.email && <p className="text-xs text-[#F26D7D] mt-1">{errors.email}</p>}
                 </div>
               </div>
 
               <div>
-                <label htmlFor="prt-event" className="block text-xs text-[#B8A9C7] mb-1.5">
+                <label htmlFor="prt-event" className="block text-xs text-[#B8ADA0] mb-1.5">
                   Event Interest
                 </label>
                 <select
                   id="prt-event"
                   value={eventInterest}
                   onChange={(e) => setEventInterest(e.target.value)}
-                  className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#E00087]"
+                  className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] focus:border-[#D93860]"
                 >
                   <option value="Kite Festival 2027 (TBA)">Kite Festival 2027 (Date &amp; Venue TBA)</option>
                   <option value="Multiple / Future 2027 Editions">Multiple / Future 2027 Editions</option>
@@ -312,7 +311,7 @@ export function PartnersView({ onBack, onSubmitQuery }: PartnersViewProps) {
               </div>
 
               <div>
-                <label htmlFor="prt-details" className="block text-xs text-[#B8A9C7] mb-1.5">
+                <label htmlFor="prt-details" className="block text-xs text-[#B8ADA0] mb-1.5">
                   {meta.detailLabel}
                 </label>
                 <textarea
@@ -321,15 +320,15 @@ export function PartnersView({ onBack, onSubmitQuery }: PartnersViewProps) {
                   value={details}
                   onChange={(e) => setDetails(e.target.value)}
                   placeholder={meta.detailPlaceholder}
-                  className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#E00087]"
+                  className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] focus:border-[#D93860]"
                 />
                 {(errors.details || errors.message) && (
-                  <p className="text-xs text-[#FF6B8B] mt-1">{errors.details || errors.message}</p>
+                  <p className="text-xs text-[#F26D7D] mt-1">{errors.details || errors.message}</p>
                 )}
               </div>
 
               {submitError && (
-                <p role="alert" className="text-xs text-[#FF6B8B] bg-[#3A1230] border border-[#FF6B8B]/40 px-3.5 py-2.5">
+                <p role="alert" className="rounded-xl text-xs text-[#F26D7D] bg-[#2B1419] border border-[#F26D7D]/40 px-4 py-2.5">
                   {submitError}
                 </p>
               )}
@@ -337,53 +336,52 @@ export function PartnersView({ onBack, onSubmitQuery }: PartnersViewProps) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center justify-center gap-2 bg-[#E00087] hover:bg-[#F51D9E] text-white px-7 py-3 text-xs uppercase tracking-[0.12em] font-semibold disabled:opacity-60 transition-colors cursor-pointer w-full sm:w-auto"
+                className="rounded-full inline-flex items-center justify-center gap-2 bg-[#D93860] hover:bg-[#EC4A72] text-white px-7 py-3 text-xs uppercase tracking-[0.12em] font-semibold disabled:opacity-60 transition-all cursor-pointer w-full sm:w-auto shadow-[0_10px_28px_rgba(217,56,96,0.28)]"
               >
                 <Send className="w-3.5 h-3.5" aria-hidden="true" />
                 {submitting ? 'Submitting…' : `Send ${meta.title} Enquiry`}
               </button>
-              <p className="text-[11px] text-[#9582AA]">
+              <p className="text-[11px] text-[#8B7E70]">
                 No marketing opt-in required. Submitting confirms receipt only, not partnership approval.
               </p>
             </form>
           )}
         </div>
 
-        <aside className="lg:col-span-4 bg-[#281035] border border-[#F3BF48]/30 p-6 space-y-5">
+        <aside className="lg:col-span-4 atelier-glass rounded-3xl border-[#E9B95C]/30 p-6 space-y-5">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48] mb-2">
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#E9B95C] mb-2">
               Direct Leadership Desk
             </p>
-            <div className="flex items-start gap-2.5 text-sm text-[#F6F1F8]">
-              <Building2 className="w-4 h-4 text-[#F3BF48] mt-1 shrink-0" aria-hidden="true" />
+            <div className="flex items-start gap-2.5 text-sm text-[#FAF5EE]">
+              <Building2 className="w-4 h-4 text-[#E9B95C] mt-1 shrink-0" aria-hidden="true" />
               <div>
-                <p className="font-semibold">Founder: {FOUNDER_NAME}</p>
-                <p className="text-[#E3D9EC]">CEO: {CEO_NAME}</p>
-                <p className="text-xs text-[#B8A9C7] mt-1">Jaipur, Rajasthan, India</p>
+                <p className="font-semibold">Founders: {FOUNDERS_NAMES}</p>
+                <p className="text-xs text-[#B8ADA0] mt-1">Jaipur, Rajasthan, India</p>
               </div>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-[#F6F1F8]/10 space-y-3 text-sm">
+          <div className="pt-4 border-t border-[#FAF5EE]/10 space-y-3 text-sm">
             <a
               href={`tel:${SUPPORT_PHONE_E164}`}
-              className="flex items-center gap-2.5 text-[#E3D9EC] hover:text-[#F3BF48] transition-colors"
+              className="flex items-center gap-2.5 text-[#EAE2D8] hover:text-[#E9B95C] transition-colors"
             >
-              <Phone className="w-4 h-4 text-[#F3BF48]" aria-hidden="true" />
+              <Phone className="w-4 h-4 text-[#E9B95C]" aria-hidden="true" />
               {SUPPORT_PHONE_DISPLAY}
             </a>
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
-              className="flex items-center gap-2.5 text-[#E3D9EC] hover:text-[#F3BF48] transition-colors break-all"
+              className="flex items-center gap-2.5 text-[#EAE2D8] hover:text-[#E9B95C] transition-colors break-all"
             >
-              <Mail className="w-4 h-4 text-[#F3BF48] shrink-0" aria-hidden="true" />
+              <Mail className="w-4 h-4 text-[#E9B95C] shrink-0" aria-hidden="true" />
               {SUPPORT_EMAIL}
             </a>
             <a
               href={`https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(`Hello ${BRAND_NAME}, I would like to discuss ${selected} opportunities.`)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-2 w-full bg-[#5CD69C]/15 border border-[#5CD69C]/50 text-[#5CD69C] hover:bg-[#5CD69C] hover:text-[#14091E] py-2.5 text-xs font-semibold transition-colors"
+              className="inline-flex items-center justify-center gap-2 w-full bg-[#4CC38A]/15 border border-[#4CC38A]/50 text-[#4CC38A] hover:bg-[#4CC38A] hover:text-[#0B0A09] py-2.5 text-xs font-semibold transition-colors"
             >
               WhatsApp Partnerships Desk
             </a>

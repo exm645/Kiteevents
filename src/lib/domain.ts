@@ -38,7 +38,7 @@ export const BLUEPRINT_LIMITS = {
 } as const;
 
 export const FOUNDER_NAME = 'Narendra Singh Kajla';
-export const CEO_NAME = 'Sourabh Singh';
+export const FOUNDERS_NAMES = 'Narendra Singh Kajla & Sourabh Singh';
 export const DEFAULT_ORGANIZER_NAME = FOUNDER_NAME;
 export const DEFAULT_CITY = 'Jaipur, Rajasthan';
 export const BRAND_NAME = 'JASHNIKA EVENTS';

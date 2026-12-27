@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
+import { Maximize2, MoveHorizontal } from 'lucide-react';
+import { FullscreenGalleryModal } from './FullscreenGalleryModal';
 import type { GallerySlide } from '../lib/artwork';
 
 interface EventGalleryCarouselProps {
@@ -9,6 +9,12 @@ interface EventGalleryCarouselProps {
   aspectClassName?: string;
 }
 
+/**
+ * Swipe-only editorial event photo carousel.
+ * - Zero arrow buttons: native touch swipe, trackpad horizontal scroll, and mouse drag-swipe.
+ * - True edge-to-edge fullscreen view via FullscreenGalleryModal.
+ * - Live scroll-synced index, progress bar, and horizontal thumbnail filmstrip.
+ */
 export function EventGalleryCarousel({
   slides,
   eventTitle,
@@ -17,7 +23,11 @@ export function EventGalleryCarousel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [failedKeys, setFailedKeys] = useState<Record<string, boolean>>({});
-  const dragStartX = useRef<number | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{ startX: number; scrollLeft: number; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const scrollRafRef = useRef<number | null>(null);
   const thumbRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const thumbStripRef = useRef<HTMLDivElement | null>(null);
   const hasMountedRef = useRef(false);
@@ -28,6 +38,7 @@ export function EventGalleryCarousel({
 
   useEffect(() => {
     setActiveIndex(0);
+    if (trackRef.current) trackRef.current.scrollTo({ left: 0, behavior: 'auto' });
   }, [eventTitle]);
 
   useEffect(() => {
@@ -52,41 +63,73 @@ export function EventGalleryCarousel({
     }
   }, [safeIndex, slides, total]);
 
-  const goPrev = useCallback(() => {
-    setActiveIndex((prev) => (prev - 1 + total) % total);
-  }, [total]);
-
-  const goNext = useCallback(() => {
-    setActiveIndex((prev) => (prev + 1) % total);
-  }, [total]);
-
   useEffect(() => {
-    if (!lightboxOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxOpen(false);
-      else if (e.key === 'ArrowLeft') goPrev();
-      else if (e.key === 'ArrowRight') goNext();
-    };
-    window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKey);
+      if (scrollRafRef.current !== null) cancelAnimationFrame(scrollRafRef.current);
     };
-  }, [lightboxOpen, goPrev, goNext]);
+  }, []);
 
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    dragStartX.current = e.clientX;
+  const jumpToSlide = useCallback(
+    (index: number, smooth = true) => {
+      const clamped = Math.max(0, Math.min(index, total - 1));
+      setActiveIndex(clamped);
+      const track = trackRef.current;
+      if (track) {
+        track.scrollTo({
+          left: clamped * track.clientWidth,
+          behavior: smooth ? 'smooth' : 'auto',
+        });
+      }
+    },
+    [total]
+  );
+
+  const handleScroll = () => {
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const track = trackRef.current;
+      if (!track || track.clientWidth === 0) return;
+      const idx = Math.round(track.scrollLeft / track.clientWidth);
+      const clamped = Math.max(0, Math.min(idx, total - 1));
+      if (clamped !== activeIndex) setActiveIndex(clamped);
+    });
   };
 
-  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragStartX.current === null) return;
-    const delta = e.clientX - dragStartX.current;
-    dragStartX.current = null;
-    if (Math.abs(delta) > 45) {
-      if (delta < 0) goNext();
-      else goPrev();
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return;
+    const track = trackRef.current;
+    if (!track) return;
+    suppressClickRef.current = false;
+    setIsDragging(true);
+    dragRef.current = {
+      startX: e.clientX,
+      scrollLeft: track.scrollLeft,
+      moved: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current || !trackRef.current) return;
+    const dx = e.clientX - dragRef.current.startX;
+    if (Math.abs(dx) > 6) {
+      dragRef.current.moved = true;
+      suppressClickRef.current = true;
+    }
+    trackRef.current.scrollLeft = dragRef.current.scrollLeft - dx;
+  };
+
+  const handlePointerUp = () => {
+    if (!dragRef.current) return;
+    const wasMoved = dragRef.current.moved;
+    dragRef.current = null;
+    setIsDragging(false);
+    if (wasMoved && trackRef.current && trackRef.current.clientWidth > 0) {
+      const idx = Math.round(trackRef.current.scrollLeft / trackRef.current.clientWidth);
+      jumpToSlide(idx);
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
     }
   };
 
@@ -94,101 +137,143 @@ export function EventGalleryCarousel({
 
   const paddedIndex = String(safeIndex + 1).padStart(2, '0');
   const paddedTotal = String(total).padStart(2, '0');
+  const progressPct = total > 1 ? ((safeIndex + 1) / total) * 100 : 100;
 
   return (
-    <div className="space-y-3" aria-label={`${eventTitle} photo gallery`}>
-      {/* Main Interactive Slide Frame */}
-      <div
-        className={`group relative ${aspectClassName} w-full overflow-hidden border border-[#F6F1F8]/15 bg-[#281035] select-none touch-pan-y`}
-        onPointerDown={onPointerDown}
-        onPointerUp={onPointerUp}
-      >
-        {failedKeys[current.key] ? (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-[#281035] p-6 text-center">
-            <p className="font-display text-2xl text-[#F3BF48] mb-1">{current.title}</p>
-            <p className="text-xs text-[#B8A9C7] max-w-sm">{current.caption}</p>
-          </div>
-        ) : (
-          <img
-            key={current.key}
-            src={current.url}
-            alt={`${eventTitle} — ${current.title}`}
-            draggable={false}
-            loading={safeIndex === 0 ? 'eager' : 'lazy'}
-            decoding="async"
-            fetchPriority={safeIndex === 0 ? 'high' : 'auto'}
-            onError={() => setFailedKeys((prev) => ({ ...prev, [current.key]: true }))}
-            className="w-full h-full object-cover jashnika-photo-pop"
-          />
-        )}
+    <div className="space-y-4" aria-label={`${eventTitle} photo gallery`}>
+      {/* Main Swipe-Only Slide Frame (Zero Arrow Buttons) */}
+      <div className="relative rounded-2xl overflow-hidden border border-[#FAF5EE]/12 bg-[#141210] shadow-[0_24px_60px_rgba(0,0,0,0.45)]">
+        <div
+          ref={trackRef}
+          onScroll={handleScroll}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onPointerLeave={handlePointerUp}
+          className={`flex w-full ${aspectClassName} overflow-x-auto jashnika-hide-scrollbar select-none cursor-grab active:cursor-grabbing ${
+            isDragging ? 'snap-none' : 'snap-x snap-mandatory'
+          }`}
+        >
+          {slides.map((slide, idx) => (
+            <div
+              key={slide.key}
+              onClick={() => {
+                if (suppressClickRef.current) {
+                  suppressClickRef.current = false;
+                  return;
+                }
+                setLightboxOpen(true);
+              }}
+              className="w-full h-full shrink-0 snap-center snap-always relative"
+            >
+              {failedKeys[slide.key] ? (
+                <div className="w-full h-full flex flex-col items-center justify-center bg-[#1C1915] p-6 text-center">
+                  <p className="font-display text-2xl text-[#E9B95C] mb-1">{slide.title}</p>
+                  <p className="text-xs text-[#B8ADA0] max-w-sm">{slide.caption}</p>
+                </div>
+              ) : (
+                <img
+                  src={slide.url}
+                  alt={`${eventTitle} — ${slide.title}`}
+                  draggable={false}
+                  loading={idx === 0 ? 'eager' : 'lazy'}
+                  decoding="async"
+                  fetchPriority={idx === 0 ? 'high' : 'auto'}
+                  onError={() => setFailedKeys((prev) => ({ ...prev, [slide.key]: true }))}
+                  className="w-full h-full object-cover"
+                />
+              )}
+            </div>
+          ))}
+        </div>
 
-        {/* Scrim & Caption */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#14091E]/90 via-transparent to-[#14091E]/30 pointer-events-none" />
+        {/* Soft atmospheric scrim */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0B0A09]/92 via-transparent to-[#0B0A09]/35 pointer-events-none" />
 
-        <div className="absolute top-3.5 left-4 right-4 flex items-center justify-between gap-3">
-          <span className="font-mono text-[11px] tracking-[0.16em] uppercase bg-[#14091E]/75 border border-[#F3BF48]/40 text-[#F3BF48] px-2.5 py-1 tabular-nums">
+        {/* Top floating controls */}
+        <div className="absolute top-4 left-4 right-4 flex items-center justify-between gap-3 pointer-events-none">
+          <span className="font-mono text-[11px] tracking-[0.18em] uppercase rounded-full bg-black/55 backdrop-blur-md border border-[#E9B95C]/35 text-[#E9B95C] px-3 py-1 tabular-nums">
             {paddedIndex} / {paddedTotal}
           </span>
           <button
             type="button"
             onClick={() => setLightboxOpen(true)}
-            aria-label="Open fullscreen gallery"
-            className="inline-flex items-center gap-1.5 bg-[#14091E]/75 border border-[#F6F1F8]/25 text-[#F6F1F8] px-2.5 py-1 text-[11px] font-mono uppercase tracking-[0.1em] hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors cursor-pointer"
+            aria-label="Open true fullscreen gallery"
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-[#FAF5EE] px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-[0.12em] hover:border-[#E9B95C] hover:text-[#E9B95C] transition-colors cursor-pointer"
           >
-            <Maximize2 className="w-3 h-3" aria-hidden="true" />
-            Full View
+            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+            Full Screen
           </button>
         </div>
 
-        {/* Left / Right Swipe Arrows */}
-        <button
-          type="button"
-          onClick={goPrev}
-          aria-label="Previous photo"
-          className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center bg-[#14091E]/75 border border-[#F3BF48]/45 text-[#F6F1F8] hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer"
-        >
-          <ChevronLeft className="w-5 h-5" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={goNext}
-          aria-label="Next photo"
-          className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center bg-[#14091E]/75 border border-[#F3BF48]/45 text-[#F6F1F8] hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer"
-        >
-          <ChevronRight className="w-5 h-5" aria-hidden="true" />
-        </button>
-
-        <div className="absolute bottom-0 inset-x-0 px-4 sm:px-6 pb-4 pt-8 pointer-events-none">
-          <p className="font-display text-xl sm:text-2xl text-[#F6F1F8] leading-tight">
-            {current.title}
-          </p>
-          <p className="text-xs text-[#E3D9EC] mt-0.5 line-clamp-2 max-w-xl">
-            {current.caption}
-          </p>
+        {/* Bottom caption + swipe indicator */}
+        <div className="absolute bottom-0 inset-x-0 px-5 sm:px-7 pb-5 pt-10 pointer-events-none flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-display text-2xl sm:text-3xl text-[#FAF5EE] leading-tight">
+              {current.title}
+            </p>
+            <p className="text-xs sm:text-sm text-[#FAF5EE]/75 mt-1 line-clamp-2 max-w-xl">
+              {current.caption}
+            </p>
+          </div>
+          {total > 1 && (
+            <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[#E9B95C]/90 shrink-0 jashnika-swipe-hint">
+              <MoveHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+              Swipe
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Horizontal Scrollable Thumbnail Filmstrip */}
+      {/* Sleek progress bar + dot strip */}
+      {total > 1 && (
+        <div className="flex items-center gap-4 px-1">
+          <div className="flex-1 h-[2px] bg-[#FAF5EE]/10 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-[#E9B95C] to-[#D93860] transition-all duration-300 ease-out"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <div className="flex items-center gap-1.5">
+            {slides.map((slide, idx) => (
+              <button
+                key={`dot-${slide.key}`}
+                type="button"
+                onClick={() => jumpToSlide(idx)}
+                aria-label={`Show photo ${idx + 1}: ${slide.title}`}
+                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                  idx === safeIndex
+                    ? 'w-7 bg-[#E9B95C]'
+                    : 'w-1.5 bg-[#FAF5EE]/25 hover:bg-[#FAF5EE]/55'
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Horizontal Swipeable Thumbnail Filmstrip */}
       <div
         ref={thumbStripRef}
-        className="relative flex items-center gap-2.5 overflow-x-auto pb-1.5 jashnika-hide-scrollbar snap-x snap-mandatory"
+        className="relative flex items-center gap-3 overflow-x-auto pb-1.5 jashnika-hide-scrollbar snap-x snap-mandatory"
       >
         {slides.map((slide, idx) => {
           const active = idx === safeIndex;
           return (
             <button
-              key={slide.key}
+              key={`thumb-${slide.key}`}
               ref={(el) => {
                 thumbRefs.current[idx] = el;
               }}
               type="button"
-              onClick={() => setActiveIndex(idx)}
+              onClick={() => jumpToSlide(idx)}
               aria-label={`Show photo ${idx + 1}: ${slide.title}`}
               aria-current={active ? 'true' : undefined}
-              className={`snap-start relative shrink-0 w-24 sm:w-28 aspect-[16/10] overflow-hidden border transition-all cursor-pointer ${
+              className={`snap-start relative shrink-0 w-24 sm:w-28 aspect-[16/10] rounded-xl overflow-hidden border transition-all duration-300 cursor-pointer ${
                 active
-                  ? 'border-[#F3BF48] ring-1 ring-[#F3BF48]/60 opacity-100'
-                  : 'border-[#F6F1F8]/15 opacity-55 hover:opacity-90 hover:border-[#F6F1F8]/40'
+                  ? 'border-[#E9B95C] ring-2 ring-[#E9B95C]/30 opacity-100 scale-[1.02]'
+                  : 'border-[#FAF5EE]/12 opacity-50 hover:opacity-90 hover:border-[#FAF5EE]/35'
               }`}
             >
               <img
@@ -202,92 +287,16 @@ export function EventGalleryCarousel({
         })}
       </div>
 
-      {/* Fullscreen Lightbox */}
-      {lightboxOpen &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${eventTitle} fullscreen gallery`}
-            className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col justify-between p-4 sm:p-6 jashnika-lightbox-in"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setLightboxOpen(false);
-            }}
-          >
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48] tabular-nums">
-                  {paddedIndex} / {paddedTotal} · Swipe or use arrow keys
-                </p>
-                <p className="font-display text-xl sm:text-2xl text-[#F6F1F8] truncate">
-                  {eventTitle} — {current.title}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLightboxOpen(false)}
-                aria-label="Close fullscreen gallery"
-                className="p-2 border border-[#F6F1F8]/25 text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48] cursor-pointer shrink-0"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div
-              className="relative flex-1 flex items-center justify-center my-4 min-h-0 select-none"
-              onPointerDown={onPointerDown}
-              onPointerUp={onPointerUp}
-            >
-              <button
-                type="button"
-                onClick={goPrev}
-                aria-label="Previous photo"
-                className="absolute left-2 sm:left-4 z-10 w-11 h-11 flex items-center justify-center bg-[#14091E]/80 border border-[#F3BF48]/50 text-[#F6F1F8] hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer"
-              >
-                <ChevronLeft className="w-6 h-6" />
-              </button>
-
-              <img
-                key={`lb-${current.key}`}
-                src={current.url}
-                alt={`${eventTitle} — ${current.title}`}
-                draggable={false}
-                className="max-w-full max-h-[72vh] object-contain border border-[#F6F1F8]/10 jashnika-photo-pop"
-              />
-
-              <button
-                type="button"
-                onClick={goNext}
-                aria-label="Next photo"
-                className="absolute right-2 sm:right-4 z-10 w-11 h-11 flex items-center justify-center bg-[#14091E]/80 border border-[#F3BF48]/50 text-[#F6F1F8] hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer"
-              >
-                <ChevronRight className="w-6 h-6" />
-              </button>
-            </div>
-
-            <div className="text-center space-y-3">
-              <p className="text-xs sm:text-sm text-[#E3D9EC] max-w-xl mx-auto">
-                {current.caption}
-              </p>
-              <div className="flex items-center justify-center gap-2 overflow-x-auto pb-1 jashnika-hide-scrollbar">
-                {slides.map((slide, idx) => (
-                  <button
-                    key={`lb-dot-${slide.key}`}
-                    type="button"
-                    onClick={() => setActiveIndex(idx)}
-                    aria-label={`Jump to photo ${idx + 1}`}
-                    className={`h-1.5 transition-all cursor-pointer ${
-                      idx === safeIndex
-                        ? 'w-8 bg-[#F3BF48]'
-                        : 'w-2.5 bg-[#F6F1F8]/30 hover:bg-[#F6F1F8]/60'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
+      {/* True Edge-to-Edge Fullscreen Lightbox */}
+      {lightboxOpen && (
+        <FullscreenGalleryModal
+          slides={slides}
+          initialIndex={safeIndex}
+          title={eventTitle}
+          onClose={() => setLightboxOpen(false)}
+          onIndexChange={(idx) => jumpToSlide(idx, false)}
+        />
+      )}
     </div>
   );
 }

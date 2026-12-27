@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { CheckCircle2, Send, Phone, Mail, MapPin, User, MessageCircle, Handshake } from 'lucide-react';
 import {
   BRAND_NAME,
-  CEO_NAME,
   DEFAULT_CITY,
-  FOUNDER_NAME,
+  FOUNDERS_NAMES,
   SUPPORT_EMAIL,
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_E164,
@@ -72,42 +71,41 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
       {/* Left: Organizer Contact Info */}
       <div className="lg:col-span-5 space-y-6">
         <div>
-          <p className="font-mono text-xs text-[#F3BF48] tracking-[0.18em] uppercase mb-3">
+          <p className="font-mono text-xs text-[#E9B95C] tracking-[0.18em] uppercase mb-3">
             Direct Desk &amp; Queries
           </p>
-          <h3 className="font-display text-3xl md:text-4xl font-medium text-[#F6F1F8] leading-tight mb-3">
+          <h3 className="font-display text-3xl md:text-4xl font-medium text-[#FAF5EE] leading-tight mb-3">
             Have a Question or Planning a Grand Celebration?
           </h3>
-          <p className="text-sm text-[#B8A9C7] leading-[1.75]">
+          <p className="text-sm text-[#B8ADA0] leading-[1.75]">
             Ask about Kite Festival 2027 announcements (date, venue &amp; price TBA), wedding décor
             packages, birthday soirées, farewell parties, group bookings, or refund support.
           </p>
         </div>
 
-        <dl className="space-y-4 pt-5 border-t border-[#F6F1F8]/10 text-sm">
+        <dl className="space-y-4 pt-5 border-t border-[#FAF5EE]/10 text-sm">
           <div className="flex items-start gap-3">
-            <User className="w-4 h-4 text-[#F3BF48] mt-0.5 shrink-0" aria-hidden="true" />
+            <User className="w-4 h-4 text-[#E9B95C] mt-0.5 shrink-0" aria-hidden="true" />
             <div>
-              <dt className="text-xs text-[#9582AA]">Leadership</dt>
-              <dd className="text-[#F6F1F8] font-medium">Founder: {FOUNDER_NAME}</dd>
-              <dd className="text-[#E3D9EC]">CEO: {CEO_NAME}</dd>
+              <dt className="text-xs text-[#8B7E70]">Founders</dt>
+              <dd className="text-[#FAF5EE] font-medium">{FOUNDERS_NAMES}</dd>
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <MapPin className="w-4 h-4 text-[#F3BF48] mt-0.5 shrink-0" aria-hidden="true" />
+            <MapPin className="w-4 h-4 text-[#E9B95C] mt-0.5 shrink-0" aria-hidden="true" />
             <div>
-              <dt className="text-xs text-[#9582AA]">Base City</dt>
-              <dd className="text-[#F6F1F8]">{DEFAULT_CITY}</dd>
+              <dt className="text-xs text-[#8B7E70]">Base City</dt>
+              <dd className="text-[#FAF5EE]">{DEFAULT_CITY}</dd>
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <Phone className="w-4 h-4 text-[#F3BF48] mt-0.5 shrink-0" aria-hidden="true" />
+            <Phone className="w-4 h-4 text-[#E9B95C] mt-0.5 shrink-0" aria-hidden="true" />
             <div>
-              <dt className="text-xs text-[#9582AA]">Phone &amp; WhatsApp Desk</dt>
+              <dt className="text-xs text-[#8B7E70]">Phone &amp; WhatsApp Desk</dt>
               <dd>
                 <a
                   href={`tel:${SUPPORT_PHONE_E164}`}
-                  className="text-[#F6F1F8] hover:text-[#F3BF48] transition-colors font-mono"
+                  className="text-[#FAF5EE] hover:text-[#E9B95C] transition-colors font-mono"
                 >
                   {SUPPORT_PHONE_DISPLAY}
                 </a>
@@ -115,13 +113,13 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
             </div>
           </div>
           <div className="flex items-start gap-3">
-            <Mail className="w-4 h-4 text-[#F3BF48] mt-0.5 shrink-0" aria-hidden="true" />
+            <Mail className="w-4 h-4 text-[#E9B95C] mt-0.5 shrink-0" aria-hidden="true" />
             <div>
-              <dt className="text-xs text-[#9582AA]">Official Support Email</dt>
+              <dt className="text-xs text-[#8B7E70]">Official Support Email</dt>
               <dd>
                 <a
                   href={`mailto:${SUPPORT_EMAIL}`}
-                  className="text-[#F6F1F8] hover:text-[#F3BF48] transition-colors break-all"
+                  className="text-[#FAF5EE] hover:text-[#E9B95C] transition-colors break-all"
                 >
                   {SUPPORT_EMAIL}
                 </a>
@@ -135,7 +133,7 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
             href={`https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(`Hello ${BRAND_NAME}, I have an enquiry about upcoming events in Jaipur.`)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 bg-[#5CD69C]/15 border border-[#5CD69C]/50 text-[#5CD69C] hover:bg-[#5CD69C] hover:text-[#14091E] px-4 py-2.5 text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-2 rounded-full bg-[#4CC38A]/15 border border-[#4CC38A]/45 text-[#4CC38A] hover:bg-[#4CC38A] hover:text-[#0B0A09] px-5 py-2.5 text-xs font-semibold transition-all"
           >
             <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
             WhatsApp Support
@@ -144,7 +142,7 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
             <button
               type="button"
               onClick={onOpenPartners}
-              className="inline-flex items-center gap-2 border border-[#F3BF48]/50 text-[#F3BF48] hover:bg-[#F3BF48] hover:text-[#14091E] px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full border border-[#E9B95C]/45 text-[#E9B95C] hover:bg-[#E9B95C] hover:text-[#0B0A09] px-5 py-2.5 text-xs font-semibold transition-all cursor-pointer"
             >
               <Handshake className="w-3.5 h-3.5" aria-hidden="true" />
               Sponsors, Stalls &amp; Artists
@@ -154,19 +152,19 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
       </div>
 
       {/* Right: Interactive Query Form */}
-      <div className="lg:col-span-7 bg-[#281035] border border-[#F6F1F8]/12 p-6 md:p-8">
+      <div className="lg:col-span-7 atelier-glass rounded-2xl p-6 md:p-8">
         {submitted ? (
           <div className="py-10 text-center space-y-4">
-            <CheckCircle2 className="w-10 h-10 text-[#5CD69C] mx-auto" aria-hidden="true" />
-            <h4 className="font-display text-3xl text-[#F6F1F8]">Query Received</h4>
-            <p className="text-sm text-[#B8A9C7] max-w-md mx-auto leading-relaxed">
-              Thank you for reaching out to <span className="text-[#F6F1F8]">{BRAND_NAME}</span>.
-              {` ${FOUNDER_NAME}'s `}desk has received your message and will follow up soon.
+            <CheckCircle2 className="w-10 h-10 text-[#4CC38A] mx-auto" aria-hidden="true" />
+            <h4 className="font-display text-3xl text-[#FAF5EE]">Query Received</h4>
+            <p className="text-sm text-[#B8ADA0] max-w-md mx-auto leading-relaxed">
+              Thank you for reaching out to <span className="text-[#FAF5EE]">{BRAND_NAME}</span>.
+              {` ${FOUNDERS_NAMES} `}desk has received your message and will follow up soon.
             </p>
             <button
               type="button"
               onClick={() => setSubmitted(false)}
-              className="border border-[#F3BF48]/60 text-[#F3BF48] px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.1em] hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer"
+              className="rounded-full border border-[#E9B95C]/55 text-[#E9B95C] px-6 py-2.5 text-xs font-semibold uppercase tracking-[0.1em] hover:bg-[#E9B95C] hover:text-[#0B0A09] transition-all cursor-pointer"
             >
               Send Another Query
             </button>
@@ -175,7 +173,7 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="query-name" className="block text-xs text-[#B8A9C7] mb-1.5">
+                <label htmlFor="query-name" className="block text-xs text-[#B8ADA0] mb-1.5">
                   Full Name
                 </label>
                 <input
@@ -187,13 +185,13 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
                     if (errors.name) setErrors((prev) => ({ ...prev, name: '' }));
                   }}
                   placeholder="Your name"
-                  className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48] transition-colors"
+                  className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] placeholder:text-[#8B7E70] focus:border-[#E9B95C] transition-colors"
                 />
-                {errors.name && <p className="text-xs text-[#FF6B8B] mt-1">{errors.name}</p>}
+                {errors.name && <p className="text-xs text-[#F26D7D] mt-1">{errors.name}</p>}
               </div>
 
               <div>
-                <label htmlFor="query-phone" className="block text-xs text-[#B8A9C7] mb-1.5">
+                <label htmlFor="query-phone" className="block text-xs text-[#B8ADA0] mb-1.5">
                   Phone / WhatsApp Number
                 </label>
                 <input
@@ -205,15 +203,15 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
                     if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
                   }}
                   placeholder="+91 98XXX XXXXX"
-                  className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48] transition-colors"
+                  className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] placeholder:text-[#8B7E70] focus:border-[#E9B95C] transition-colors"
                 />
-                {errors.phone && <p className="text-xs text-[#FF6B8B] mt-1">{errors.phone}</p>}
+                {errors.phone && <p className="text-xs text-[#F26D7D] mt-1">{errors.phone}</p>}
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="query-email" className="block text-xs text-[#B8A9C7] mb-1.5">
+                <label htmlFor="query-email" className="block text-xs text-[#B8ADA0] mb-1.5">
                   Email Address
                 </label>
                 <input
@@ -225,20 +223,20 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
                     if (errors.email) setErrors((prev) => ({ ...prev, email: '' }));
                   }}
                   placeholder="name@example.com"
-                  className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48] transition-colors"
+                  className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] placeholder:text-[#8B7E70] focus:border-[#E9B95C] transition-colors"
                 />
-                {errors.email && <p className="text-xs text-[#FF6B8B] mt-1">{errors.email}</p>}
+                {errors.email && <p className="text-xs text-[#F26D7D] mt-1">{errors.email}</p>}
               </div>
 
               <div>
-                <label htmlFor="query-type" className="block text-xs text-[#B8A9C7] mb-1.5">
+                <label htmlFor="query-type" className="block text-xs text-[#B8ADA0] mb-1.5">
                   Event / Query Type
                 </label>
                 <select
                   id="query-type"
                   value={draft.eventType}
                   onChange={(e) => setDraft({ ...draft, eventType: e.target.value })}
-                  className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] focus:border-[#F3BF48] transition-colors cursor-pointer"
+                  className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C] transition-colors cursor-pointer"
                 >
                   {EVENT_TYPE_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
@@ -250,7 +248,7 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
             </div>
 
             <div>
-              <label htmlFor="query-message" className="block text-xs text-[#B8A9C7] mb-1.5">
+              <label htmlFor="query-message" className="block text-xs text-[#B8ADA0] mb-1.5">
                 Your Question or Event Details
               </label>
               <textarea
@@ -262,13 +260,13 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
                   if (errors.message) setErrors((prev) => ({ ...prev, message: '' }));
                 }}
                 placeholder="Tell us your preferred date, guest count, venue in Jaipur, or question about passes…"
-                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2.5 text-sm text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48] transition-colors"
+                className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] placeholder:text-[#8B7E70] focus:border-[#E9B95C] transition-colors"
               />
-              {errors.message && <p className="text-xs text-[#FF6B8B] mt-1">{errors.message}</p>}
+              {errors.message && <p className="text-xs text-[#F26D7D] mt-1">{errors.message}</p>}
             </div>
 
             {submitError && (
-              <p role="alert" className="text-xs text-[#FF6B8B] bg-[#FF6B8B]/10 border border-[#FF6B8B]/30 px-3.5 py-2.5">
+              <p role="alert" className="rounded-xl text-xs text-[#F26D7D] bg-[#F26D7D]/10 border border-[#F26D7D]/30 px-4 py-2.5">
                 {submitError}
               </p>
             )}
@@ -276,7 +274,7 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex items-center justify-center gap-2 bg-[#F3BF48] text-[#14091E] px-7 py-3 text-xs uppercase tracking-[0.12em] font-semibold hover:bg-[#F8D477] disabled:opacity-60 transition-colors cursor-pointer w-full sm:w-auto"
+              className="rounded-full inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#E9B95C] to-[#F4CB78] text-[#0B0A09] px-7 py-3 text-xs uppercase tracking-[0.12em] font-semibold hover:brightness-105 disabled:opacity-60 transition-all cursor-pointer w-full sm:w-auto shadow-[0_8px_24px_rgba(233,185,92,0.22)]"
             >
               <Send className="w-3.5 h-3.5" aria-hidden="true" />
               {submitting ? 'Sending Query…' : 'Send Query'}

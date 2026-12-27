@@ -11,10 +11,9 @@ import { buildPreviewEvents } from './lib/seedData';
 import {
   BRAND_NAME,
   BRAND_TAGLINE,
-  CEO_NAME,
   DEFAULT_CITY,
   DEFAULT_ORGANIZER_NAME,
-  FOUNDER_NAME,
+  FOUNDERS_NAMES,
   KITE_FESTIVAL_ID,
   SUPPORT_EMAIL,
   SUPPORT_PHONE_DISPLAY,
@@ -861,7 +860,7 @@ function JashnikaApp() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#14091E] text-[#F6F1F8] overflow-x-clip">
+    <div className="min-h-screen flex flex-col bg-[#0B0A09] text-[#FAF5EE] overflow-x-clip">
       {mapsQuotaExceeded && (
         <div
           role="alert"
@@ -896,14 +895,14 @@ function JashnikaApp() {
       {signInError && (
         <div
           role="alert"
-          className="bg-[#3A1230] border-b border-[#FF6B8B]/40 text-[#F6F1F8]"
+          className="bg-[#2B1419] border-b border-[#F26D7D]/40 text-[#FAF5EE]"
         >
           <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-3 flex items-start justify-between gap-4 text-xs sm:text-sm">
-            <p className="text-[#FFB3C4] leading-relaxed">{signInError}</p>
+            <p className="text-[#F7B2BC] leading-relaxed">{signInError}</p>
             <button
               type="button"
               onClick={() => setSignInError('')}
-              className="text-[#B8A9C7] hover:text-[#F6F1F8] whitespace-nowrap shrink-0 cursor-pointer"
+              className="text-[#B8ADA0] hover:text-[#FAF5EE] whitespace-nowrap shrink-0 cursor-pointer"
             >
               Dismiss
             </button>
@@ -914,14 +913,14 @@ function JashnikaApp() {
       {catalogError && (
         <div
           role="alert"
-          className="bg-[#3A1230] border-b border-[#FF6B8B]/40 text-[#F6F1F8]"
+          className="bg-[#2B1419] border-b border-[#F26D7D]/40 text-[#FAF5EE]"
         >
           <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-3 flex items-center justify-between gap-4 text-xs sm:text-sm">
-            <p className="text-[#FFB3C4] leading-relaxed">{catalogError}</p>
+            <p className="text-[#F7B2BC] leading-relaxed">{catalogError}</p>
             <button
               type="button"
               onClick={() => void loadCatalog()}
-              className="border border-[#F3BF48]/60 text-[#F3BF48] px-3 py-1 text-xs font-medium hover:bg-[#F3BF48] hover:text-[#14091E] whitespace-nowrap shrink-0 cursor-pointer"
+              className="rounded-full border border-[#E9B95C]/60 text-[#E9B95C] px-4 py-1 text-xs font-medium hover:bg-[#E9B95C] hover:text-[#0B0A09] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
             >
               Retry
             </button>
@@ -960,7 +959,7 @@ function JashnikaApp() {
             <Suspense
               fallback={
                 <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
-                  <div className="h-[460px] bg-[#281035] animate-pulse border border-[#F6F1F8]/10" />
+                  <div className="h-[460px] rounded-3xl bg-[#141210] animate-pulse border border-[#FAF5EE]/10" />
                 </div>
               }
             >
@@ -984,15 +983,15 @@ function JashnikaApp() {
           {activeView === 'detail' && !selectedEvent && (
             catalogLoading ? (
               <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
-                <div className="h-[460px] bg-[#281035] animate-pulse border border-[#F6F1F8]/10" />
+                <div className="h-[460px] rounded-3xl bg-[#141210] animate-pulse border border-[#FAF5EE]/10" />
               </div>
             ) : (
               <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-20 text-center">
-                <h1 className="font-display text-3xl text-[#F6F1F8] mb-3">Event not found</h1>
+                <h1 className="font-display text-3xl text-[#FAF5EE] mb-3">Event not found</h1>
                 <button
                   type="button"
                   onClick={() => handleNavigate('program')}
-                  className="bg-[#E00087] hover:bg-[#F51D9E] text-white px-6 py-2.5 text-xs font-semibold cursor-pointer"
+                  className="rounded-full bg-[#D93860] hover:bg-[#EC4A72] text-white px-7 py-2.5 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Return to Events
                 </button>
@@ -1004,7 +1003,7 @@ function JashnikaApp() {
             <Suspense
               fallback={
                 <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
-                  <div className="h-96 bg-[#281035] animate-pulse border border-[#F6F1F8]/10" />
+                  <div className="h-96 rounded-3xl bg-[#141210] animate-pulse border border-[#FAF5EE]/10" />
                 </div>
               }
             >
@@ -1019,7 +1018,7 @@ function JashnikaApp() {
             <Suspense
               fallback={
                 <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
-                  <div className="h-80 bg-[#281035] animate-pulse border border-[#F6F1F8]/10" />
+                  <div className="h-80 rounded-3xl bg-[#141210] animate-pulse border border-[#FAF5EE]/10" />
                 </div>
               }
             >
@@ -1035,7 +1034,7 @@ function JashnikaApp() {
             <Suspense
               fallback={
                 <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
-                  <div className="h-64 bg-[#281035] animate-pulse border border-[#F6F1F8]/10" />
+                  <div className="h-64 rounded-3xl bg-[#141210] animate-pulse border border-[#FAF5EE]/10" />
                 </div>
               }
             >
@@ -1058,7 +1057,7 @@ function JashnikaApp() {
             <Suspense
               fallback={
                 <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
-                  <div className="h-80 bg-[#281035] animate-pulse border border-[#F6F1F8]/10" />
+                  <div className="h-80 rounded-3xl bg-[#141210] animate-pulse border border-[#FAF5EE]/10" />
                 </div>
               }
             >
@@ -1101,7 +1100,7 @@ function JashnikaApp() {
         </div>
       </main>
 
-      <footer className="border-t border-[#F6F1F8]/10 bg-[#14091E] mt-auto">
+      <footer className="border-t border-[#FAF5EE]/10 bg-[#0B0A09] mt-auto">
         <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-10 space-y-6">
           <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
             <div className="flex items-start gap-3.5">
@@ -1110,60 +1109,60 @@ function JashnikaApp() {
                 alt={`${BRAND_NAME} logo`}
                 width={48}
                 height={48}
-                className="w-12 h-12 rounded-lg border border-[#F3BF48]/40 bg-[#14091E] object-cover shrink-0"
+                className="w-12 h-12 rounded-lg border border-[#E9B95C]/40 bg-[#0B0A09] object-cover shrink-0"
               />
               <div>
-                <p className="font-display text-2xl tracking-[0.08em] text-[#F6F1F8] leading-tight">{BRAND_NAME}</p>
-                <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#F3BF48] mt-0.5">
+                <p className="font-display text-2xl tracking-[0.08em] text-[#FAF5EE] leading-tight">{BRAND_NAME}</p>
+                <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#E9B95C] mt-0.5">
                   {BRAND_TAGLINE}
                 </p>
-                <p className="text-xs text-[#B8A9C7] mt-1.5">
-                  Founder: {FOUNDER_NAME} · CEO: {CEO_NAME} · {DEFAULT_CITY}
+                <p className="text-xs text-[#B8ADA0] mt-1.5">
+                  Founders: {FOUNDERS_NAMES} · {DEFAULT_CITY}
                 </p>
-                <p className="text-xs text-[#B8A9C7] mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                  <a href={`tel:${SUPPORT_PHONE_E164}`} className="hover:text-[#F3BF48] transition-colors font-mono">
+                <p className="text-xs text-[#B8ADA0] mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                  <a href={`tel:${SUPPORT_PHONE_E164}`} className="hover:text-[#E9B95C] transition-colors font-mono">
                     {SUPPORT_PHONE_DISPLAY}
                   </a>
                   <span aria-hidden="true">·</span>
-                  <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-[#F3BF48] transition-colors">
+                  <a href={`mailto:${SUPPORT_EMAIL}`} className="hover:text-[#E9B95C] transition-colors">
                     {SUPPORT_EMAIL}
                   </a>
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 text-xs text-[#B8A9C7]">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2.5 text-xs text-[#B8ADA0]">
               <button
                 type="button"
                 onClick={() => handleNavigate('program')}
-                className="hover:text-[#F6F1F8] transition-colors cursor-pointer"
+                className="hover:text-[#FAF5EE] transition-colors cursor-pointer"
               >
                 Events
               </button>
               <button
                 type="button"
                 onClick={() => handleNavigate('partners')}
-                className="hover:text-[#F6F1F8] transition-colors cursor-pointer"
+                className="hover:text-[#FAF5EE] transition-colors cursor-pointer"
               >
                 Partners &amp; Stalls
               </button>
               <button
                 type="button"
                 onClick={() => handleNavigate('program', 'venue-query')}
-                className="hover:text-[#F6F1F8] transition-colors cursor-pointer"
+                className="hover:text-[#FAF5EE] transition-colors cursor-pointer"
               >
                 Map &amp; Query
               </button>
               <button
                 type="button"
                 onClick={() => handleNavigate('tickets')}
-                className="hover:text-[#F6F1F8] transition-colors cursor-pointer"
+                className="hover:text-[#FAF5EE] transition-colors cursor-pointer"
               >
                 My Passes
               </button>
               <button
                 type="button"
                 onClick={() => handleNavigate('organizer')}
-                className="hover:text-[#F6F1F8] transition-colors cursor-pointer"
+                className="hover:text-[#FAF5EE] transition-colors cursor-pointer"
               >
                 Organizer
               </button>
@@ -1171,41 +1170,41 @@ function JashnikaApp() {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-[#F6F1F8]/10 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-[#B8A9C7]">
+          <div className="pt-4 border-t border-[#FAF5EE]/10 flex flex-wrap items-center gap-x-5 gap-y-2 text-[11px] text-[#B8ADA0]">
             <button
               type="button"
               onClick={() => handleOpenPolicy('privacy')}
-              className="hover:text-[#F3BF48] transition-colors cursor-pointer"
+              className="hover:text-[#E9B95C] transition-colors cursor-pointer"
             >
               Privacy Policy
             </button>
             <button
               type="button"
               onClick={() => handleOpenPolicy('terms')}
-              className="hover:text-[#F3BF48] transition-colors cursor-pointer"
+              className="hover:text-[#E9B95C] transition-colors cursor-pointer"
             >
               Terms &amp; Booking
             </button>
             <button
               type="button"
               onClick={() => handleOpenPolicy('refund-policy')}
-              className="hover:text-[#F3BF48] transition-colors cursor-pointer"
+              className="hover:text-[#E9B95C] transition-colors cursor-pointer"
             >
               Refund Policy
             </button>
             <button
               type="button"
               onClick={() => handleOpenPolicy('event-rules')}
-              className="hover:text-[#F3BF48] transition-colors cursor-pointer"
+              className="hover:text-[#E9B95C] transition-colors cursor-pointer"
             >
               Event Rules &amp; Safety
             </button>
           </div>
 
-          <div className="pt-4 border-t border-[#F6F1F8]/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#9582AA]">
+          <div className="pt-4 border-t border-[#FAF5EE]/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#8B7E70]">
             <p>© {new Date().getFullYear()} {BRAND_NAME}. All rights reserved.</p>
-            <p className="text-[#E3D9EC] font-medium">
-              Developed by <span className="text-[#F3BF48]">Rahul Yadav</span>{' '}
+            <p className="text-[#EAE2D8] font-medium">
+              Developed by <span className="text-[#E9B95C]">Rahul Yadav</span>{' '}
               <span className="jashnika-heart" role="img" aria-label="heart">❤️</span>
             </p>
           </div>
@@ -1218,7 +1217,7 @@ function JashnikaApp() {
         <Suspense
           fallback={
             <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center">
-              <p className="font-mono text-xs text-[#F3BF48] tracking-[0.16em]">Loading Pass…</p>
+              <p className="font-mono text-xs text-[#E9B95C] tracking-[0.16em]">Loading Pass…</p>
             </div>
           }
         >

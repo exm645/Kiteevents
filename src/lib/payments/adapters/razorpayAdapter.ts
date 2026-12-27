@@ -131,7 +131,7 @@ export const razorpayAdapter: PaymentGatewayAdapter = {
           email: request.buyerEmail,
           contact: request.buyerPhone,
         },
-        theme: { color: '#E00087' },
+        theme: { color: '#D93860' },
         handler: async (response: {
           razorpay_order_id: string;
           razorpay_payment_id: string;

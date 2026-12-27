@@ -258,7 +258,7 @@ export function OrganizerConsoleView({
   if (!authReady) {
     return (
       <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-16">
-        <div className="h-64 bg-[#281035] animate-pulse border border-[#F6F1F8]/10" />
+        <div className="h-64 bg-[#141210] animate-pulse border border-[#FAF5EE]/10" />
       </div>
     );
   }
@@ -266,15 +266,15 @@ export function OrganizerConsoleView({
   if (!user) {
     return (
       <section className="max-w-[1440px] mx-auto px-5 md:px-10 py-20 md:py-28">
-        <div className="max-w-xl mx-auto border border-[#F6F1F8]/12 bg-[#281035] p-8 md:p-12 text-center jashnika-reveal">
-          <LayoutDashboard className="w-8 h-8 text-[#F3BF48] mx-auto mb-5" aria-hidden="true" />
-          <p className="font-mono text-xs text-[#F3BF48] tracking-[0.16em] uppercase mb-3">
+        <div className="max-w-xl mx-auto border border-[#FAF5EE]/12 bg-[#141210] p-8 md:p-12 text-center jashnika-reveal">
+          <LayoutDashboard className="w-8 h-8 text-[#E9B95C] mx-auto mb-5" aria-hidden="true" />
+          <p className="font-mono text-xs text-[#E9B95C] tracking-[0.16em] uppercase mb-3">
             {BRAND_NAME} · Organizer Desk
           </p>
-          <h1 className="font-display text-3xl md:text-4xl text-[#F6F1F8] mb-3">
+          <h1 className="font-display text-3xl md:text-4xl text-[#FAF5EE] mb-3">
             Sign in to open the Organizer Console
           </h1>
-          <p className="text-sm text-[#B8A9C7] leading-relaxed mb-8">
+          <p className="text-sm text-[#B8ADA0] leading-relaxed mb-8">
             Publish {DEFAULT_CITY} events, scan guest QR passes live, cancel bookings &amp; issue
             refunds, and manage customer inquiries. Organizer: {DEFAULT_ORGANIZER_NAME}.
           </p>
@@ -282,7 +282,7 @@ export function OrganizerConsoleView({
             type="button"
             onClick={onSignIn}
             disabled={signingIn}
-            className="jashnika-btn-gold bg-[#F3BF48] text-[#14091E] px-7 py-3 text-sm font-semibold hover:bg-[#F8D477] disabled:opacity-60 transition-colors cursor-pointer"
+            className="jashnika-btn-gold bg-[#E9B95C] text-[#0B0A09] px-7 py-3 text-sm font-semibold hover:bg-[#F4CB78] disabled:opacity-60 transition-colors cursor-pointer"
           >
             {signingIn ? 'Signing In…' : 'Sign In with Google'}
           </button>
@@ -303,14 +303,14 @@ export function OrganizerConsoleView({
       <div className="flex flex-col lg:flex-row gap-8 lg:gap-10">
         {/* Sidebar Navigation */}
         <aside className="lg:w-60 shrink-0">
-          <div className="pb-5 mb-5 border-b border-[#F6F1F8]/10">
-            <p className="font-mono text-xs text-[#F3BF48] tracking-[0.14em] uppercase mb-1">
+          <div className="pb-5 mb-5 border-b border-[#FAF5EE]/10">
+            <p className="font-mono text-xs text-[#E9B95C] tracking-[0.14em] uppercase mb-1">
               Organizer Console
             </p>
-            <p className="text-sm text-[#F6F1F8] font-medium truncate">
+            <p className="text-sm text-[#FAF5EE] font-medium truncate">
               {user.displayName || user.email || DEFAULT_ORGANIZER_NAME}
             </p>
-            <p className="text-xs text-[#9582AA] truncate">{user.email}</p>
+            <p className="text-xs text-[#8B7E70] truncate">{user.email}</p>
           </div>
 
           <nav aria-label="Organizer sections" className="flex lg:flex-col gap-1 overflow-x-auto pb-2 lg:pb-0">
@@ -324,8 +324,8 @@ export function OrganizerConsoleView({
                   onClick={() => setTab(item.id)}
                   className={`inline-flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm whitespace-nowrap transition-colors text-left cursor-pointer ${
                     active
-                      ? 'bg-[#311542] text-[#F3BF48] border border-[#F3BF48]/40'
-                      : 'text-[#B8A9C7] border border-transparent hover:text-[#F6F1F8] hover:bg-[#281035]'
+                      ? 'bg-[#1C1915] text-[#E9B95C] border border-[#E9B95C]/40'
+                      : 'text-[#B8ADA0] border border-transparent hover:text-[#FAF5EE] hover:bg-[#141210]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-3">
@@ -333,7 +333,7 @@ export function OrganizerConsoleView({
                     {item.label}
                   </span>
                   {typeof item.badge === 'number' && item.badge > 0 && (
-                    <span className="font-mono text-[11px] bg-[#F3BF48] text-[#14091E] px-1.5 py-0.5 leading-none font-semibold">
+                    <span className="font-mono text-[11px] bg-[#E9B95C] text-[#0B0A09] px-1.5 py-0.5 leading-none font-semibold">
                       {item.badge}
                     </span>
                   )}
@@ -342,11 +342,11 @@ export function OrganizerConsoleView({
             })}
           </nav>
 
-          <div className="mt-6 pt-6 border-t border-[#F6F1F8]/10 space-y-2.5">
+          <div className="mt-6 pt-6 border-t border-[#FAF5EE]/10 space-y-2.5">
             <button
               type="button"
               onClick={() => setScannerOpen(true)}
-              className="w-full inline-flex items-center justify-center gap-2 border border-[#F3BF48]/60 text-[#F3BF48] px-4 py-2.5 text-xs font-semibold hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors whitespace-nowrap cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 border border-[#E9B95C]/60 text-[#E9B95C] px-4 py-2.5 text-xs font-semibold hover:bg-[#E9B95C] hover:text-[#0B0A09] transition-colors whitespace-nowrap cursor-pointer"
             >
               <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
               Scan QR Pass
@@ -355,7 +355,7 @@ export function OrganizerConsoleView({
             <button
               type="button"
               onClick={handleOpenCreate}
-              className="w-full inline-flex items-center justify-center gap-2 bg-[#F3BF48] text-[#14091E] px-4 py-2.5 text-xs font-semibold hover:bg-[#F8D477] transition-colors whitespace-nowrap cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 bg-[#E9B95C] text-[#0B0A09] px-4 py-2.5 text-xs font-semibold hover:bg-[#F4CB78] transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               New Event
@@ -367,7 +367,7 @@ export function OrganizerConsoleView({
                 onClick={onSeedSampleProgram}
                 disabled={seeding || !isStaff}
                 title={!isStaff ? 'Requires staff claims to write meta seed and featured events' : undefined}
-                className="w-full inline-flex items-center justify-center gap-2 border border-[#F6F1F8]/20 text-[#F6F1F8] px-4 py-2.5 text-xs font-medium hover:border-[#F3BF48] hover:text-[#F3BF48] disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 border border-[#FAF5EE]/20 text-[#FAF5EE] px-4 py-2.5 text-xs font-medium hover:border-[#E9B95C] hover:text-[#E9B95C] disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 {seeding ? 'Publishing…' : isStaff ? 'Load Jashnika Demo Events' : 'Demo Seed (Staff Only)'}
@@ -378,12 +378,12 @@ export function OrganizerConsoleView({
 
         {/* Main Console Workspace */}
         <div className="flex-1 min-w-0 space-y-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#F6F1F8]/10">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#FAF5EE]/10">
             <div>
-              <p className="text-xs text-[#B8A9C7] mb-1">
-                {BRAND_NAME} / <span className="text-[#F6F1F8] capitalize">{tab}</span>
+              <p className="text-xs text-[#B8ADA0] mb-1">
+                {BRAND_NAME} / <span className="text-[#FAF5EE] capitalize">{tab}</span>
               </p>
-              <h1 className="font-display text-3xl md:text-4xl font-medium text-[#F6F1F8]">
+              <h1 className="font-display text-3xl md:text-4xl font-medium text-[#FAF5EE]">
                 {tab === 'overview'
                   ? 'Box Office Overview'
                   : tab === 'events'
@@ -399,7 +399,7 @@ export function OrganizerConsoleView({
                   type="button"
                   onClick={onRefresh}
                   aria-label="Refresh organizer data"
-                  className="inline-flex items-center gap-2 border border-[#F6F1F8]/20 px-3.5 py-2 text-xs font-medium text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-2 border border-[#FAF5EE]/20 px-3.5 py-2 text-xs font-medium text-[#FAF5EE] hover:border-[#E9B95C] hover:text-[#E9B95C] transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
                   Refresh
@@ -410,7 +410,7 @@ export function OrganizerConsoleView({
                   <button
                     type="button"
                     onClick={() => setScannerOpen(true)}
-                    className="inline-flex items-center gap-2 bg-[#F3BF48] text-[#14091E] px-4 py-2 text-xs font-semibold hover:bg-[#F8D477] transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-2 bg-[#E9B95C] text-[#0B0A09] px-4 py-2 text-xs font-semibold hover:bg-[#F4CB78] transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
                     Scan QR
@@ -419,7 +419,7 @@ export function OrganizerConsoleView({
                     <button
                       type="button"
                       onClick={handleExportCsv}
-                      className="inline-flex items-center gap-2 border border-[#F6F1F8]/20 px-4 py-2 text-xs font-medium text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-2 border border-[#FAF5EE]/20 px-4 py-2 text-xs font-medium text-[#FAF5EE] hover:border-[#E9B95C] hover:text-[#E9B95C] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" aria-hidden="true" />
                       Export CSV
@@ -433,66 +433,66 @@ export function OrganizerConsoleView({
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-28 bg-[#281035] border border-[#F6F1F8]/5 animate-pulse" />
+                <div key={i} className="h-28 bg-[#141210] border border-[#FAF5EE]/5 animate-pulse" />
               ))}
             </div>
           ) : tab === 'overview' ? (
             <div key="tab-overview" className="space-y-8 jashnika-tab-swipe">
               {/* Flat KPI Grid with Refund Metrics */}
               <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="bg-[#281035] border border-[#F6F1F8]/10 p-5">
-                  <p className="text-xs text-[#B8A9C7] mb-2">Gross Bookings</p>
-                  <p className="font-mono text-2xl text-[#F6F1F8] tabular-nums">
+                <div className="bg-[#141210] border border-[#FAF5EE]/10 p-5">
+                  <p className="text-xs text-[#B8ADA0] mb-2">Gross Bookings</p>
+                  <p className="font-mono text-2xl text-[#FAF5EE] tabular-nums">
                     {formatINR(metrics.grossRevenue)}
                   </p>
-                  <p className="text-xs text-[#9582AA] mt-1">Incl. 4% fee &amp; 18% GST · excl. cancelled</p>
+                  <p className="text-xs text-[#8B7E70] mt-1">Incl. 4% fee &amp; 18% GST · excl. cancelled</p>
                 </div>
-                <div className="bg-[#281035] border border-[#F6F1F8]/10 p-5">
-                  <p className="text-xs text-[#B8A9C7] mb-2">Passes Sold</p>
-                  <p className="font-mono text-2xl text-[#F6F1F8] tabular-nums">
+                <div className="bg-[#141210] border border-[#FAF5EE]/10 p-5">
+                  <p className="text-xs text-[#B8ADA0] mb-2">Passes Sold</p>
+                  <p className="font-mono text-2xl text-[#FAF5EE] tabular-nums">
                     {metrics.ticketsSold}
-                    <span className="text-sm text-[#9582AA]"> / {metrics.totalCapacity}</span>
+                    <span className="text-sm text-[#8B7E70]"> / {metrics.totalCapacity}</span>
                   </p>
-                  <p className="text-xs text-[#F3BF48] font-mono tabular-nums mt-1">
+                  <p className="text-xs text-[#E9B95C] font-mono tabular-nums mt-1">
                     {metrics.sellThroughPct}% sell-through
                   </p>
                 </div>
-                <div className="bg-[#281035] border border-[#F6F1F8]/10 p-5">
-                  <p className="text-xs text-[#B8A9C7] mb-2">Checked In</p>
-                  <p className="font-mono text-2xl text-[#5CD69C] tabular-nums">
+                <div className="bg-[#141210] border border-[#FAF5EE]/10 p-5">
+                  <p className="text-xs text-[#B8ADA0] mb-2">Checked In</p>
+                  <p className="font-mono text-2xl text-[#4CC38A] tabular-nums">
                     {metrics.checkedInCount}
                   </p>
-                  <p className="text-xs text-[#9582AA] mt-1">Redeemed gate passes</p>
+                  <p className="text-xs text-[#8B7E70] mt-1">Redeemed gate passes</p>
                 </div>
-                <div className="bg-[#281035] border border-[#F6F1F8]/10 p-5">
-                  <p className="text-xs text-[#B8A9C7] mb-2">Pending Refunds</p>
-                  <p className="font-mono text-2xl text-[#F3BF48] tabular-nums">
+                <div className="bg-[#141210] border border-[#FAF5EE]/10 p-5">
+                  <p className="text-xs text-[#B8ADA0] mb-2">Pending Refunds</p>
+                  <p className="font-mono text-2xl text-[#E9B95C] tabular-nums">
                     {formatINR(metrics.pendingRefunds)}
                   </p>
-                  <p className="text-xs text-[#9582AA] mt-1">Requested by guests</p>
+                  <p className="text-xs text-[#8B7E70] mt-1">Requested by guests</p>
                 </div>
-                <div className="bg-[#281035] border border-[#F6F1F8]/10 p-5">
-                  <p className="text-xs text-[#B8A9C7] mb-2">Total Refunded</p>
-                  <p className="font-mono text-2xl text-[#FF6B8B] tabular-nums">
+                <div className="bg-[#141210] border border-[#FAF5EE]/10 p-5">
+                  <p className="text-xs text-[#B8ADA0] mb-2">Total Refunded</p>
+                  <p className="font-mono text-2xl text-[#F26D7D] tabular-nums">
                     {formatINR(metrics.totalRefunded)}
                   </p>
-                  <p className="text-xs text-[#9582AA] mt-1">{metrics.cancelledCount} cancelled orders</p>
+                  <p className="text-xs text-[#8B7E70] mt-1">{metrics.cancelledCount} cancelled orders</p>
                 </div>
-                <div className="bg-[#281035] border border-[#F6F1F8]/10 p-5">
-                  <p className="text-xs text-[#B8A9C7] mb-2">Open Queries</p>
-                  <p className="font-mono text-2xl text-[#F6F1F8] tabular-nums">
+                <div className="bg-[#141210] border border-[#FAF5EE]/10 p-5">
+                  <p className="text-xs text-[#B8ADA0] mb-2">Open Queries</p>
+                  <p className="font-mono text-2xl text-[#FAF5EE] tabular-nums">
                     {openQueriesCount}
                   </p>
-                  <p className="text-xs text-[#9582AA] mt-1">{queries.length} total inquiries</p>
+                  <p className="text-xs text-[#8B7E70] mt-1">{queries.length} total inquiries</p>
                 </div>
               </div>
 
               {events.length === 0 ? (
-                <div className="border border-[#F6F1F8]/10 bg-[#281035] p-10 text-center">
-                  <h2 className="font-display text-2xl text-[#F6F1F8] mb-2">
+                <div className="border border-[#FAF5EE]/10 bg-[#141210] p-10 text-center">
+                  <h2 className="font-display text-2xl text-[#FAF5EE] mb-2">
                     Your Jaipur lineup is ready to publish
                   </h2>
-                  <p className="text-sm text-[#B8A9C7] max-w-md mx-auto mb-6">
+                  <p className="text-sm text-[#B8ADA0] max-w-md mx-auto mb-6">
                     Load the starter Jashnika Events catalog (with Kite Festival 2027 marked TBA
                     until date, venue, and pricing are confirmed) directly into Cloud Firestore.
                   </p>
@@ -502,14 +502,14 @@ export function OrganizerConsoleView({
                       onClick={onSeedSampleProgram}
                       disabled={seeding || !isStaff}
                       title={!isStaff ? 'Requires staff claims to write meta seed and featured events' : undefined}
-                      className="bg-[#F3BF48] text-[#14091E] px-6 py-2.5 text-xs font-semibold hover:bg-[#F8D477] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                      className="bg-[#E9B95C] text-[#0B0A09] px-6 py-2.5 text-xs font-semibold hover:bg-[#F4CB78] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     >
                       {seeding ? 'Publishing…' : isStaff ? 'Load Jashnika Demo Events' : 'Demo Seed (Staff Only)'}
                     </button>
                     <button
                       type="button"
                       onClick={handleOpenCreate}
-                      className="border border-[#F6F1F8]/20 text-[#F6F1F8] px-6 py-2.5 text-xs font-medium hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors cursor-pointer"
+                      className="border border-[#FAF5EE]/20 text-[#FAF5EE] px-6 py-2.5 text-xs font-medium hover:border-[#E9B95C] hover:text-[#E9B95C] transition-colors cursor-pointer"
                     >
                       Create Custom Event
                     </button>
@@ -517,13 +517,13 @@ export function OrganizerConsoleView({
                 </div>
               ) : (
                 <div>
-                  <h2 className="font-display text-2xl text-[#F6F1F8] mb-4">
+                  <h2 className="font-display text-2xl text-[#FAF5EE] mb-4">
                     Performance by Event
                   </h2>
-                  <div className="overflow-x-auto border border-[#F6F1F8]/10">
+                  <div className="overflow-x-auto border border-[#FAF5EE]/10">
                     <table className="w-full text-sm text-left border-collapse">
                       <thead>
-                        <tr className="border-b border-[#F6F1F8]/10 bg-[#281035] text-xs text-[#B8A9C7]">
+                        <tr className="border-b border-[#FAF5EE]/10 bg-[#141210] text-xs text-[#B8ADA0]">
                           <th className="py-3 px-4 font-medium">Event</th>
                           <th className="py-3 px-4 font-medium">Date</th>
                           <th className="py-3 px-4 font-medium">Status</th>
@@ -531,30 +531,30 @@ export function OrganizerConsoleView({
                           <th className="py-3 px-4 font-medium text-right">Pass Price</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#F6F1F8]/10">
+                      <tbody className="divide-y divide-[#FAF5EE]/10">
                         {events.map((ev) => (
-                          <tr key={ev.id} className="hover:bg-[#281035]/70 transition-colors">
+                          <tr key={ev.id} className="hover:bg-[#141210]/70 transition-colors">
                             <td className="py-3 px-4">
                               <button
                                 type="button"
                                 onClick={() => onPreviewEvent(ev)}
-                                className="text-[#F6F1F8] hover:text-[#F3BF48] font-medium text-left cursor-pointer"
+                                className="text-[#FAF5EE] hover:text-[#E9B95C] font-medium text-left cursor-pointer"
                               >
                                 {ev.title}
                               </button>
-                              <p className="text-xs text-[#9582AA]">{ev.city} · {ev.venue}</p>
+                              <p className="text-xs text-[#8B7E70]">{ev.city} · {ev.venue}</p>
                             </td>
-                            <td className="py-3 px-4 font-mono text-xs text-[#B8A9C7] tabular-nums whitespace-nowrap">
+                            <td className="py-3 px-4 font-mono text-xs text-[#B8ADA0] tabular-nums whitespace-nowrap">
                               {formatEventDisplayShortDate(ev)}
                             </td>
                             <td className="py-3 px-4 text-xs capitalize">
                               <span
                                 className={
                                   ev.status === 'published'
-                                    ? 'text-[#5CD69C]'
+                                    ? 'text-[#4CC38A]'
                                     : ev.status === 'draft'
-                                      ? 'text-[#F3BF48]'
-                                      : 'text-[#B8A9C7]'
+                                      ? 'text-[#E9B95C]'
+                                      : 'text-[#B8ADA0]'
                                 }
                               >
                                 {ev.status}
@@ -579,7 +579,7 @@ export function OrganizerConsoleView({
               {eventsError && (
                 <div
                   role="alert"
-                  className="text-xs text-[#FF6B8B] bg-[#FF6B8B]/10 border border-[#FF6B8B]/30 px-4 py-3"
+                  className="text-xs text-[#F26D7D] bg-[#F26D7D]/10 border border-[#F26D7D]/30 px-4 py-3"
                 >
                   {eventsError}
                 </div>
@@ -587,7 +587,7 @@ export function OrganizerConsoleView({
               {events.length > 0 && (
                 <div className="relative max-w-md">
                   <Search
-                    className="w-3.5 h-3.5 text-[#9582AA] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-3.5 h-3.5 text-[#8B7E70] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
                   />
                   <input
@@ -596,44 +596,44 @@ export function OrganizerConsoleView({
                     onChange={(e) => setEventSearch(e.target.value)}
                     placeholder="Search events by title, venue, category, or status"
                     aria-label="Search organizer events"
-                    className="w-full bg-[#281035] border border-[#F6F1F8]/15 pl-9 pr-3 py-2 text-xs text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48]"
+                    className="w-full bg-[#141210] border border-[#FAF5EE]/15 pl-9 pr-3 py-2 text-xs text-[#FAF5EE] placeholder:text-[#8B7E70] focus:border-[#E9B95C]"
                   />
                 </div>
               )}
               {events.length === 0 ? (
-                <div className="border border-[#F6F1F8]/10 bg-[#281035] p-10 text-center">
-                  <p className="text-sm text-[#B8A9C7] mb-4">No events created under your account yet.</p>
+                <div className="border border-[#FAF5EE]/10 bg-[#141210] p-10 text-center">
+                  <p className="text-sm text-[#B8ADA0] mb-4">No events created under your account yet.</p>
                   <button
                     type="button"
                     onClick={handleOpenCreate}
-                    className="bg-[#F3BF48] text-[#14091E] px-6 py-2.5 text-xs font-semibold hover:bg-[#F8D477] cursor-pointer"
+                    className="bg-[#E9B95C] text-[#0B0A09] px-6 py-2.5 text-xs font-semibold hover:bg-[#F4CB78] cursor-pointer"
                   >
                     Create First Event
                   </button>
                 </div>
               ) : filteredEvents.length === 0 ? (
-                <div className="border border-[#F6F1F8]/10 bg-[#281035] p-10 text-center text-sm text-[#B8A9C7]">
+                <div className="border border-[#FAF5EE]/10 bg-[#141210] p-10 text-center text-sm text-[#B8ADA0]">
                   No events match "{eventSearch}".
                 </div>
               ) : (
-                <div className="divide-y divide-[#F6F1F8]/10 border border-[#F6F1F8]/10">
+                <div className="divide-y divide-[#FAF5EE]/10 border border-[#FAF5EE]/10">
                   {filteredEvents.map((ev) => {
                     const relatedCount = bookings.filter((b) => b.eventId === ev.id).length;
                     return (
                       <div
                         key={ev.id}
-                        className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#281035]/70 transition-colors"
+                        className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#141210]/70 transition-colors"
                       >
                         <div className="min-w-0">
-                          <p className="text-xs text-[#B8A9C7] mb-1">
-                            <span className="text-[#F3BF48]">{formatCategoryLabel(ev.category)}</span>
+                          <p className="text-xs text-[#B8ADA0] mb-1">
+                            <span className="text-[#E9B95C]">{formatCategoryLabel(ev.category)}</span>
                             <span aria-hidden="true"> · </span>
                             <span className="capitalize">{ev.status}</span>
                             <span aria-hidden="true"> · </span>
                             <span className="font-mono tabular-nums">{formatShortDate(ev.startAt)}</span>
                           </p>
-                          <h3 className="font-display text-2xl text-[#F6F1F8] truncate">{ev.title}</h3>
-                          <p className="text-xs text-[#9582AA] mt-1">
+                          <h3 className="font-display text-2xl text-[#FAF5EE] truncate">{ev.title}</h3>
+                          <p className="text-xs text-[#8B7E70] mt-1">
                             {ev.venue}, {ev.city} · {ev.totalSold} / {ev.totalCapacity} passes sold
                             {relatedCount > 0 ? ` · ${relatedCount} booking record${relatedCount === 1 ? '' : 's'}` : ''}
                           </p>
@@ -644,7 +644,7 @@ export function OrganizerConsoleView({
                             aria-label={`Change status for ${ev.title}`}
                             value={ev.status}
                             onChange={(e) => void onUpdateEventStatus(ev, e.target.value as EventStatus)}
-                            className="bg-[#14091E] border border-[#F6F1F8]/20 px-2.5 py-2 text-xs text-[#F6F1F8] focus:border-[#F3BF48] cursor-pointer"
+                            className="bg-[#0B0A09] border border-[#FAF5EE]/20 px-2.5 py-2 text-xs text-[#FAF5EE] focus:border-[#E9B95C] cursor-pointer"
                           >
                             <option value="published">Published</option>
                             <option value="draft">Draft</option>
@@ -653,7 +653,7 @@ export function OrganizerConsoleView({
                           <button
                             type="button"
                             onClick={() => onPreviewEvent(ev)}
-                            className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/20 px-3 py-2 text-xs text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 border border-[#FAF5EE]/20 px-3 py-2 text-xs text-[#FAF5EE] hover:border-[#E9B95C] hover:text-[#E9B95C] transition-colors cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                             View
@@ -661,7 +661,7 @@ export function OrganizerConsoleView({
                           <button
                             type="button"
                             onClick={() => handleOpenEdit(ev)}
-                            className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/20 px-3 py-2 text-xs text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 border border-[#FAF5EE]/20 px-3 py-2 text-xs text-[#FAF5EE] hover:border-[#E9B95C] hover:text-[#E9B95C] transition-colors cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                             Edit
@@ -672,15 +672,15 @@ export function OrganizerConsoleView({
                               onClick={() => void onDuplicateEvent(ev)}
                               aria-label={`Duplicate ${ev.title}`}
                               title="Duplicate event as draft"
-                              className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/20 px-3 py-2 text-xs text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1.5 border border-[#FAF5EE]/20 px-3 py-2 text-xs text-[#FAF5EE] hover:border-[#E9B95C] hover:text-[#E9B95C] transition-colors cursor-pointer"
                             >
                               <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                               Copy
                             </button>
                           )}
                           {confirmDeleteId === ev.id ? (
-                            <div className="flex items-center gap-2 bg-[#3A1230] border border-[#FF6B8B]/40 px-2.5 py-1.5">
-                              <span className="text-[11px] text-[#FFB3C4] whitespace-nowrap">
+                            <div className="flex items-center gap-2 bg-[#2B1419] border border-[#F26D7D]/40 px-2.5 py-1.5">
+                              <span className="text-[11px] text-[#F7B2BC] whitespace-nowrap">
                                 {relatedCount > 0 ? `Delete + ${relatedCount} cancelled?` : 'Delete event?'}
                               </span>
                               <button
@@ -697,14 +697,14 @@ export function OrganizerConsoleView({
                                     setBusyEventId(null);
                                   }
                                 }}
-                                className="bg-[#FF6B8B] text-[#14091E] px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                className="bg-[#F26D7D] text-[#0B0A09] px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
                               >
                                 Yes
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
+                                className="text-xs text-[#B8ADA0] hover:text-[#FAF5EE] cursor-pointer"
                               >
                                 No
                               </button>
@@ -716,7 +716,7 @@ export function OrganizerConsoleView({
                               title={ev.totalSold > 0 ? 'Archive events with sold passes instead of deleting' : 'Delete unused event'}
                               onClick={() => setConfirmDeleteId(ev.id)}
                               aria-label={`Delete ${ev.title}`}
-                              className="inline-flex items-center gap-1.5 border border-[#FF6B8B]/35 px-3 py-2 text-xs text-[#FF6B8B] hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1.5 border border-[#F26D7D]/35 px-3 py-2 text-xs text-[#F26D7D] hover:bg-[#F26D7D] hover:text-[#0B0A09] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                               Delete
@@ -734,7 +734,7 @@ export function OrganizerConsoleView({
               {/* Rapid Pass Check-In Bar */}
               <form
                 onSubmit={handleQuickCheckIn}
-                className="flex flex-col sm:flex-row gap-3 p-4 bg-[#281035] border border-[#F6F1F8]/10"
+                className="flex flex-col sm:flex-row gap-3 p-4 bg-[#141210] border border-[#FAF5EE]/10"
               >
                 <input
                   type="text"
@@ -742,17 +742,17 @@ export function OrganizerConsoleView({
                   onChange={(e) => setCheckInInput(e.target.value)}
                   placeholder="Enter pass code (e.g. JSK-4F9K-2B7M) or scan QR"
                   aria-label="Booking pass code for check-in"
-                  className="flex-1 bg-[#14091E] border border-[#F6F1F8]/15 px-3.5 py-2 text-sm font-mono uppercase text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48]"
+                  className="flex-1 bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2 text-sm font-mono uppercase text-[#FAF5EE] placeholder:text-[#8B7E70] focus:border-[#E9B95C]"
                 />
                 <button
                   type="submit"
-                  className="bg-[#F3BF48] text-[#14091E] px-5 py-2 text-xs font-semibold hover:bg-[#F8D477] transition-colors whitespace-nowrap cursor-pointer"
+                  className="bg-[#E9B95C] text-[#0B0A09] px-5 py-2 text-xs font-semibold hover:bg-[#F4CB78] transition-colors whitespace-nowrap cursor-pointer"
                 >
                   Check In Guest
                 </button>
               </form>
               {checkInMsg && (
-                <p role="status" className="text-xs text-[#F3BF48] font-mono">
+                <p role="status" className="text-xs text-[#E9B95C] font-mono">
                   {checkInMsg}
                 </p>
               )}
@@ -761,7 +761,7 @@ export function OrganizerConsoleView({
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="relative flex-1">
                   <Search
-                    className="w-3.5 h-3.5 text-[#9582AA] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    className="w-3.5 h-3.5 text-[#8B7E70] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                     aria-hidden="true"
                   />
                   <input
@@ -770,14 +770,14 @@ export function OrganizerConsoleView({
                     onChange={(e) => setGuestSearch(e.target.value)}
                     placeholder="Filter guests by name, email, code, or refund status"
                     aria-label="Filter guests"
-                    className="w-full bg-[#281035] border border-[#F6F1F8]/15 pl-9 pr-3 py-2 text-xs text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48]"
+                    className="w-full bg-[#141210] border border-[#FAF5EE]/15 pl-9 pr-3 py-2 text-xs text-[#FAF5EE] placeholder:text-[#8B7E70] focus:border-[#E9B95C]"
                   />
                 </div>
                 <select
                   value={guestEventFilter}
                   onChange={(e) => setGuestEventFilter(e.target.value)}
                   aria-label="Filter guests by event"
-                  className="bg-[#281035] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8] focus:border-[#F3BF48]"
+                  className="bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs text-[#FAF5EE] focus:border-[#E9B95C]"
                 >
                   <option value="all">All Events</option>
                   {events.map((ev) => (
@@ -788,8 +788,8 @@ export function OrganizerConsoleView({
                 </select>
                 {filteredCancelledBookings.length > 0 && (
                   confirmClearCancelled ? (
-                    <div className="inline-flex items-center gap-2 bg-[#3A1230] border border-[#FF6B8B]/40 px-3 py-1.5">
-                      <span className="text-[11px] text-[#FFB3C4] whitespace-nowrap">
+                    <div className="inline-flex items-center gap-2 bg-[#2B1419] border border-[#F26D7D]/40 px-3 py-1.5">
+                      <span className="text-[11px] text-[#F7B2BC] whitespace-nowrap">
                         Delete {filteredCancelledBookings.length} cancelled?
                       </span>
                       <button
@@ -806,14 +806,14 @@ export function OrganizerConsoleView({
                             setBusyBulk(false);
                           }
                         }}
-                        className="bg-[#FF6B8B] text-[#14091E] px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        className="bg-[#F26D7D] text-[#0B0A09] px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
                       >
                         Yes
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmClearCancelled(false)}
-                        className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
+                        className="text-xs text-[#B8ADA0] hover:text-[#FAF5EE] cursor-pointer"
                       >
                         No
                       </button>
@@ -823,7 +823,7 @@ export function OrganizerConsoleView({
                       type="button"
                       disabled={busyBulk}
                       onClick={() => setConfirmClearCancelled(true)}
-                      className="inline-flex items-center justify-center gap-1.5 border border-[#FF6B8B]/45 text-[#FF6B8B] px-3.5 py-2 text-xs font-medium hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 border border-[#F26D7D]/45 text-[#F26D7D] px-3.5 py-2 text-xs font-medium hover:bg-[#F26D7D] hover:text-[#0B0A09] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       Clear Cancelled ({filteredCancelledBookings.length})
@@ -833,14 +833,14 @@ export function OrganizerConsoleView({
               </div>
 
               {filteredGuests.length === 0 ? (
-                <div className="border border-[#F6F1F8]/10 bg-[#281035] p-10 text-center text-sm text-[#B8A9C7]">
+                <div className="border border-[#FAF5EE]/10 bg-[#141210] p-10 text-center text-sm text-[#B8ADA0]">
                   No reservations recorded yet for the selected filter.
                 </div>
               ) : (
-                <div className="overflow-x-auto border border-[#F6F1F8]/10">
+                <div className="overflow-x-auto border border-[#FAF5EE]/10">
                   <table className="w-full text-sm text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-[#F6F1F8]/10 bg-[#281035] text-xs text-[#B8A9C7]">
+                      <tr className="border-b border-[#FAF5EE]/10 bg-[#141210] text-xs text-[#B8ADA0]">
                         <th className="py-3 px-4 font-medium">Code</th>
                         <th className="py-3 px-4 font-medium">Guest</th>
                         <th className="py-3 px-4 font-medium">Event / Tier</th>
@@ -849,19 +849,19 @@ export function OrganizerConsoleView({
                         <th className="py-3 px-4 font-medium text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F6F1F8]/10">
+                    <tbody className="divide-y divide-[#FAF5EE]/10">
                       {filteredGuests.map((b) => (
-                        <tr key={b.id} className="hover:bg-[#281035]/70 transition-colors">
-                          <td className="py-3 px-4 font-mono text-xs text-[#F6F1F8] whitespace-nowrap">
+                        <tr key={b.id} className="hover:bg-[#141210]/70 transition-colors">
+                          <td className="py-3 px-4 font-mono text-xs text-[#FAF5EE] whitespace-nowrap">
                             {b.bookingCode}
                           </td>
                           <td className="py-3 px-4 min-w-[160px]">
-                            <p className="text-xs font-medium text-[#F6F1F8]">{b.attendeeName}</p>
-                            <p className="text-[11px] text-[#9582AA]">{b.attendeeEmail}</p>
+                            <p className="text-xs font-medium text-[#FAF5EE]">{b.attendeeName}</p>
+                            <p className="text-[11px] text-[#8B7E70]">{b.attendeeEmail}</p>
                           </td>
                           <td className="py-3 px-4 min-w-[180px]">
-                            <p className="text-xs text-[#F6F1F8] truncate max-w-[220px]">{b.eventTitle}</p>
-                            <p className="text-[11px] text-[#B8A9C7]">
+                            <p className="text-xs text-[#FAF5EE] truncate max-w-[220px]">{b.eventTitle}</p>
+                            <p className="text-[11px] text-[#B8ADA0]">
                               {b.tierName} · {b.quantity} pass{b.quantity > 1 ? 'es' : ''}
                             </p>
                           </td>
@@ -872,14 +872,14 @@ export function OrganizerConsoleView({
                             <span
                               className={
                                 b.status === 'checked_in'
-                                  ? 'text-[#5CD69C]'
+                                  ? 'text-[#4CC38A]'
                                   : b.status === 'cancelled'
                                     ? b.refundStatus === 'refunded'
-                                      ? 'text-[#5CD69C]'
+                                      ? 'text-[#4CC38A]'
                                       : b.refundStatus === 'requested'
-                                        ? 'text-[#F3BF48]'
-                                        : 'text-[#FF6B8B]'
-                                    : 'text-[#F3BF48]'
+                                        ? 'text-[#E9B95C]'
+                                        : 'text-[#F26D7D]'
+                                    : 'text-[#E9B95C]'
                               }
                             >
                               {b.status === 'checked_in'
@@ -908,14 +908,14 @@ export function OrganizerConsoleView({
                                           setBusyBookingId(null);
                                         }
                                       }}
-                                      className="bg-[#FF6B8B] text-[#14091E] px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                      className="bg-[#F26D7D] text-[#0B0A09] px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
                                     >
                                       Confirm Refund
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setConfirmCancelBookingId(null)}
-                                      className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer px-1"
+                                      className="text-xs text-[#B8ADA0] hover:text-[#FAF5EE] cursor-pointer px-1"
                                     >
                                       No
                                     </button>
@@ -935,7 +935,7 @@ export function OrganizerConsoleView({
                                           setBusyBookingId(null);
                                         }
                                       }}
-                                      className="inline-flex items-center gap-1 border border-[#F3BF48]/60 text-[#F3BF48] px-2.5 py-1 text-xs hover:bg-[#F3BF48] hover:text-[#14091E] disabled:opacity-50 transition-colors cursor-pointer"
+                                      className="inline-flex items-center gap-1 border border-[#E9B95C]/60 text-[#E9B95C] px-2.5 py-1 text-xs hover:bg-[#E9B95C] hover:text-[#0B0A09] disabled:opacity-50 transition-colors cursor-pointer"
                                     >
                                       <Check className="w-3 h-3" aria-hidden="true" />
                                       Check In
@@ -943,7 +943,7 @@ export function OrganizerConsoleView({
                                     <button
                                       type="button"
                                       onClick={() => setConfirmCancelBookingId(b.id)}
-                                      className="inline-flex items-center gap-1 border border-[#FF6B8B]/50 text-[#FF6B8B] px-2.5 py-1 text-xs hover:bg-[#FF6B8B] hover:text-[#14091E] transition-colors cursor-pointer"
+                                      className="inline-flex items-center gap-1 border border-[#F26D7D]/50 text-[#F26D7D] px-2.5 py-1 text-xs hover:bg-[#F26D7D] hover:text-[#0B0A09] transition-colors cursor-pointer"
                                     >
                                       <RefreshCcw className="w-3 h-3" aria-hidden="true" />
                                       Cancel &amp; Refund
@@ -966,7 +966,7 @@ export function OrganizerConsoleView({
                                       setBusyBookingId(null);
                                     }
                                   }}
-                                  className="inline-flex items-center gap-1 border border-[#F3BF48]/50 text-[#F3BF48] px-2.5 py-1 text-xs hover:bg-[#F3BF48] hover:text-[#14091E] disabled:opacity-50 transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 border border-[#E9B95C]/50 text-[#E9B95C] px-2.5 py-1 text-xs hover:bg-[#E9B95C] hover:text-[#0B0A09] disabled:opacity-50 transition-colors cursor-pointer"
                                 >
                                   <Undo2 className="w-3 h-3" aria-hidden="true" />
                                   Undo Check-In
@@ -987,7 +987,7 @@ export function OrganizerConsoleView({
                                       setBusyBookingId(null);
                                     }
                                   }}
-                                  className="inline-flex items-center gap-1 border border-[#5CD69C]/60 text-[#5CD69C] px-2.5 py-1 text-xs hover:bg-[#5CD69C] hover:text-[#14091E] disabled:opacity-50 transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 border border-[#4CC38A]/60 text-[#4CC38A] px-2.5 py-1 text-xs hover:bg-[#4CC38A] hover:text-[#0B0A09] disabled:opacity-50 transition-colors cursor-pointer"
                                 >
                                   <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
                                   Issue Refund
@@ -1011,14 +1011,14 @@ export function OrganizerConsoleView({
                                           setBusyBookingId(null);
                                         }
                                       }}
-                                      className="bg-[#FF6B8B] text-[#14091E] px-2 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                      className="bg-[#F26D7D] text-[#0B0A09] px-2 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
                                     >
                                       Delete
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setConfirmDeleteBookingId(null)}
-                                      className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer px-1"
+                                      className="text-xs text-[#B8ADA0] hover:text-[#FAF5EE] cursor-pointer px-1"
                                     >
                                       No
                                     </button>
@@ -1029,7 +1029,7 @@ export function OrganizerConsoleView({
                                     onClick={() => setConfirmDeleteBookingId(b.id)}
                                     aria-label={`Delete booking ${b.bookingCode}`}
                                     title="Delete booking record"
-                                    className="inline-flex items-center justify-center border border-[#F6F1F8]/15 text-[#B8A9C7] hover:border-[#FF6B8B] hover:text-[#FF6B8B] p-1.5 transition-colors cursor-pointer"
+                                    className="inline-flex items-center justify-center border border-[#FAF5EE]/15 text-[#B8ADA0] hover:border-[#F26D7D] hover:text-[#F26D7D] p-1.5 transition-colors cursor-pointer"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                   </button>
@@ -1045,14 +1045,14 @@ export function OrganizerConsoleView({
               )}
             </div>
           ) : !isStaff ? (
-            <div key="tab-queries-restricted" className="border border-[#F3BF48]/35 bg-[#281035] p-10 text-center space-y-2 jashnika-tab-swipe">
-              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#F3BF48]">
+            <div key="tab-queries-restricted" className="border border-[#E9B95C]/35 bg-[#141210] p-10 text-center space-y-2 jashnika-tab-swipe">
+              <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#E9B95C]">
                 Staff Access Required
               </p>
-              <h2 className="font-display text-2xl text-[#F6F1F8]">
+              <h2 className="font-display text-2xl text-[#FAF5EE]">
                 Customer inquiries are protected
               </h2>
-              <p className="text-sm text-[#B8A9C7] max-w-md mx-auto leading-relaxed">
+              <p className="text-sm text-[#B8ADA0] max-w-md mx-auto leading-relaxed">
                 To protect guest PII, reading and managing inquiries in Firestore requires a verified
                 account with a staff role claim (owner, admin, support, or staff).
               </p>
@@ -1060,7 +1060,7 @@ export function OrganizerConsoleView({
           ) : (
             <div key="tab-queries" className="space-y-4 jashnika-tab-swipe">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="inline-flex items-center bg-[#281035] border border-[#F6F1F8]/10 p-1">
+                <div className="inline-flex items-center bg-[#141210] border border-[#FAF5EE]/10 p-1">
                   {(['all', 'open', 'resolved'] as const).map((statusKey) => (
                     <button
                       key={statusKey}
@@ -1068,8 +1068,8 @@ export function OrganizerConsoleView({
                       onClick={() => setQueryFilter(statusKey)}
                       className={`px-3 py-1.5 text-xs capitalize transition-colors cursor-pointer ${
                         queryFilter === statusKey
-                          ? 'bg-[#F3BF48] text-[#14091E] font-semibold'
-                          : 'text-[#B8A9C7] hover:text-[#F6F1F8]'
+                          ? 'bg-[#E9B95C] text-[#0B0A09] font-semibold'
+                          : 'text-[#B8ADA0] hover:text-[#FAF5EE]'
                       }`}
                     >
                       {statusKey}{' '}
@@ -1080,8 +1080,8 @@ export function OrganizerConsoleView({
 
                 {resolvedQueriesCount > 0 && (
                   confirmClearResolved ? (
-                    <div className="inline-flex items-center gap-2 bg-[#3A1230] border border-[#FF6B8B]/40 px-3 py-1.5">
-                      <span className="text-[11px] text-[#FFB3C4] whitespace-nowrap">
+                    <div className="inline-flex items-center gap-2 bg-[#2B1419] border border-[#F26D7D]/40 px-3 py-1.5">
+                      <span className="text-[11px] text-[#F7B2BC] whitespace-nowrap">
                         Delete {resolvedQueriesCount} resolved?
                       </span>
                       <button
@@ -1098,14 +1098,14 @@ export function OrganizerConsoleView({
                             setBusyBulk(false);
                           }
                         }}
-                        className="bg-[#FF6B8B] text-[#14091E] px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        className="bg-[#F26D7D] text-[#0B0A09] px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-50"
                       >
                         Yes
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmClearResolved(false)}
-                        className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
+                        className="text-xs text-[#B8ADA0] hover:text-[#FAF5EE] cursor-pointer"
                       >
                         No
                       </button>
@@ -1115,7 +1115,7 @@ export function OrganizerConsoleView({
                       type="button"
                       disabled={busyBulk}
                       onClick={() => setConfirmClearResolved(true)}
-                      className="inline-flex items-center gap-1.5 border border-[#FF6B8B]/45 text-[#FF6B8B] px-3.5 py-2 text-xs font-medium hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 border border-[#F26D7D]/45 text-[#F26D7D] px-3.5 py-2 text-xs font-medium hover:bg-[#F26D7D] hover:text-[#0B0A09] disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       Clear Resolved ({resolvedQueriesCount})
@@ -1125,11 +1125,11 @@ export function OrganizerConsoleView({
               </div>
 
               {filteredQueries.length === 0 ? (
-                <div className="border border-[#F6F1F8]/10 bg-[#281035] p-10 text-center text-sm text-[#B8A9C7]">
+                <div className="border border-[#FAF5EE]/10 bg-[#141210] p-10 text-center text-sm text-[#B8ADA0]">
                   No {queryFilter === 'all' ? '' : queryFilter} customer queries found.
                 </div>
               ) : (
-                <div className="divide-y divide-[#F6F1F8]/10 border border-[#F6F1F8]/10">
+                <div className="divide-y divide-[#FAF5EE]/10 border border-[#FAF5EE]/10">
                   {filteredQueries.map((q) => {
                     const waPhone = formatWhatsAppPhone(q.phone);
                     const isReplying = replyingQueryId === q.id;
@@ -1140,26 +1140,26 @@ export function OrganizerConsoleView({
                     return (
                       <article
                         key={q.id}
-                        className="p-5 space-y-4 hover:bg-[#281035]/70 transition-colors"
+                        className="p-5 space-y-4 hover:bg-[#141210]/70 transition-colors"
                       >
                         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                           <div className="space-y-1.5 min-w-0">
                             <div className="flex flex-wrap items-center gap-2 text-xs">
                               <span
                                 className={`font-mono uppercase ${
-                                  q.status === 'resolved' ? 'text-[#5CD69C]' : 'text-[#F3BF48]'
+                                  q.status === 'resolved' ? 'text-[#4CC38A]' : 'text-[#E9B95C]'
                                 }`}
                               >
                                 {q.status}
                               </span>
-                              <span aria-hidden="true" className="text-[#9582AA]">·</span>
-                              <span className="text-[#E3D9EC]">{q.eventType}</span>
+                              <span aria-hidden="true" className="text-[#8B7E70]">·</span>
+                              <span className="text-[#EAE2D8]">{q.eventType}</span>
                             </div>
-                            <h3 className="font-display text-2xl text-[#F6F1F8]">{q.name}</h3>
-                            <p className="text-xs text-[#B8A9C7]">
+                            <h3 className="font-display text-2xl text-[#FAF5EE]">{q.name}</h3>
+                            <p className="text-xs text-[#B8ADA0]">
                               {q.phone} · {q.email}
                             </p>
-                            <p className="text-sm text-[#E3D9EC] leading-relaxed pt-1 max-w-2xl">
+                            <p className="text-sm text-[#EAE2D8] leading-relaxed pt-1 max-w-2xl">
                               {q.message}
                             </p>
                           </div>
@@ -1176,7 +1176,7 @@ export function OrganizerConsoleView({
                                   setReplyDraft(q.replyMessage ?? '');
                                 }
                               }}
-                              className="inline-flex items-center gap-1.5 border border-[#F3BF48]/60 text-[#F3BF48] px-3 py-2 text-xs font-medium hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1.5 border border-[#E9B95C]/60 text-[#E9B95C] px-3 py-2 text-xs font-medium hover:bg-[#E9B95C] hover:text-[#0B0A09] transition-colors cursor-pointer whitespace-nowrap"
                             >
                               <Send className="w-3.5 h-3.5" aria-hidden="true" />
                               {q.replyMessage ? 'Edit Reply' : 'Reply'}
@@ -1196,8 +1196,8 @@ export function OrganizerConsoleView({
                               }}
                               className={`px-3 py-2 text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
                                 q.status === 'open'
-                                  ? 'border-[#5CD69C]/60 text-[#5CD69C] hover:bg-[#5CD69C] hover:text-[#14091E]'
-                                  : 'border-[#F6F1F8]/20 text-[#B8A9C7] hover:text-[#F6F1F8]'
+                                  ? 'border-[#4CC38A]/60 text-[#4CC38A] hover:bg-[#4CC38A] hover:text-[#0B0A09]'
+                                  : 'border-[#FAF5EE]/20 text-[#B8ADA0] hover:text-[#FAF5EE]'
                               }`}
                             >
                               {q.status === 'open' ? 'Mark Resolved' : 'Reopen'}
@@ -1218,14 +1218,14 @@ export function OrganizerConsoleView({
                                       setBusyQueryId(null);
                                     }
                                   }}
-                                  className="bg-[#FF6B8B] text-[#14091E] px-2.5 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                  className="bg-[#F26D7D] text-[#0B0A09] px-2.5 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
                                 >
                                   Delete
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteQueryId(null)}
-                                  className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer px-1"
+                                  className="text-xs text-[#B8ADA0] hover:text-[#FAF5EE] cursor-pointer px-1"
                                 >
                                   No
                                 </button>
@@ -1235,7 +1235,7 @@ export function OrganizerConsoleView({
                                 type="button"
                                 onClick={() => setConfirmDeleteQueryId(q.id)}
                                 aria-label={`Delete query from ${q.name}`}
-                                className="inline-flex items-center gap-1 border border-[#FF6B8B]/35 text-[#FF6B8B] p-2 hover:bg-[#FF6B8B] hover:text-[#14091E] transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1 border border-[#F26D7D]/35 text-[#F26D7D] p-2 hover:bg-[#F26D7D] hover:text-[#0B0A09] transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
@@ -1244,15 +1244,15 @@ export function OrganizerConsoleView({
                         </div>
 
                         {q.replyMessage && !isReplying && (
-                          <div className="border-l-2 border-[#F3BF48] bg-[#14091E]/70 px-4 py-3 space-y-1.5 max-w-2xl">
-                            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#F3BF48]">
+                          <div className="border-l-2 border-[#E9B95C] bg-[#0B0A09]/70 px-4 py-3 space-y-1.5 max-w-2xl">
+                            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#E9B95C]">
                               Official Reply {q.repliedBy ? `· ${q.repliedBy}` : ''}
                             </p>
-                            <p className="text-sm text-[#F6F1F8] leading-relaxed">{q.replyMessage}</p>
+                            <p className="text-sm text-[#FAF5EE] leading-relaxed">{q.replyMessage}</p>
                             <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
                               <a
                                 href={`mailto:${q.email}?subject=${mailSubject}&body=${mailBody}`}
-                                className="inline-flex items-center gap-1 text-[#F3BF48] hover:underline"
+                                className="inline-flex items-center gap-1 text-[#E9B95C] hover:underline"
                               >
                                 <Mail className="w-3.5 h-3.5" aria-hidden="true" />
                                 Open Email
@@ -1262,7 +1262,7 @@ export function OrganizerConsoleView({
                                   href={`https://wa.me/${waPhone}?text=${waText}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-[#5CD69C] hover:underline"
+                                  className="inline-flex items-center gap-1 text-[#4CC38A] hover:underline"
                                 >
                                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                                   WhatsApp Reply
@@ -1273,8 +1273,8 @@ export function OrganizerConsoleView({
                         )}
 
                         {isReplying && (
-                          <div className="bg-[#14091E]/80 border border-[#F3BF48]/35 p-4 space-y-3 max-w-2xl">
-                            <label htmlFor={`reply-${q.id}`} className="block text-xs text-[#F3BF48] font-mono uppercase tracking-[0.12em]">
+                          <div className="bg-[#0B0A09]/80 border border-[#E9B95C]/35 p-4 space-y-3 max-w-2xl">
+                            <label htmlFor={`reply-${q.id}`} className="block text-xs text-[#E9B95C] font-mono uppercase tracking-[0.12em]">
                               Write Reply to {q.name}
                             </label>
                             <textarea
@@ -1283,7 +1283,7 @@ export function OrganizerConsoleView({
                               value={replyDraft}
                               onChange={(e) => setReplyDraft(e.target.value)}
                               placeholder="Type your response regarding passes, timing, or celebration planning…"
-                              className="w-full bg-[#281035] border border-[#F6F1F8]/15 px-3 py-2 text-sm text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48]"
+                              className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-sm text-[#FAF5EE] placeholder:text-[#8B7E70] focus:border-[#E9B95C]"
                             />
                             <div className="flex flex-wrap items-center gap-2.5">
                               <button
@@ -1301,14 +1301,14 @@ export function OrganizerConsoleView({
                                     setBusyQueryId(null);
                                   }
                                 }}
-                                className="inline-flex items-center gap-1.5 bg-[#F3BF48] text-[#14091E] px-4 py-2 text-xs font-semibold hover:bg-[#F8D477] disabled:opacity-50 cursor-pointer"
+                                className="inline-flex items-center gap-1.5 bg-[#E9B95C] text-[#0B0A09] px-4 py-2 text-xs font-semibold hover:bg-[#F4CB78] disabled:opacity-50 cursor-pointer"
                               >
                                 <Send className="w-3.5 h-3.5" aria-hidden="true" />
                                 {busyQueryId === q.id ? 'Saving…' : 'Save Reply & Resolve'}
                               </button>
                               <a
                                 href={`mailto:${q.email}?subject=${mailSubject}&body=${mailBody}`}
-                                className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/20 px-3 py-2 text-xs text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48]"
+                                className="inline-flex items-center gap-1.5 border border-[#FAF5EE]/20 px-3 py-2 text-xs text-[#FAF5EE] hover:border-[#E9B95C] hover:text-[#E9B95C]"
                               >
                                 <Mail className="w-3.5 h-3.5" aria-hidden="true" />
                                 Email
@@ -1318,7 +1318,7 @@ export function OrganizerConsoleView({
                                   href={`https://wa.me/${waPhone}?text=${waText}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1.5 border border-[#5CD69C]/50 px-3 py-2 text-xs text-[#5CD69C] hover:bg-[#5CD69C] hover:text-[#14091E]"
+                                  className="inline-flex items-center gap-1.5 border border-[#4CC38A]/50 px-3 py-2 text-xs text-[#4CC38A] hover:bg-[#4CC38A] hover:text-[#0B0A09]"
                                 >
                                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                                   WhatsApp
@@ -1330,7 +1330,7 @@ export function OrganizerConsoleView({
                                   setReplyingQueryId(null);
                                   setReplyDraft('');
                                 }}
-                                className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] px-2 cursor-pointer"
+                                className="text-xs text-[#B8ADA0] hover:text-[#FAF5EE] px-2 cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -1351,7 +1351,7 @@ export function OrganizerConsoleView({
         <Suspense
           fallback={
             <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center">
-              <p className="font-mono text-xs text-[#F3BF48] tracking-[0.16em]">Loading Editor…</p>
+              <p className="font-mono text-xs text-[#E9B95C] tracking-[0.16em]">Loading Editor…</p>
             </div>
           }
         >
@@ -1370,7 +1370,7 @@ export function OrganizerConsoleView({
         <Suspense
           fallback={
             <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center">
-              <p className="font-mono text-xs text-[#F3BF48] tracking-[0.16em]">Loading QR Scanner…</p>
+              <p className="font-mono text-xs text-[#E9B95C] tracking-[0.16em]">Loading QR Scanner…</p>
             </div>
           }
         >

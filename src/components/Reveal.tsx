@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+type RevealVariant = 'up' | 'scale' | 'left' | 'right';
+
 interface RevealProps {
   children: ReactNode;
   className?: string;
   delayMs?: number;
+  variant?: RevealVariant;
 }
 
-export function Reveal({ children, className = '', delayMs = 0 }: RevealProps) {
+export function Reveal({ children, className = '', delayMs = 0, variant = 'up' }: RevealProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [visible, setVisible] = useState(false);
 
@@ -26,7 +29,7 @@ export function Reveal({ children, className = '', delayMs = 0 }: RevealProps) {
           }
         }
       },
-      { threshold: 0.01, rootMargin: '160px 0px 160px 0px' }
+      { threshold: 0.04, rootMargin: '120px 0px 120px 0px' }
     );
     observer.observe(node);
     return () => observer.disconnect();
@@ -35,6 +38,7 @@ export function Reveal({ children, className = '', delayMs = 0 }: RevealProps) {
   return (
     <div
       ref={ref}
+      data-variant={variant}
       style={delayMs > 0 ? { transitionDelay: `${delayMs}ms` } : undefined}
       className={`jashnika-scroll-reveal ${visible ? 'is-visible' : ''} ${className}`}
     >

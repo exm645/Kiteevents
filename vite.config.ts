@@ -47,8 +47,8 @@ export default defineConfig(({ command }) => {
           short_name: 'Jashnika',
           description:
             'Experiences worth celebrating — Jaipur, India. Kite Festival 2027 (details TBA), royal weddings, birthdays, farewell & friends nights.',
-          theme_color: '#14091E',
-          background_color: '#14091E',
+          theme_color: '#0B0A09',
+          background_color: '#0B0A09',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: manifestStartUrl,

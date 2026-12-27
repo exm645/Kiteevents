@@ -188,7 +188,7 @@ function LalkothiPlaceLayer({
         title={venueLabel}
         onClick={() => setInfoOpen((open) => !open)}
       >
-        <Pin background="#F3BF48" borderColor="#14091E" glyphColor="#14091E" scale={1.15} />
+        <Pin background="#E9B95C" borderColor="#0B0A09" glyphColor="#0B0A09" scale={1.15} />
       </AdvancedMarker>
 
       {infoOpen && (
@@ -197,7 +197,7 @@ function LalkothiPlaceLayer({
           pixelOffset={[0, -36]}
           onCloseClick={() => setInfoOpen(false)}
         >
-          <div className="p-1 text-[#14091E] max-w-[230px]">
+          <div className="p-1 text-[#0B0A09] max-w-[230px]">
             <p className="font-semibold text-sm leading-snug mb-1">{venueLabel}</p>
             <p className="text-xs text-[#4A4741] leading-relaxed mb-2">
               {resolved.formattedAddress}
@@ -271,13 +271,13 @@ export function JaipurVenueMap({
   const showSdkMap = Boolean(apiKey) && !useEmbedFallback;
 
   return (
-    <div ref={containerRef} className="border border-[#F6F1F8]/12 bg-[#281035] overflow-hidden">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-[#F6F1F8]/10">
+    <div ref={containerRef} className="border border-[#FAF5EE]/12 bg-[#141210] overflow-hidden">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-4 border-b border-[#FAF5EE]/10">
         <div className="flex items-start gap-3 min-w-0">
-          <MapPin className="w-4 h-4 text-[#F3BF48] mt-0.5 shrink-0" aria-hidden="true" />
+          <MapPin className="w-4 h-4 text-[#E9B95C] mt-0.5 shrink-0" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="text-sm font-medium text-[#F6F1F8] truncate">{venueLabel}</p>
-            <p className="text-xs text-[#B8A9C7] truncate">
+            <p className="text-sm font-medium text-[#FAF5EE] truncate">{venueLabel}</p>
+            <p className="text-xs text-[#B8ADA0] truncate">
               {resolvedPlace?.formattedAddress || subtitle}
             </p>
           </div>
@@ -286,7 +286,7 @@ export function JaipurVenueMap({
           href={directionsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 border border-[#F3BF48]/60 text-[#F3BF48] px-3.5 py-2 text-xs font-medium hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 border border-[#E9B95C]/60 text-[#E9B95C] px-3.5 py-2 text-xs font-medium hover:bg-[#E9B95C] hover:text-[#0B0A09] transition-colors whitespace-nowrap shrink-0"
         >
           <Navigation className="w-3.5 h-3.5" aria-hidden="true" />
           Open in Google Maps
@@ -294,8 +294,8 @@ export function JaipurVenueMap({
       </div>
 
       {!inView ? (
-        <div className={`w-full ${heightClassName} bg-[#1B0C29] flex items-center justify-center`}>
-          <p className="font-mono text-xs text-[#B8A9C7] tracking-[0.12em]">
+        <div className={`w-full ${heightClassName} bg-[#0E0C0A] flex items-center justify-center`}>
+          <p className="font-mono text-xs text-[#B8ADA0] tracking-[0.12em]">
             Loading {venueLabel} Map…
           </p>
         </div>
@@ -322,13 +322,13 @@ export function JaipurVenueMap({
             </GoogleMap>
           </APIProvider>
           {lookupMessage && (
-            <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:max-w-md bg-[#14091E]/90 border border-[#F3BF48]/35 px-3.5 py-2 text-xs text-[#F6F1F8]">
+            <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:max-w-md bg-[#0B0A09]/90 border border-[#E9B95C]/35 px-3.5 py-2 text-xs text-[#FAF5EE]">
               {lookupMessage}
             </div>
           )}
         </div>
       ) : (
-        <div className={`relative w-full ${heightClassName} bg-[#1B0C29]`}>
+        <div className={`relative w-full ${heightClassName} bg-[#0E0C0A]`}>
           <iframe
             title={`${venueLabel} map`}
             src={`https://maps.google.com/maps?q=${encodeURIComponent(query)}&t=&z=14&ie=UTF8&iwloc=&output=embed`}
@@ -337,7 +337,7 @@ export function JaipurVenueMap({
             allowFullScreen
             className="w-full h-full border-0 brightness-[0.9] contrast-[1.05]"
           />
-          <div className="absolute bottom-3 left-3 bg-[#14091E]/90 border border-[#F3BF48]/40 px-3 py-1.5 text-[11px] font-mono text-[#F6F1F8] pointer-events-none">
+          <div className="absolute bottom-3 left-3 bg-[#0B0A09]/90 border border-[#E9B95C]/40 px-3 py-1.5 text-[11px] font-mono text-[#FAF5EE] pointer-events-none">
             {DEFAULT_MAP_BADGE}
           </div>
         </div>

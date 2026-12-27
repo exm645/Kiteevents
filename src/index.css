@@ -1,241 +1,224 @@
 @import "tailwindcss";
 
 @theme {
-  /* JASHNIKA EVENTS PRD v1.0 Brand Tokens */
-  --color-obsidian: #14091E;
-  --color-charcoal: #281035;
-  --color-onyx: #311542;
-  --color-plum-deep: #14091E;
-  --color-plum-mid: #281035;
-  --color-magenta: #E00087;
-  --color-magenta-hover: #F51D9E;
-  --color-violet: #8E24DB;
-  --color-alabaster: #F6F1F8;
-  --color-stone-muted: #B8A9C7;
-  --color-stone-subtle: #8B7A9E;
-  --color-champagne: #F3BF48;
-  --color-champagne-hover: #F8D477;
-  --color-sage: #5CD69C;
-  --color-amber-warn: #F3BF48;
-  --color-crimson-soft: #FF6B8B;
+  /* JASHNIKA EVENTS — Jaipur Nocturne Atelier Design Tokens */
+  --color-obsidian: #0B0A09;
+  --color-charcoal: #141210;
+  --color-onyx: #1C1915;
+  --color-espresso: #231F1A;
+  --color-plum-deep: #0B0A09;
+  --color-plum-mid: #141210;
+  --color-magenta: #D93860;
+  --color-magenta-hover: #EC4A72;
+  --color-violet: #C88A3B;
+  --color-alabaster: #FAF5EE;
+  --color-stone-muted: #B8ADA0;
+  --color-stone-subtle: #8B7E70;
+  --color-champagne: #E9B95C;
+  --color-champagne-hover: #F4CB78;
+  --color-sage: #4CC38A;
+  --color-amber-warn: #E9B95C;
+  --color-crimson-soft: #F26D7D;
 
-  --font-display: "Manrope", "Inter", system-ui, -apple-system, sans-serif;
-  --font-sans: "Inter", "Manrope", system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   html {
-    background-color: #14091E;
-    color: #F6F1F8;
+    background-color: #0B0A09;
+    color: #FAF5EE;
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     color-scheme: dark;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   body {
-    background-color: #14091E;
-    color: #F6F1F8;
+    background-color: #0B0A09;
+    background-image:
+      radial-gradient(ellipse 70% 50% at 15% 0%, rgba(233, 185, 92, 0.08), transparent 60%),
+      radial-gradient(ellipse 65% 48% at 88% 12%, rgba(217, 56, 96, 0.09), transparent 58%),
+      radial-gradient(ellipse 80% 60% at 50% 100%, rgba(200, 138, 59, 0.06), transparent 65%);
+    background-attachment: fixed;
+    color: #FAF5EE;
     overflow-x: clip;
     min-height: 100vh;
+    position: relative;
+  }
+
+  /* Subtle analog film-grain texture for tactile depth */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 60;
+    opacity: 0.028;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-repeat: repeat;
   }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
+    font-variation-settings: "opsz" 72, "SOFT" 45;
     text-wrap: balance;
   }
 
   ::selection {
-    background-color: rgba(224, 0, 135, 0.35);
-    color: #FFFFFF;
+    background-color: rgba(233, 185, 92, 0.30);
+    color: #FAF5EE;
   }
 
   :focus-visible {
-    outline: 2px solid #F3BF48;
+    outline: 2px solid #E9B95C;
     outline-offset: 2px;
+  }
+
+  /* Sleek thin dark-and-gold scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(233, 185, 92, 0.32) rgba(20, 18, 16, 0.6);
+  }
+  *::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  *::-webkit-scrollbar-track {
+    background: rgba(20, 18, 16, 0.5);
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgba(233, 185, 92, 0.28);
+    border-radius: 999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(233, 185, 92, 0.5);
   }
 }
 
+/* ---------- Core Atelier Surfaces ---------- */
+.atelier-glass {
+  background: linear-gradient(160deg, rgba(28, 24, 20, 0.80), rgba(16, 14, 12, 0.86));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(250, 245, 238, 0.10);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.36);
+}
+
+.atelier-card {
+  position: relative;
+  background: linear-gradient(180deg, rgba(24, 21, 17, 0.72), rgba(15, 13, 11, 0.88));
+  border: 1px solid rgba(250, 245, 238, 0.09);
+  transition:
+    transform 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.4s ease,
+    box-shadow 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.atelier-card:hover {
+  transform: translateY(-6px);
+  border-color: rgba(233, 185, 92, 0.34);
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(233, 185, 92, 0.12);
+}
+
+/* ---------- Keyframes ---------- */
 @keyframes jashnika-fade-up {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translate3d(0, 26px, 0) scale(0.985);
+    filter: blur(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
   }
 }
 
 @keyframes jashnika-glow-drift {
   0%, 100% {
-    background-position: 70% 30%;
-    opacity: 0.92;
+    background-position: 68% 24%;
+    opacity: 0.9;
   }
   50% {
-    background-position: 35% 55%;
+    background-position: 28% 62%;
     opacity: 1;
+  }
+}
+
+@keyframes jashnika-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
   }
 }
 
 @keyframes jashnika-modal-in {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(10px);
+    transform: translate3d(0, 16px, 0) scale(0.96);
+    filter: blur(4px);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
   }
 }
 
 @keyframes jashnika-scan {
-  0% {
-    top: 12%;
-  }
-  50% {
-    top: 84%;
-  }
-  100% {
-    top: 12%;
-  }
+  0% { top: 12%; }
+  50% { top: 84%; }
+  100% { top: 12%; }
 }
 
 @keyframes jashnika-shimmer {
-  from {
-    transform: translateX(-120%);
-  }
-  to {
-    transform: translateX(120%);
-  }
+  from { transform: translateX(-130%) skewX(-18deg); }
+  to { transform: translateX(130%) skewX(-18deg); }
 }
 
 @keyframes jashnika-heartbeat {
-  0%, 100% {
-    transform: scale(1);
-  }
-  18% {
-    transform: scale(1.18);
-  }
-  32% {
-    transform: scale(1);
-  }
-  48% {
-    transform: scale(1.14);
-  }
-}
-
-.jashnika-reveal {
-  animation: jashnika-fade-up 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.jashnika-reveal-delay-1 {
-  animation: jashnika-fade-up 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
-}
-
-.jashnika-reveal-delay-2 {
-  animation: jashnika-fade-up 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
-}
-
-.jashnika-scroll-reveal {
-  opacity: 0;
-  transform: translateY(22px);
-  transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1), transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity, transform;
-}
-
-.jashnika-scroll-reveal.is-visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.jashnika-hero-glow {
-  background:
-    radial-gradient(ellipse 62% 52% at 75% 28%, rgba(224, 0, 135, 0.24), transparent 72%),
-    radial-gradient(ellipse 50% 48% at 18% 82%, rgba(142, 36, 219, 0.22), transparent 68%),
-    radial-gradient(ellipse 35% 35% at 50% 10%, rgba(243, 191, 72, 0.10), transparent 65%);
-  background-size: 140% 140%;
-  animation: jashnika-glow-drift 14s ease-in-out infinite;
-}
-
-.jashnika-modal-in {
-  animation: jashnika-modal-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.jashnika-scan-line {
-  position: absolute;
-  left: 12%;
-  right: 12%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #E00087, #F3BF48, #8E24DB, transparent);
-  box-shadow: 0 0 12px rgba(224, 0, 135, 0.85);
-  animation: jashnika-scan 2.4s ease-in-out infinite;
-  pointer-events: none;
-}
-
-.jashnika-btn-gold,
-.jashnika-btn-magenta {
-  position: relative;
-  overflow: hidden;
-}
-
-.jashnika-btn-gold::after,
-.jashnika-btn-magenta::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.28) 50%, transparent 75%);
-  transform: translateX(-120%);
-  pointer-events: none;
-}
-
-.jashnika-btn-gold:hover::after,
-.jashnika-btn-magenta:hover::after {
-  animation: jashnika-shimmer 0.85s ease;
-}
-
-.jashnika-card-hover {
-  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.32s ease;
-}
-
-.jashnika-card-hover:hover {
-  transform: translateY(-4px);
-}
-
-.jashnika-heart {
-  display: inline-block;
-  animation: jashnika-heartbeat 1.8s ease-in-out infinite;
-  transform-origin: center;
+  0%, 100% { transform: scale(1); }
+  18% { transform: scale(1.18); }
+  32% { transform: scale(1); }
+  48% { transform: scale(1.14); }
 }
 
 @keyframes jashnika-page-swipe-right {
   from {
     opacity: 0;
-    transform: translate3d(28px, 0, 0) scale(0.992);
+    transform: translate3d(34px, 0, 0) scale(0.988);
+    filter: blur(5px);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
   }
 }
 
 @keyframes jashnika-page-swipe-left {
   from {
     opacity: 0;
-    transform: translate3d(-28px, 0, 0) scale(0.992);
+    transform: translate3d(-34px, 0, 0) scale(0.988);
+    filter: blur(5px);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
   }
 }
 
 @keyframes jashnika-tab-swipe {
   from {
     opacity: 0;
-    transform: translate3d(16px, 0, 0);
+    transform: translate3d(18px, 6px, 0);
   }
   to {
     opacity: 1;
@@ -246,7 +229,7 @@
 @keyframes jashnika-lightbox-in {
   from {
     opacity: 0;
-    transform: scale(0.985);
+    transform: scale(0.975);
   }
   to {
     opacity: 1;
@@ -256,8 +239,8 @@
 
 @keyframes jashnika-photo-pop {
   from {
-    opacity: 0.2;
-    transform: scale(1.03);
+    opacity: 0.25;
+    transform: scale(1.035);
   }
   to {
     opacity: 1;
@@ -266,39 +249,156 @@
 }
 
 @keyframes jashnika-ken-burns {
-  0% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.06);
-  }
-  100% {
-    transform: scale(1);
-  }
+  0% { transform: scale(1); }
+  50% { transform: scale(1.07); }
+  100% { transform: scale(1); }
+}
+
+/* ---------- Animation Utilities ---------- */
+.jashnika-reveal {
+  animation: jashnika-fade-up 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.jashnika-reveal-delay-1 {
+  animation: jashnika-fade-up 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+}
+
+.jashnika-reveal-delay-2 {
+  animation: jashnika-fade-up 0.95s cubic-bezier(0.16, 1, 0.3, 1) 0.28s both;
+}
+
+.jashnika-scroll-reveal {
+  opacity: 0;
+  transform: translate3d(0, 30px, 0);
+  filter: blur(4px);
+  transition:
+    opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.85s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform, filter;
+}
+
+.jashnika-scroll-reveal[data-variant="scale"] {
+  transform: scale(0.95) translate3d(0, 18px, 0);
+}
+
+.jashnika-scroll-reveal[data-variant="left"] {
+  transform: translate3d(-32px, 0, 0);
+}
+
+.jashnika-scroll-reveal[data-variant="right"] {
+  transform: translate3d(32px, 0, 0);
+}
+
+.jashnika-scroll-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0);
+}
+
+.jashnika-hero-glow {
+  background:
+    radial-gradient(ellipse 58% 54% at 76% 24%, rgba(217, 56, 96, 0.19), transparent 72%),
+    radial-gradient(ellipse 52% 48% at 14% 78%, rgba(233, 185, 92, 0.14), transparent 68%),
+    radial-gradient(ellipse 38% 36% at 50% 8%, rgba(233, 185, 92, 0.09), transparent 65%);
+  background-size: 145% 145%;
+  animation: jashnika-glow-drift 16s ease-in-out infinite;
+}
+
+.jashnika-ambient-orb {
+  animation: jashnika-float 9s ease-in-out infinite;
+}
+
+.jashnika-modal-in {
+  animation: jashnika-modal-in 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.jashnika-scan-line {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #D93860, #E9B95C, #FAF5EE, transparent);
+  box-shadow: 0 0 14px rgba(233, 185, 92, 0.85);
+  animation: jashnika-scan 2.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.jashnika-btn-gold,
+.jashnika-btn-magenta {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.25s ease,
+    box-shadow 0.35s ease;
+}
+
+.jashnika-btn-gold:hover,
+.jashnika-btn-magenta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.jashnika-btn-gold:active,
+.jashnika-btn-magenta:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.jashnika-btn-gold::after,
+.jashnika-btn-magenta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 22%, rgba(255, 255, 255, 0.30) 50%, transparent 78%);
+  transform: translateX(-130%) skewX(-18deg);
+  pointer-events: none;
+}
+
+.jashnika-btn-gold:hover::after,
+.jashnika-btn-magenta:hover::after {
+  animation: jashnika-shimmer 0.85s ease;
+}
+
+.jashnika-card-hover {
+  transition:
+    transform 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.35s ease,
+    box-shadow 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.jashnika-card-hover:hover {
+  transform: translateY(-5px);
+}
+
+.jashnika-heart {
+  display: inline-block;
+  animation: jashnika-heartbeat 1.8s ease-in-out infinite;
+  transform-origin: center;
 }
 
 .jashnika-page-swipe-right {
-  animation: jashnika-page-swipe-right 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: jashnika-page-swipe-right 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .jashnika-page-swipe-left {
-  animation: jashnika-page-swipe-left 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: jashnika-page-swipe-left 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .jashnika-tab-swipe {
-  animation: jashnika-tab-swipe 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: jashnika-tab-swipe 0.38s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .jashnika-lightbox-in {
-  animation: jashnika-lightbox-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: jashnika-lightbox-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .jashnika-photo-pop {
-  animation: jashnika-photo-pop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: jashnika-photo-pop 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .jashnika-ken-burns {
-  animation: jashnika-ken-burns 20s ease-in-out infinite;
+  animation: jashnika-ken-burns 22s ease-in-out infinite;
   will-change: transform;
 }
 
@@ -311,6 +411,22 @@
   display: none;
 }
 
+/* Native select styling harmonization */
+select {
+  color-scheme: dark;
+}
+
+/* Swipe hint subtle animation */
+@keyframes jashnika-swipe-pulse {
+  0%, 100% { transform: translateX(0); opacity: 0.7; }
+  50% { transform: translateX(6px); opacity: 1; }
+}
+
+.jashnika-swipe-hint {
+  animation: jashnika-swipe-pulse 2.2s ease-in-out infinite;
+}
+
+/* ---------- Reduced Motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -321,10 +437,15 @@
   .jashnika-scroll-reveal {
     opacity: 1 !important;
     transform: none !important;
+    filter: none !important;
   }
 }
 
+/* ---------- Printable Digital Pass ---------- */
 @media print {
+  body::before {
+    display: none !important;
+  }
   body * {
     visibility: hidden;
   }
@@ -335,14 +456,14 @@
     position: fixed;
     inset: 0;
     background: #ffffff !important;
-    color: #14091E !important;
+    color: #0B0A09 !important;
     padding: 32px !important;
     border: none !important;
     box-shadow: none !important;
   }
   #printable-pass * {
-    color: #14091E !important;
-    border-color: rgba(20, 9, 30, 0.2) !important;
+    color: #0B0A09 !important;
+    border-color: rgba(11, 10, 9, 0.2) !important;
     background-color: transparent !important;
   }
   #printable-pass .print\:hidden {

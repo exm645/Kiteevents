@@ -337,13 +337,13 @@ export function QrScannerModal({
       aria-modal="true"
       aria-labelledby="qr-scanner-title"
     >
-      <div className="w-full max-w-lg bg-[#281035] border border-[#F3BF48]/40 shadow-2xl my-auto jashnika-modal-in">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#F6F1F8]/10">
+      <div className="w-full max-w-lg bg-[#141210] border border-[#E9B95C]/40 shadow-2xl my-auto jashnika-modal-in">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-[#FAF5EE]/10">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#F3BF48]">
+            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#E9B95C]">
               Gate Verification
             </p>
-            <h2 id="qr-scanner-title" className="font-display text-2xl text-[#F6F1F8]">
+            <h2 id="qr-scanner-title" className="font-display text-2xl text-[#FAF5EE]">
               Scan Guest QR Pass
             </h2>
           </div>
@@ -354,7 +354,7 @@ export function QrScannerModal({
               onClose();
             }}
             aria-label="Close QR scanner"
-            className="p-1.5 text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
+            className="p-1.5 text-[#B8ADA0] hover:text-[#FAF5EE] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -363,7 +363,7 @@ export function QrScannerModal({
         <div className="p-6 space-y-5">
           {events.length > 0 && (
             <div>
-              <label htmlFor="scanner-event-scope" className="block text-[11px] font-mono uppercase tracking-[0.12em] text-[#B8A9C7] mb-1.5">
+              <label htmlFor="scanner-event-scope" className="block text-[11px] font-mono uppercase tracking-[0.12em] text-[#B8ADA0] mb-1.5">
                 Gate Event Scope
               </label>
               <select
@@ -373,7 +373,7 @@ export function QrScannerModal({
                   setSelectedEventScope(e.target.value);
                   setFeedback('');
                 }}
-                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8] focus:border-[#F3BF48]"
+                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3 py-2 text-xs text-[#FAF5EE] focus:border-[#E9B95C]"
               >
                 <option value="all">All My Events</option>
                 {events.map((ev) => (
@@ -386,7 +386,7 @@ export function QrScannerModal({
           )}
 
           {/* Camera preview viewport */}
-          <div className="relative w-full aspect-square max-h-[300px] mx-auto bg-[#14091E] border border-[#F6F1F8]/15 overflow-hidden flex items-center justify-center">
+          <div className="relative w-full aspect-square max-h-[300px] mx-auto bg-[#0B0A09] border border-[#FAF5EE]/15 overflow-hidden flex items-center justify-center">
             <video
               ref={videoRef}
               playsInline
@@ -397,16 +397,16 @@ export function QrScannerModal({
 
             {cameraActive && (
               <>
-                <div className="absolute inset-8 border border-[#F3BF48]/70 pointer-events-none" />
+                <div className="absolute inset-8 border border-[#E9B95C]/70 pointer-events-none" />
                 <div className="jashnika-scan-line" aria-hidden="true" />
               </>
             )}
 
             {!cameraActive && !decodedCode && (
               <div className="p-6 text-center space-y-3">
-                <Camera className="w-8 h-8 text-[#F3BF48] mx-auto" aria-hidden="true" />
-                <p className="text-sm text-[#F6F1F8]">Scan live using camera or upload a QR image</p>
-                <p className="text-xs text-[#9582AA]">
+                <Camera className="w-8 h-8 text-[#E9B95C] mx-auto" aria-hidden="true" />
+                <p className="text-sm text-[#FAF5EE]">Scan live using camera or upload a QR image</p>
+                <p className="text-xs text-[#8B7E70]">
                   Works with all Jashnika (JSK-) and legacy (VSP-) digital passes.
                 </p>
               </div>
@@ -414,10 +414,10 @@ export function QrScannerModal({
 
             {decodedCode && !cameraActive && (
               <div className="p-6 text-center space-y-2">
-                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48]">
+                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#E9B95C]">
                   Decoded Code
                 </p>
-                <p className="font-mono text-2xl text-[#F6F1F8] tracking-[0.08em]">
+                <p className="font-mono text-2xl text-[#FAF5EE] tracking-[0.08em]">
                   {decodedCode}
                 </p>
               </div>
@@ -425,7 +425,7 @@ export function QrScannerModal({
           </div>
 
           {cameraError && (
-            <p role="alert" className="text-xs text-[#FF6B8B] bg-[#FF6B8B]/10 border border-[#FF6B8B]/30 px-3.5 py-2.5">
+            <p role="alert" className="text-xs text-[#F26D7D] bg-[#F26D7D]/10 border border-[#F26D7D]/30 px-3.5 py-2.5">
               {cameraError}
             </p>
           )}
@@ -436,7 +436,7 @@ export function QrScannerModal({
               <button
                 type="button"
                 onClick={stopCamera}
-                className="inline-flex items-center gap-2 border border-[#F6F1F8]/25 px-5 py-2.5 text-xs font-medium text-[#F6F1F8] hover:border-[#F3BF48] cursor-pointer"
+                className="inline-flex items-center gap-2 border border-[#FAF5EE]/25 px-5 py-2.5 text-xs font-medium text-[#FAF5EE] hover:border-[#E9B95C] cursor-pointer"
               >
                 Stop Camera
               </button>
@@ -444,14 +444,14 @@ export function QrScannerModal({
               <button
                 type="button"
                 onClick={startCamera}
-                className="inline-flex items-center gap-2 bg-[#F3BF48] text-[#14091E] px-5 py-2.5 text-xs font-semibold hover:bg-[#F8D477] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 bg-[#E9B95C] text-[#0B0A09] px-5 py-2.5 text-xs font-semibold hover:bg-[#F4CB78] transition-colors cursor-pointer"
               >
                 {decodedCode ? <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" /> : <Camera className="w-3.5 h-3.5" aria-hidden="true" />}
                 {decodedCode ? 'Scan Again' : 'Start Camera'}
               </button>
             )}
 
-            <label className="inline-flex items-center gap-2 border border-[#F3BF48]/60 text-[#F3BF48] px-5 py-2.5 text-xs font-medium hover:bg-[#F3BF48] hover:text-[#14091E] transition-colors cursor-pointer">
+            <label className="inline-flex items-center gap-2 border border-[#E9B95C]/60 text-[#E9B95C] px-5 py-2.5 text-xs font-medium hover:bg-[#E9B95C] hover:text-[#0B0A09] transition-colors cursor-pointer">
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               Upload QR Image
               <input
@@ -477,11 +477,11 @@ export function QrScannerModal({
               onChange={(e) => setManualCode(e.target.value)}
               placeholder="Or type pass code (JSK-XXXX-XXXX)"
               aria-label="Enter pass code manually"
-              className="flex-1 bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs font-mono uppercase text-[#F6F1F8] placeholder:text-[#9582AA] focus:border-[#F3BF48]"
+              className="flex-1 bg-[#0B0A09] border border-[#FAF5EE]/15 px-3 py-2 text-xs font-mono uppercase text-[#FAF5EE] placeholder:text-[#8B7E70] focus:border-[#E9B95C]"
             />
             <button
               type="submit"
-              className="border border-[#F6F1F8]/25 px-4 py-2 text-xs font-medium text-[#F6F1F8] hover:border-[#F3BF48] hover:text-[#F3BF48] transition-colors cursor-pointer"
+              className="border border-[#FAF5EE]/25 px-4 py-2 text-xs font-medium text-[#FAF5EE] hover:border-[#E9B95C] hover:text-[#E9B95C] transition-colors cursor-pointer"
             >
               Verify
             </button>
@@ -489,14 +489,14 @@ export function QrScannerModal({
 
           {/* Decoded booking verification card */}
           {decodedCode && (
-            <div className="border border-[#F6F1F8]/15 bg-[#14091E]/80 p-4 space-y-3">
+            <div className="border border-[#FAF5EE]/15 bg-[#0B0A09]/80 p-4 space-y-3">
               {lookupLoading ? (
-                <p className="text-xs text-[#F3BF48] font-mono">Checking pass online…</p>
+                <p className="text-xs text-[#E9B95C] font-mono">Checking pass online…</p>
               ) : !matchedBooking ? (
-                <div className="flex items-start gap-2.5 text-xs text-[#FF6B8B]">
+                <div className="flex items-start gap-2.5 text-xs text-[#F26D7D]">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <p>
-                    No pass matching <span className="font-mono text-[#F6F1F8]">{decodedCode}</span>{' '}
+                    No pass matching <span className="font-mono text-[#FAF5EE]">{decodedCode}</span>{' '}
                     was found in your events’ guest list.
                   </p>
                 </div>
@@ -504,11 +504,11 @@ export function QrScannerModal({
                 <>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#F6F1F8] truncate">
+                      <p className="text-sm font-semibold text-[#FAF5EE] truncate">
                         {matchedBooking.attendeeName}
                       </p>
-                      <p className="text-xs text-[#B8A9C7] truncate">{matchedBooking.eventTitle}</p>
-                      <p className="text-xs text-[#9582AA] mt-0.5">
+                      <p className="text-xs text-[#B8ADA0] truncate">{matchedBooking.eventTitle}</p>
+                      <p className="text-xs text-[#8B7E70] mt-0.5">
                         {matchedBooking.tierName} · {matchedBooking.quantity} pass
                         {matchedBooking.quantity > 1 ? 'es' : ''} · {formatINR(matchedBooking.totalAmount)}
                       </p>
@@ -516,12 +516,12 @@ export function QrScannerModal({
                     <span
                       className={`font-mono text-xs whitespace-nowrap ${
                         eventMismatchMessage
-                          ? 'text-[#FF6B8B]'
+                          ? 'text-[#F26D7D]'
                           : matchedBooking.status === 'checked_in'
-                            ? 'text-[#5CD69C]'
+                            ? 'text-[#4CC38A]'
                             : matchedBooking.status === 'cancelled'
-                              ? 'text-[#FF6B8B]'
-                              : 'text-[#F3BF48]'
+                              ? 'text-[#F26D7D]'
+                              : 'text-[#E9B95C]'
                       }`}
                     >
                       {eventMismatchMessage
@@ -535,20 +535,20 @@ export function QrScannerModal({
                   </div>
 
                   {eventMismatchMessage && (
-                    <div role="alert" className="flex items-start gap-2 text-xs text-[#FF6B8B] bg-[#FF6B8B]/10 border border-[#FF6B8B]/30 px-3 py-2">
+                    <div role="alert" className="flex items-start gap-2 text-xs text-[#F26D7D] bg-[#F26D7D]/10 border border-[#F26D7D]/30 px-3 py-2">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>{eventMismatchMessage}</span>
                     </div>
                   )}
 
-                  <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#F6F1F8]/10">
+                  <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#FAF5EE]/10">
                     {matchedBooking.status === 'confirmed' && !eventMismatchMessage && (
                       <>
                         <button
                           type="button"
                           disabled={busy}
                           onClick={handleCheckInClick}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#5CD69C] text-[#14091E] px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#4CC38A] text-[#0B0A09] px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                           {busy ? 'Updating…' : 'Confirm Check-In'}
@@ -557,7 +557,7 @@ export function QrScannerModal({
                           type="button"
                           disabled={busy}
                           onClick={handleCancelClick}
-                          className="inline-flex items-center justify-center gap-1.5 border border-[#FF6B8B]/60 text-[#FF6B8B] px-3.5 py-2 text-xs font-medium hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 cursor-pointer"
+                          className="inline-flex items-center justify-center gap-1.5 border border-[#F26D7D]/60 text-[#F26D7D] px-3.5 py-2 text-xs font-medium hover:bg-[#F26D7D] hover:text-[#0B0A09] disabled:opacity-50 cursor-pointer"
                         >
                           <RefreshCcw className="w-3.5 h-3.5" aria-hidden="true" />
                           Cancel &amp; Refund
@@ -569,7 +569,7 @@ export function QrScannerModal({
                         type="button"
                         disabled={busy}
                         onClick={handleUndoClick}
-                        className="inline-flex items-center justify-center gap-1.5 border border-[#F3BF48]/60 text-[#F3BF48] px-3.5 py-2 text-xs font-medium hover:bg-[#F3BF48] hover:text-[#14091E] disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 border border-[#E9B95C]/60 text-[#E9B95C] px-3.5 py-2 text-xs font-medium hover:bg-[#E9B95C] hover:text-[#0B0A09] disabled:opacity-50 cursor-pointer"
                       >
                         <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
                         Undo Check-In
@@ -582,14 +582,14 @@ export function QrScannerModal({
                             type="button"
                             disabled={busy}
                             onClick={handleDeleteClick}
-                            className="bg-[#FF6B8B] text-[#14091E] px-3 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                            className="bg-[#F26D7D] text-[#0B0A09] px-3 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
                           >
                             {busy ? 'Deleting…' : 'Confirm Delete'}
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDelete(false)}
-                            className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] px-1.5 cursor-pointer"
+                            className="text-xs text-[#B8ADA0] hover:text-[#FAF5EE] px-1.5 cursor-pointer"
                           >
                             No
                           </button>
@@ -599,7 +599,7 @@ export function QrScannerModal({
                           type="button"
                           disabled={busy}
                           onClick={() => setConfirmDelete(true)}
-                          className="inline-flex items-center justify-center gap-1.5 border border-[#FF6B8B]/40 text-[#FF6B8B] px-3 py-2 text-xs hover:bg-[#FF6B8B] hover:text-[#14091E] disabled:opacity-50 cursor-pointer"
+                          className="inline-flex items-center justify-center gap-1.5 border border-[#F26D7D]/40 text-[#F26D7D] px-3 py-2 text-xs hover:bg-[#F26D7D] hover:text-[#0B0A09] disabled:opacity-50 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                           Delete
@@ -609,7 +609,7 @@ export function QrScannerModal({
                   </div>
 
                   {feedback && (
-                    <p role="status" className="text-xs text-[#5CD69C] font-mono">
+                    <p role="status" className="text-xs text-[#4CC38A] font-mono">
                       {feedback}
                     </p>
                   )}
