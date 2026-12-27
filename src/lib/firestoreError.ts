@@ -39,7 +39,7 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-function buildPermissionDeniedMessage(path?: string | null): string {
+function buildPermissionDeniedMessage(path?: string | null, operationType?: string | null): string {
   const currentUser = auth.currentUser;
   if (!currentUser) {
     return 'Please sign in with your Google account to complete this action.';
@@ -48,12 +48,16 @@ function buildPermissionDeniedMessage(path?: string | null): string {
     return 'Your account email is not verified yet. Verify your email or sign in with a verified Google account, then try again.';
   }
   const normalizedPath = (path || '').toLowerCase();
+  const op = (operationType || '').toLowerCase();
   if (
     normalizedPath.startsWith('bookings') ||
     normalizedPath.startsWith('consents') ||
     normalizedPath.includes('/tiers/')
   ) {
-    return 'Your booking could not be authorized. Please confirm the event is currently Published (not postponed, cancelled, or sold out), accept the policy consent checkbox, and try again. If the issue persists, sign out and back in to refresh your session.';
+    if (op === 'create' || op === 'write' || !op) {
+      return 'Your booking could not be authorized. Please confirm the event is currently Published (not postponed, cancelled, or sold out), accept the policy consent checkbox, and try again. If the issue persists, sign out and back in to refresh your session.';
+    }
+    return 'This booking update could not be authorized (permission-denied). Confirm your account has Admin, Staff, or owner access — and for customer cancellations, that no individual passes are already checked in. If your role changed, sign out and back in.';
   }
   return 'Your account does not have permission for this action. If your role was recently updated, sign out and sign back in to refresh your session.';
 }
@@ -109,12 +113,14 @@ export function parseFriendlyError(error: unknown, fallback = 'Unable to complet
   }
 
   let parsedPath: string | null = null;
+  let parsedOperation: string | null = null;
   let parsedError = raw;
   try {
     const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
     if (parsed.error && typeof parsed.error === 'string') {
       parsedError = parsed.error;
       parsedPath = typeof parsed.path === 'string' ? parsed.path : null;
+      parsedOperation = typeof parsed.operationType === 'string' ? parsed.operationType : null;
     }
   } catch {
     // Plain error message
@@ -125,7 +131,7 @@ export function parseFriendlyError(error: unknown, fallback = 'Unable to complet
     parsedError.includes('permission-denied') ||
     combined.includes('permission-denied')
   ) {
-    return buildPermissionDeniedMessage(parsedPath);
+    return buildPermissionDeniedMessage(parsedPath, parsedOperation);
   }
   return parsedError || fallback;
 }
