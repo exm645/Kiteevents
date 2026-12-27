@@ -347,10 +347,13 @@ function VesperaApp() {
             events={visibleEvents}
             loading={catalogLoading}
             isPreviewCatalog={isPreviewCatalog}
+            isAuthenticated={Boolean(user)}
+            signingIn={signingIn}
             filters={filters}
             onFiltersChange={setFilters}
             onSelectEvent={handleSelectEvent}
             onOpenOrganizer={() => handleNavigate('organizer')}
+            onSignIn={handleSignIn}
           />
         )}
 

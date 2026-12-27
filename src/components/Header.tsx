@@ -91,7 +91,7 @@ export function Header({
               disabled={signingIn}
               className="bg-[#D4AF6A] text-[#0B0B0D] px-5 py-2 text-xs font-semibold tracking-[0.05em] hover:bg-[#E2C48A] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {signingIn ? 'Signing In…' : 'Sign In'}
+              {signingIn ? 'Signing In…' : 'Join / Sign In'}
             </button>
           )}
         </div>
@@ -147,7 +147,7 @@ export function Header({
                 disabled={signingIn}
                 className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-2.5 text-sm font-semibold hover:bg-[#E2C48A] transition-colors cursor-pointer"
               >
-                {signingIn ? 'Signing In…' : 'Sign In with Google'}
+                {signingIn ? 'Signing In…' : 'Register / Sign In with Google'}
               </button>
             )}
           </div>

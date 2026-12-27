@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Minus, Plus, Calendar, MapPin, Clock, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Minus, Plus, Calendar, MapPin, Clock, CheckCircle2, Lock } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { ArtworkFrame } from './ArtworkFrame';
 import {
@@ -218,14 +218,14 @@ export function EventDetailView({
           )}
         </div>
 
-        {/* Right: Ticket Reservation Box */}
+        {/* Right: Ticket Reservation Box (Tariffs revealed only after Sign-In / Registration) */}
         <aside className="lg:col-span-5 lg:sticky lg:top-24 bg-[#121216] border border-[#F4EFE6]/12 p-6 md:p-8">
           <div className="mb-6 pb-4 border-b border-[#F4EFE6]/10">
-            <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.14em] mb-1">
-              Box Office Reservation
+            <p className="font-mono text-xs text-[#D4AF6A] tracking-[0.14em] uppercase mb-1">
+              {user ? 'Box Office Reservation' : 'Private Patron Admission'}
             </p>
             <h2 className="font-display text-2xl md:text-3xl text-[#F4EFE6]">
-              Select Seating Tier
+              {user ? 'Select Seating Tier' : 'Experience & Seating Tiers'}
             </h2>
           </div>
 
@@ -239,6 +239,84 @@ export function EventDetailView({
             <p className="text-sm text-[#A39E93] py-6">
               No seating tiers are configured for this event yet.
             </p>
+          ) : !user ? (
+            <div className="space-y-6">
+              <ul className="space-y-2.5" aria-label="Available seating tier previews">
+                {tiers.map((tier) => {
+                  const avail = getTierAvailability(tier);
+                  const toneColor =
+                    avail.tone === 'soldout'
+                      ? 'text-[#D16B6B]'
+                      : avail.tone === 'low'
+                        ? 'text-[#D9A441]'
+                        : 'text-[#7FB08E]';
+                  const statusLabel =
+                    avail.tone === 'soldout'
+                      ? 'Sold Out'
+                      : avail.tone === 'low'
+                        ? 'Limited availability'
+                        : 'Available for members';
+                  return (
+                    <li
+                      key={tier.id}
+                      className="p-4 border border-[#F4EFE6]/10 bg-[#0B0B0D]/40"
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[#F4EFE6]">{tier.name}</p>
+                          {tier.description && (
+                            <p className="text-xs text-[#A39E93] mt-1 leading-relaxed">
+                              {tier.description}
+                            </p>
+                          )}
+                          <p className={`text-xs mt-2 font-mono ${toneColor}`}>
+                            {statusLabel}
+                          </p>
+                        </div>
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#D4AF6A] whitespace-nowrap shrink-0 pt-0.5">
+                          <Lock className="w-3 h-3" aria-hidden="true" />
+                          Members
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              <div className="border border-[#D4AF6A]/35 bg-[#0B0B0D]/70 p-6 text-center space-y-4">
+                <Lock className="w-6 h-6 text-[#D4AF6A] mx-auto" aria-hidden="true" />
+                <div>
+                  <h3 className="font-display text-2xl text-[#F4EFE6] mb-1.5">
+                    Unlock Ticket Pricing
+                  </h3>
+                  <p className="text-xs text-[#A39E93] leading-relaxed">
+                    Exact seating tariffs, fee details, and live seat reservations become visible
+                    immediately once you register or sign in with Google.
+                  </p>
+                </div>
+                {event.isPreview ? (
+                  <button
+                    type="button"
+                    onClick={onOpenOrganizer}
+                    className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-xs uppercase tracking-[0.12em] font-semibold hover:bg-[#E2C48A] transition-colors cursor-pointer"
+                  >
+                    Open Organizer Console
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={onSignIn}
+                    disabled={signingIn}
+                    className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-xs uppercase tracking-[0.12em] font-semibold hover:bg-[#E2C48A] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {signingIn ? 'Opening Sign-In…' : 'Register / Sign In to View Pricing'}
+                  </button>
+                )}
+                <p className="text-[11px] text-[#6E6A61]">
+                  Complimentary registration · Instant digital QR pass
+                </p>
+              </div>
+            </div>
           ) : (
             <form onSubmit={handleSubmit} noValidate className="space-y-6">
               <fieldset className="space-y-2.5">
@@ -422,7 +500,7 @@ export function EventDetailView({
                   <button
                     type="button"
                     onClick={onOpenOrganizer}
-                    className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-sm font-semibold hover:bg-[#E2C48A] transition-colors cursor-pointer"
+                    className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-xs uppercase tracking-[0.1em] font-semibold hover:bg-[#E2C48A] transition-colors cursor-pointer"
                   >
                     Open Organizer Console to Publish
                   </button>
@@ -433,15 +511,11 @@ export function EventDetailView({
                   disabled={submitting || signingIn || !availability || availability.remaining === 0}
                   className="w-full bg-[#D4AF6A] text-[#0B0B0D] py-3 text-sm font-semibold hover:bg-[#E2C48A] disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
-                  {!user
-                    ? signingIn
-                      ? 'Signing In…'
-                      : 'Sign In & Confirm Reservation'
-                    : submitting
-                      ? 'Confirming Seats…'
-                      : availability && availability.remaining === 0
-                        ? 'Sold Out'
-                        : `Confirm Reservation · ${formatINR(pricing.totalAmount)}`}
+                  {submitting
+                    ? 'Confirming Seats…'
+                    : availability && availability.remaining === 0
+                      ? 'Sold Out'
+                      : `Confirm Reservation · ${formatINR(pricing.totalAmount)}`}
                 </button>
               )}
 
