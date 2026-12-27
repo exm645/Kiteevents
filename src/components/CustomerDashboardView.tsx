@@ -17,6 +17,7 @@ import {
   formatINR,
   formatRefundLabel,
   formatTimestampIST,
+  normalizeCheckedInSlots,
 } from '../lib/domain';
 import { downloadBookingPassPdf } from '../lib/passPdf';
 import {
@@ -532,6 +533,11 @@ export function CustomerDashboardView({
                         <span className="border border-[#F6F1F8]/15 px-2 py-0.5 text-[#E3D9EC] uppercase">
                           {b.status}
                         </span>
+                        {b.quantity > 1 && normalizeCheckedInSlots(b).length > 0 && b.status === 'confirmed' && (
+                          <span className="border border-emerald-400/50 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                            {normalizeCheckedInSlots(b).length}/{b.quantity} Entered
+                          </span>
+                        )}
                         <span className="border border-[#8E24DB]/40 px-2 py-0.5 text-[#E3D9EC]">
                           {b.paymentStatus === 'verified' ? 'Paid' : 'Preview — No Charge'}
                         </span>
@@ -572,7 +578,7 @@ export function CustomerDashboardView({
                       >
                         View QR Pass
                       </button>
-                      {b.status === 'confirmed' && (
+                      {b.status === 'confirmed' && normalizeCheckedInSlots(b).length === 0 && (
                         isConfirming ? (
                           <div className="flex items-center gap-1.5">
                             <button

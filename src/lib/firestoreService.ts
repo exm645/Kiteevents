@@ -18,6 +18,8 @@ import {
 import type { User } from 'firebase/auth';
 import { db } from './firebase';
 import {
+  applySlotCheckIn,
+  applySlotUndo,
   calculatePricing,
   generateBookingCode,
   generateQueryRefCode,
@@ -605,13 +607,131 @@ export async function checkInBooking(bookingId: string): Promise<void> {
 
 export async function undoCheckInBooking(bookingId: string): Promise<void> {
   const path = `bookings/${bookingId}`;
+  const bookingRef = doc(db, 'bookings', bookingId);
   try {
-    await updateDoc(doc(db, 'bookings', bookingId), {
-      status: 'confirmed',
-      checkedInAt: null,
-      updatedAt: serverTimestamp(),
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(bookingRef);
+      if (!snap.exists()) throw new Error('Booking not found.');
+      const data = snap.data() as BookingRecord;
+      const updatePayload: Record<string, unknown> = {
+        status: 'confirmed',
+        checkedInAt: null,
+        updatedAt: serverTimestamp(),
+      };
+      // Only touch checkedInSlots when present so legacy rules stay compatible
+      if (Array.isArray(data.checkedInSlots) && data.checkedInSlots.length > 0) {
+        updatePayload.checkedInSlots = [];
+      }
+      tx.update(bookingRef, updatePayload);
     });
   } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function checkInBookingSlot(
+  bookingId: string,
+  slot: string
+): Promise<{ checkedInSlots: string[]; status: BookingRecord['status'] }> {
+  const path = `bookings/${bookingId}`;
+  const bookingRef = doc(db, 'bookings', bookingId);
+  const normalizedSlot = slot.trim().toUpperCase();
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(bookingRef);
+      if (!snap.exists()) {
+        throw new Error('Booking record could not be found.');
+      }
+      const current = snap.data() as BookingRecord;
+      const result = applySlotCheckIn(current, normalizedSlot);
+      if (!result.ok) {
+        if (result.reason === 'already_checked_in') {
+          throw new Error(`Pass ${normalizedSlot} is already checked in.`);
+        }
+        if (result.reason === 'cancelled') {
+          throw new Error('This booking has been cancelled and cannot be checked in.');
+        }
+        throw new Error(`Pass slot ${normalizedSlot} is invalid for this booking (${current.quantity} pass${current.quantity > 1 ? 'es' : ''}).`);
+      }
+
+      const payload: Record<string, unknown> = {
+        checkedInSlots: result.nextSlots,
+        status: result.nextStatus,
+        checkedInAt: result.nextStatus === 'checked_in' ? serverTimestamp() : (current.checkedInAt ?? null),
+        updatedAt: serverTimestamp(),
+      };
+      tx.update(bookingRef, payload);
+      return { checkedInSlots: result.nextSlots, status: result.nextStatus };
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('already checked in') ||
+        error.message.includes('cancelled') ||
+        error.message.includes('invalid for this booking') ||
+        error.message.includes('could not be found'))
+    ) {
+      throw error;
+    }
+    const raw = error instanceof Error ? error.message : String(error);
+    if (raw.includes('permission-denied') || raw.includes('Missing or insufficient permissions')) {
+      throw new Error(
+        'Per-ticket check-in requires publishing the updated firestore.rules in Firebase Console first (or use "Check In All" until rules are published).'
+      );
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function undoCheckInBookingSlot(
+  bookingId: string,
+  slot: string
+): Promise<{ checkedInSlots: string[]; status: BookingRecord['status'] }> {
+  const path = `bookings/${bookingId}`;
+  const bookingRef = doc(db, 'bookings', bookingId);
+  const normalizedSlot = slot.trim().toUpperCase();
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(bookingRef);
+      if (!snap.exists()) {
+        throw new Error('Booking record could not be found.');
+      }
+      const current = snap.data() as BookingRecord;
+      const result = applySlotUndo(current, normalizedSlot);
+      if (!result.ok) {
+        if (result.reason === 'not_checked_in') {
+          throw new Error(`Pass ${normalizedSlot} is not checked in yet.`);
+        }
+        if (result.reason === 'cancelled') {
+          throw new Error('Cancelled bookings cannot be modified.');
+        }
+        throw new Error(`Pass slot ${normalizedSlot} is invalid for this booking.`);
+      }
+
+      tx.update(bookingRef, {
+        checkedInSlots: result.nextSlots,
+        status: 'confirmed',
+        checkedInAt: null,
+        updatedAt: serverTimestamp(),
+      });
+      return { checkedInSlots: result.nextSlots, status: 'confirmed' };
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('not checked in') ||
+        error.message.includes('Cancelled') ||
+        error.message.includes('invalid for this booking') ||
+        error.message.includes('could not be found'))
+    ) {
+      throw error;
+    }
+    const raw = error instanceof Error ? error.message : String(error);
+    if (raw.includes('permission-denied') || raw.includes('Missing or insufficient permissions')) {
+      throw new Error(
+        'Per-ticket slot undo requires publishing the updated firestore.rules in Firebase Console first.'
+      );
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

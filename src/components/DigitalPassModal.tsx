@@ -9,6 +9,7 @@ import {
   formatINR,
   formatRefundLabel,
   formatTimestampIST,
+  normalizeCheckedInSlots,
 } from '../lib/domain';
 import { downloadBookingPassPdf } from '../lib/passPdf';
 import type { BookingRecord } from '../types';
@@ -248,7 +249,7 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
         )}
 
         <div className="px-6 py-4 border-t border-[#F6F1F8]/10 bg-[#14091E]/60 flex flex-wrap items-center justify-between gap-3">
-          {booking.status === 'confirmed' && onCancel ? (
+          {booking.status === 'confirmed' && onCancel && normalizeCheckedInSlots(booking).length === 0 ? (
             confirmCancel ? (
               <div className="flex items-center gap-3 flex-wrap">
                 <span className="inline-flex items-center gap-1.5 text-xs text-[#FF6B8B]">

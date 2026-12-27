@@ -22,6 +22,15 @@ service cloud.firestore {
       );
     }
 
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function isNotDeactivated() {
+      return !exists(userPath(request.auth.uid))
+        || get(userPath(request.auth.uid)).data.get('accountStatus', 'active') != 'deactivated';
+    }
+
     function staffPath(uid) {
       return /databases/$(database)/documents/staff/$(uid);
     }
@@ -41,18 +50,21 @@ service cloud.firestore {
 
     function isAuthorizedStaff() {
       return isVerified()
+        && isNotDeactivated()
         && exists(staffPath(request.auth.uid))
         && isStaffDocActive(get(staffPath(request.auth.uid)).data);
     }
 
     function isStaffWithPerm(perm) {
       return isVerified()
+        && isNotDeactivated()
         && exists(staffPath(request.auth.uid))
         && isStaffDocWithPerm(get(staffPath(request.auth.uid)).data, perm);
     }
 
     function isStaffWithAnyPerm(p1, p2) {
       return isVerified()
+        && isNotDeactivated()
         && exists(staffPath(request.auth.uid))
         && isStaffDocWithAnyPerm(get(staffPath(request.auth.uid)).data, p1, p2);
     }
@@ -247,6 +259,22 @@ service cloud.firestore {
         && isOptionalId(data.lastBookingId);
     }
 
+    function isValidCheckedInSlots(slots, qty) {
+      return slots is list
+        && slots.size() <= qty
+        && slots.hasOnly(['P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P08', 'P09', 'P10'])
+        && slots.toSet().size() == slots.size()
+        && (qty >= 10 || !slots.hasAny(['P10']))
+        && (qty >= 9 || !slots.hasAny(['P09']))
+        && (qty >= 8 || !slots.hasAny(['P08']))
+        && (qty >= 7 || !slots.hasAny(['P07']))
+        && (qty >= 6 || !slots.hasAny(['P06']))
+        && (qty >= 5 || !slots.hasAny(['P05']))
+        && (qty >= 4 || !slots.hasAny(['P04']))
+        && (qty >= 3 || !slots.hasAny(['P03']))
+        && (qty >= 2 || !slots.hasAny(['P02']));
+    }
+
     function isValidBooking(data) {
       return data.keys().hasAll([
           'bookingCode', 'eventId', 'eventTitle', 'eventVenue', 'eventCity',
@@ -261,7 +289,8 @@ service cloud.firestore {
           'attendeeEmail', 'tierId', 'tierName', 'quantity', 'unitPrice',
           'subtotal', 'serviceFee', 'taxAmount', 'totalAmount', 'paymentStatus',
           'paymentRef', 'consentId', 'status', 'refundStatus', 'refundAmount',
-          'refundNote', 'refundedAt', 'cancelledBy', 'createdAt', 'updatedAt', 'checkedInAt'
+          'refundNote', 'refundedAt', 'cancelledBy', 'createdAt', 'updatedAt', 'checkedInAt',
+          'checkedInSlots'
         ])
         && data.bookingCode is string && data.bookingCode.matches('^(VSP|JSK)-[A-Z0-9]{4}-[A-Z0-9]{4}$')
         && data.eventId is string && data.eventId.size() <= 128
@@ -291,7 +320,8 @@ service cloud.firestore {
         && data.get('cancelledBy', '') in ['', 'attendee', 'organizer', 'admin']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
-        && (data.checkedInAt == null || data.checkedInAt is timestamp);
+        && (data.checkedInAt == null || data.checkedInAt is timestamp)
+        && (!('checkedInSlots' in data) || isValidCheckedInSlots(data.checkedInSlots, data.quantity));
     }
 
     function isValidConsent(data) {
@@ -535,6 +565,7 @@ service cloud.firestore {
         && data.attendeeEmail.lower() == request.auth.token.email.lower()
         && data.status == 'confirmed'
         && data.checkedInAt == null
+        && data.get('checkedInSlots', []).size() == 0
         && !('refundNote' in data)
         && data.get('refundStatus', 'none') == 'none'
         && data.get('refundAmount', 0) == 0
@@ -835,15 +866,16 @@ service cloud.firestore {
         existing().attendeeUid == request.auth.uid
         || existing().organizerId == request.auth.uid
         || isAdmin()
-        || (isVerified() && exists(staffPath(request.auth.uid)) && get(staffPath(request.auth.uid)).data.get('active', false) == true && get(staffPath(request.auth.uid)).data.get('permissions', []).hasAny(['bookings.view', 'checkin.manage', 'refunds.view', 'reports.view']))
+        || (isVerified() && isNotDeactivated() && exists(staffPath(request.auth.uid)) && get(staffPath(request.auth.uid)).data.get('active', false) == true && get(staffPath(request.auth.uid)).data.get('permissions', []).hasAny(['bookings.view', 'checkin.manage', 'refunds.view', 'reports.view']))
       );
       allow list: if isSignedIn() && (
         resource.data.attendeeUid == request.auth.uid
         || resource.data.organizerId == request.auth.uid
         || isAdmin()
-        || (isVerified() && exists(staffPath(request.auth.uid)) && get(staffPath(request.auth.uid)).data.get('active', false) == true && get(staffPath(request.auth.uid)).data.get('permissions', []).hasAny(['bookings.view', 'checkin.manage', 'refunds.view', 'reports.view']))
+        || (isVerified() && isNotDeactivated() && exists(staffPath(request.auth.uid)) && get(staffPath(request.auth.uid)).data.get('active', false) == true && get(staffPath(request.auth.uid)).data.get('permissions', []).hasAny(['bookings.view', 'checkin.manage', 'refunds.view', 'reports.view']))
       );
       allow create: if isVerified()
+        && isNotDeactivated()
         && isValidId(bookingId)
         && isValidBookingCreate(incoming(), bookingId);
       allow update: if isVerified()
@@ -860,10 +892,12 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Attendee cancels upcoming reservation & requests refund
+          // Action 1: Attendee cancels upcoming reservation & requests refund (blocked if any slot already checked in)
           (
             existing().status == 'confirmed'
+            && existing().get('checkedInSlots', []).size() == 0
             && existing().attendeeUid == request.auth.uid
+            && isNotDeactivated()
             && incoming().status == 'cancelled'
             && incoming().refundStatus == 'requested'
             && incoming().refundAmount == existing().totalAmount
@@ -880,7 +914,7 @@ service cloud.firestore {
               getAfter(tierPath(existing().eventId, existing().tierId)).data
             )
           )
-          // Action 2: Admin / owner / check-in staff checks in confirmed attendee
+          // Action 2: Admin / owner / check-in staff checks in confirmed attendee (whole booking)
           || (
             existing().status == 'confirmed'
             && (isAdmin() || existing().organizerId == request.auth.uid || isStaffWithPerm('checkin.manage'))
@@ -922,13 +956,39 @@ service cloud.firestore {
             && (!('paymentStatus' in incoming().diff(existing()).affectedKeys()) || incoming().paymentStatus == 'refunded')
             && incoming().diff(existing()).affectedKeys().hasOnly(['refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'updatedAt'])
           )
-          // Action 5: Admin / owner / check-in staff undoes check-in
+          // Action 5: Admin / owner / check-in staff undoes whole-booking check-in
           || (
             existing().status == 'checked_in'
             && (isAdmin() || existing().organizerId == request.auth.uid || isStaffWithPerm('checkin.manage'))
             && incoming().status == 'confirmed'
             && incoming().checkedInAt == null
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'checkedInAt', 'updatedAt'])
+            && incoming().get('checkedInSlots', []).size() == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'checkedInAt', 'checkedInSlots', 'updatedAt'])
+          )
+          // Action 6: Atomic per-ticket slot check-in (prevents duplicate slot scans; auto-promotes when all slots checked in)
+          || (
+            existing().status == 'confirmed'
+            && (isAdmin() || existing().organizerId == request.auth.uid || isStaffWithPerm('checkin.manage'))
+            && 'checkedInSlots' in incoming().diff(existing()).affectedKeys()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['checkedInSlots', 'status', 'checkedInAt', 'updatedAt'])
+            && incoming().checkedInSlots.size() > existing().get('checkedInSlots', []).size()
+            && incoming().checkedInSlots.hasAll(existing().get('checkedInSlots', []))
+            && (
+              (incoming().checkedInSlots.size() == existing().quantity && incoming().status == 'checked_in' && incoming().checkedInAt == request.time)
+              || (incoming().checkedInSlots.size() < existing().quantity && incoming().status == 'confirmed' && incoming().checkedInAt == existing().checkedInAt)
+            )
+          )
+          // Action 7: Atomic per-ticket slot undo (removes checked-in slot(s) and ensures status returns to confirmed)
+          || (
+            existing().status in ['confirmed', 'checked_in']
+            && existing().get('checkedInSlots', []).size() > 0
+            && (isAdmin() || existing().organizerId == request.auth.uid || isStaffWithPerm('checkin.manage'))
+            && 'checkedInSlots' in incoming().diff(existing()).affectedKeys()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['checkedInSlots', 'status', 'checkedInAt', 'updatedAt'])
+            && incoming().checkedInSlots.size() < existing().get('checkedInSlots', []).size()
+            && existing().get('checkedInSlots', []).hasAll(incoming().checkedInSlots)
+            && incoming().status == 'confirmed'
+            && incoming().checkedInAt == null
           )
         );
       allow delete: if isAdmin()
@@ -959,6 +1019,7 @@ service cloud.firestore {
       );
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if isVerified()
+        && isNotDeactivated()
         && isValidId(consentId)
         && isValidConsent(incoming())
         && incoming().uid == request.auth.uid
@@ -1053,6 +1114,7 @@ service cloud.firestore {
             || (isStaffWithPerm('queries.reply') && incoming().senderRole == 'staff')
             || (
               incoming().senderRole == 'customer'
+              && isNotDeactivated()
               && get(queryPath(queryId)).data.get('submitterUid', '') == request.auth.uid
               && get(queryPath(queryId)).data.status != 'closed'
             )
