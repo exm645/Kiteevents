@@ -62,7 +62,7 @@ export function applyRouteSeo(route: AppRoute, eventTitle?: string): void {
   if (typeof document === 'undefined') return;
   let title = `${BRAND_NAME} — Experiences Worth Celebrating | Jaipur`;
   let description =
-    'JASHNIKA EVENTS — Curated festivals, weddings, birthdays, farewell & friends nights in Jaipur. Kite Festival 2027 details to be announced.';
+    `${BRAND_NAME} — Curated festivals, weddings, concerts, birthdays, farewell & private celebrations in Jaipur. View live upcoming events, pricing, and instant enquiries.`;
   let robots = 'index,follow';
 
   if (route.view === 'detail') {

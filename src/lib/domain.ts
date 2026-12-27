@@ -47,6 +47,7 @@ export const SUPPORT_PHONE_DISPLAY = '+91 96947 06159';
 export const SUPPORT_PHONE_E164 = '+919694706159';
 export const SUPPORT_WHATSAPP = '919694706159';
 export const SUPPORT_EMAIL = 'nsk932001@gmail.com';
+/** @deprecated Legacy route alias ID only — UI and helpers are now fully dynamic. */
 export const KITE_FESTIVAL_ID = 'kite-festival-2027-lalkothi';
 export const SITE_URL = 'https://jashnikaevents.com';
 
@@ -56,28 +57,28 @@ export const ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 export const BOOKING_CODE_REGEX = /^(VSP|JSK)-[A-Z0-9]{4}-[A-Z0-9]{4}$/;
 
 /**
- * Returns true when an event is still provisional / awaiting client-confirmed
- * date, venue, capacity, and ticket pricing (per PRD v1.0 Section 07).
+ * Returns true when an event is still provisional / awaiting confirmed
+ * date, venue, capacity, and ticket pricing based strictly on its own data.
  */
 export function isEventTba(event: Pick<EventRecord, 'id' | 'venue' | 'minPrice' | 'isPreview'>): boolean {
-  if (event.id === KITE_FESTIVAL_ID && (event.isPreview || /to be announced|tba/i.test(event.venue))) {
+  if (/to be announced|\btba\b/i.test(event.venue || '')) {
     return true;
   }
-  return /to be announced|\btba\b/i.test(event.venue);
+  return Boolean(event.isPreview && (!event.minPrice || event.minPrice <= 0));
 }
 
 export function formatEventDisplayDate(event: Pick<EventRecord, 'id' | 'startAt' | 'venue' | 'minPrice' | 'isPreview'>): string {
-  if (isEventTba(event)) return 'January 2027 · Date TBA';
+  if (isEventTba(event)) return 'Date TBA';
   return formatEventDate(event.startAt);
 }
 
 export function formatEventDisplayShortDate(event: Pick<EventRecord, 'id' | 'startAt' | 'venue' | 'minPrice' | 'isPreview'>): string {
-  if (isEventTba(event)) return 'Jan 2027 · TBA';
+  if (isEventTba(event)) return 'TBA';
   return formatShortDate(event.startAt);
 }
 
 export function formatEventDisplayVenue(event: Pick<EventRecord, 'id' | 'venue' | 'city' | 'minPrice' | 'isPreview'>): string {
-  if (isEventTba(event)) return 'Jaipur · Venue TBA';
+  if (isEventTba(event)) return `${event.city || DEFAULT_CITY} · Venue TBA`;
   return `${event.venue}, ${event.city}`;
 }
 
@@ -213,7 +214,7 @@ export function formatEventTime(isoString: string): string {
 export function formatCategoryLabel(category: EventCategory): string {
   switch (category) {
     case 'festival':
-      return 'Kite Festival';
+      return 'Festival';
     case 'wedding':
       return 'Wedding';
     case 'birthday':

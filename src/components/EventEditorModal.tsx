@@ -200,7 +200,7 @@ export function EventEditorModal({
                 type="text"
                 value={draft.title}
                 onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                placeholder="e.g. Kite Festival 2027"
+                placeholder="e.g. Jaipur Autumn Cultural Festival"
                 className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
               />
               {errors.title && <p className="text-xs text-[#F26D7D] mt-1">{errors.title}</p>}
@@ -247,7 +247,7 @@ export function EventEditorModal({
                 onChange={(e) => setDraft({ ...draft, category: e.target.value as EventCategory })}
                 className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
               >
-                <option value="festival">Kite Festival</option>
+                <option value="festival">Festival</option>
                 <option value="wedding">Wedding</option>
                 <option value="birthday">Birthday</option>
                 <option value="farewell">Farewell Party</option>

@@ -1,22 +1,34 @@
 import { useRef, useState } from 'react';
 import { Expand, MoveHorizontal } from 'lucide-react';
-import { HOME_SHOWCASE_GALLERY } from '../lib/artwork';
+import { HOME_SHOWCASE_GALLERY, type GallerySlide } from '../lib/artwork';
 import { FullscreenGalleryModal } from './FullscreenGalleryModal';
 import { Reveal } from './Reveal';
 
+interface HorizontalMomentsStripProps {
+  slides?: GallerySlide[];
+  eyebrow?: string;
+  title?: string;
+  galleryTitle?: string;
+}
+
 /**
- * Swipe-only editorial showcase filmstrip.
+ * Reusable swipe-only editorial showcase filmstrip.
  * - Zero arrow buttons: native horizontal scroll-snap, touch swipe, and mouse drag-swipe.
  * - Live scroll progress bar and true edge-to-edge fullscreen view.
  */
-export function HorizontalMomentsStrip() {
+export function HorizontalMomentsStrip({
+  slides: propSlides,
+  eyebrow = 'Editorial Frames · Live Gallery',
+  title = 'Moments From Our Celebrations',
+  galleryTitle = 'JASHNIKA EVENTS',
+}: HorizontalMomentsStripProps = {}) {
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ startX: number; scrollLeft: number; moved: boolean } | null>(null);
   const suppressClickRef = useRef(false);
   const [isDragging, setIsDragging] = useState(false);
   const [scrollPct, setScrollPct] = useState(0);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
-  const slides = HOME_SHOWCASE_GALLERY;
+  const slides = propSlides && propSlides.length > 0 ? propSlides : HOME_SHOWCASE_GALLERY;
 
   const handleScroll = () => {
     const el = scrollerRef.current;
@@ -66,7 +78,7 @@ export function HorizontalMomentsStrip() {
 
   return (
     <section
-      aria-label="Jashnika Events luxury celebration gallery"
+      aria-label={`${galleryTitle} celebration gallery`}
       className="border-b border-[#FAF5EE]/10 bg-[#0E0C0A]/75 py-16 md:py-24 overflow-x-clip"
     >
       <div className="max-w-[1440px] mx-auto px-5 md:px-10">
@@ -74,16 +86,16 @@ export function HorizontalMomentsStrip() {
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10">
             <div>
               <p className="font-mono text-xs text-[#E9B95C] tracking-[0.2em] uppercase mb-2.5">
-                Editorial Frames · Curated Moments
+                {eyebrow}
               </p>
               <h2 className="font-display text-3xl md:text-5xl font-medium text-[#FAF5EE] leading-[1.08]">
-                Moments From Our Celebrations
+                {title}
               </h2>
             </div>
 
             <div className="inline-flex items-center gap-3 shrink-0">
               <span className="font-mono text-xs text-[#B8ADA0] tabular-nums">
-                {slides.length} Photos
+                {slides.length} {slides.length === 1 ? 'Photo' : 'Photos'}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E9B95C]/30 bg-[#141210]/80 px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[#E9B95C] jashnika-swipe-hint">
                 <MoveHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
@@ -108,7 +120,7 @@ export function HorizontalMomentsStrip() {
         >
           {slides.map((slide, idx) => (
             <button
-              key={slide.key}
+              key={`${slide.key}-${idx}`}
               type="button"
               onClick={() => {
                 if (suppressClickRef.current) {
@@ -165,7 +177,7 @@ export function HorizontalMomentsStrip() {
         <FullscreenGalleryModal
           slides={slides}
           initialIndex={lightboxIdx}
-          title="JASHNIKA EVENTS"
+          title={galleryTitle}
           onClose={() => setLightboxIdx(null)}
         />
       )}

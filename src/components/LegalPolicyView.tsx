@@ -166,10 +166,11 @@ export function LegalPolicyView({ slug, onBack, onSwitchPolicy }: LegalPolicyVie
               charged phone or printed pass ready at the gate. Re-entry rules are announced per
               event edition.
             </p>
-            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">2. Kite Festival Safety</h2>
+            <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">2. Outdoor &amp; Festival Safety</h2>
             <p>
-              Glass-coated or hazardous kite strings (e.g., banned synthetic manjha) are strictly
-              prohibited. Children must remain under guardian supervision at all times.
+              Hazardous items (including glass-coated or banned synthetic kite strings at outdoor
+              festivals) are strictly prohibited. Children must remain under guardian supervision at
+              all times.
             </p>
             <h2 className="font-display text-2xl font-bold text-[#FAF5EE]">3. Prohibited Items &amp; Conduct</h2>
             <p>

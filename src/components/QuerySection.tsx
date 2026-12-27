@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Send, Phone, Mail, MapPin, User, MessageCircle, Handshake } from 'lucide-react';
 import {
   BRAND_NAME,
@@ -10,36 +10,37 @@ import {
   SUPPORT_WHATSAPP,
   validateQueryForm,
 } from '../lib/domain';
+import { buildEnquiryEventOptions } from '../lib/eventSelectors';
 import { parseFriendlyError } from '../lib/firestoreError';
-import type { QueryDraftInput } from '../types';
+import type { EventRecord, QueryDraftInput } from '../types';
 
 interface QuerySectionProps {
+  events?: EventRecord[];
   onSubmitQuery: (draft: QueryDraftInput) => Promise<void>;
   onOpenPartners?: () => void;
 }
 
-const EVENT_TYPE_OPTIONS = [
-  'Kite Festival 2027 Waitlist / Query (TBA)',
-  'Wedding Planning & Gala',
-  'Birthday Party',
-  'Farewell Party',
-  'Friends Party & DJ Night',
-  'Corporate / Private Event',
-  'Refund or Pass Query',
-];
-
-export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProps) {
+export function QuerySection({ events = [], onSubmitQuery, onOpenPartners }: QuerySectionProps) {
+  const eventOptions = useMemo(() => buildEnquiryEventOptions(events), [events]);
   const [draft, setDraft] = useState<QueryDraftInput>({
     name: '',
     email: '',
     phone: '',
-    eventType: EVENT_TYPE_OPTIONS[0],
+    eventType: eventOptions[0] ?? 'General Enquiry',
     message: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    setDraft((prev) =>
+      eventOptions.includes(prev.eventType)
+        ? prev
+        : { ...prev, eventType: eventOptions[0] ?? 'General Enquiry' }
+    );
+  }, [eventOptions]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,7 +57,7 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
         name: '',
         email: '',
         phone: '',
-        eventType: EVENT_TYPE_OPTIONS[0],
+        eventType: eventOptions[0] ?? 'General Enquiry',
         message: '',
       });
     } catch (err) {
@@ -78,8 +79,8 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
             Have a Question or Planning a Grand Celebration?
           </h3>
           <p className="text-sm text-[#B8ADA0] leading-[1.75]">
-            Ask about Kite Festival 2027 announcements (date, venue &amp; price TBA), wedding décor
-            packages, birthday soirées, farewell parties, group bookings, or refund support.
+            Ask about upcoming event announcements, private celebrations, weddings, group bookings,
+            collaborations, or pass &amp; refund support.
           </p>
         </div>
 
@@ -238,7 +239,7 @@ export function QuerySection({ onSubmitQuery, onOpenPartners }: QuerySectionProp
                   onChange={(e) => setDraft({ ...draft, eventType: e.target.value })}
                   className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C] transition-colors cursor-pointer"
                 >
-                  {EVENT_TYPE_OPTIONS.map((opt) => (
+                  {eventOptions.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
                     </option>

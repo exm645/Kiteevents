@@ -86,7 +86,7 @@ function writeCachedPlace(searchQuery: string, place: ResolvedPlace): void {
   }
 }
 
-function LalkothiPlaceLayer({
+function JaipurPlaceLayer({
   searchQuery,
   venueLabel,
   cachedPlace,
@@ -312,7 +312,7 @@ export function JaipurVenueMap({
               internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
               className="w-full h-full"
             >
-              <LalkothiPlaceLayer
+              <JaipurPlaceLayer
                 searchQuery={query}
                 venueLabel={venueLabel}
                 cachedPlace={cachedPlace}

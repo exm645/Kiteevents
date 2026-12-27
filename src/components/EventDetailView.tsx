@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { EventGalleryCarousel } from './EventGalleryCarousel';
+import { EventCard, SectionHeading } from './ui';
+import { Reveal } from './Reveal';
 import { getEventGallery } from '../lib/artwork';
 
 const JaipurVenueMap = lazy(() =>
@@ -42,6 +44,8 @@ interface EventDetailViewProps {
   user: User | null;
   signingIn: boolean;
   submitting: boolean;
+  relatedEvents?: EventRecord[];
+  onSelectEvent?: (event: EventRecord) => void;
   onBack: () => void;
   onSignIn: () => void;
   onOpenEnquiry?: () => void;
@@ -62,6 +66,8 @@ export function EventDetailView({
   user,
   signingIn,
   submitting,
+  relatedEvents = [],
+  onSelectEvent,
   onBack,
   onSignIn,
   onOpenEnquiry,
@@ -657,6 +663,26 @@ export function EventDetailView({
           )}
         </aside>
       </div>
+
+      {onSelectEvent && relatedEvents.length > 0 && (
+        <section className="mt-16 pt-14 border-t border-[#FAF5EE]/10">
+          <Reveal>
+            <SectionHeading
+              eyebrow="Keep Exploring"
+              title="More Upcoming Editions"
+              description="Discover other live events curated by our team."
+              className="mb-10"
+            />
+          </Reveal>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+            {relatedEvents.map((rel, idx) => (
+              <Reveal key={rel.id} delayMs={idx * 80} variant="up">
+                <EventCard event={rel} variant="grid" onSelect={onSelectEvent} />
+              </Reveal>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

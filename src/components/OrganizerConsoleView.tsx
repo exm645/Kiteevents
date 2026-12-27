@@ -493,8 +493,8 @@ export function OrganizerConsoleView({
                     Your Jaipur lineup is ready to publish
                   </h2>
                   <p className="text-sm text-[#B8ADA0] max-w-md mx-auto mb-6">
-                    Load the starter Jashnika Events catalog (with Kite Festival 2027 marked TBA
-                    until date, venue, and pricing are confirmed) directly into Cloud Firestore.
+                    Load the starter Jashnika Events catalog directly into Cloud Firestore—sample
+                    multi-category events you can edit, feature, publish, or remove anytime.
                   </p>
                   <div className="flex flex-wrap items-center justify-center gap-3">
                     <button

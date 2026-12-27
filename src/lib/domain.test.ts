@@ -152,7 +152,7 @@ test('filterAndSortEvents filters by new Jashnika categories and sorts by price'
   });
   assert.equal(festivals.length, 1);
   assert.equal(festivals[0].id, 'ev-kite');
-  assert.equal(formatCategoryLabel('festival'), 'Kite Festival');
+  assert.equal(formatCategoryLabel('festival'), 'Festival');
 
   const byPrice = filterAndSortEvents(sampleEvents, {
     category: 'all',
@@ -466,9 +466,9 @@ test('TBA event helpers hide unconfirmed date, venue, and price for Kite Festiva
     isPreview: true,
   };
   assert.equal(isEventTba(tbaEvent), true);
-  assert.equal(formatEventDisplayDate(tbaEvent), 'January 2027 · Date TBA');
-  assert.equal(formatEventDisplayShortDate(tbaEvent), 'Jan 2027 · TBA');
-  assert.equal(formatEventDisplayVenue(tbaEvent), 'Jaipur · Venue TBA');
+  assert.equal(formatEventDisplayDate(tbaEvent), 'Date TBA');
+  assert.equal(formatEventDisplayShortDate(tbaEvent), 'TBA');
+  assert.equal(formatEventDisplayVenue(tbaEvent), 'Jaipur, Rajasthan · Venue TBA');
   assert.equal(formatEventDisplayPrice(tbaEvent), 'Price TBA');
 
   const confirmedEvent = {

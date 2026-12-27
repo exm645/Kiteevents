@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Building2,
@@ -21,8 +21,9 @@ import {
   SUPPORT_WHATSAPP,
   validateQueryForm,
 } from '../lib/domain';
+import { buildPartnerEventOptions } from '../lib/eventSelectors';
 import { parseFriendlyError } from '../lib/firestoreError';
-import type { QueryDraftInput } from '../types';
+import type { EventRecord, QueryDraftInput } from '../types';
 
 export type PartnerCategory =
   | 'Sponsorship'
@@ -32,6 +33,7 @@ export type PartnerCategory =
   | 'Press / Media';
 
 interface PartnersViewProps {
+  events?: EventRecord[];
   onBack: () => void;
   onSubmitQuery: (draft: QueryDraftInput) => Promise<void>;
 }
@@ -52,7 +54,7 @@ const PARTNER_TYPES: {
     desc: 'Title, stage, zone, beverage & festival brand collaborations.',
     orgLabel: 'Company / Brand Name',
     detailLabel: 'Industry, Budget Band & Objective',
-    detailPlaceholder: 'e.g. FMCG / Lifestyle, looking for stage branding & sampling booth at Kite Festival 2027…',
+    detailPlaceholder: 'e.g. FMCG / Lifestyle, looking for stage branding & sampling booth at our upcoming edition…',
   },
   {
     id: 'Stall / Exhibitor',
@@ -70,7 +72,7 @@ const PARTNER_TYPES: {
     desc: 'DJs, live bands, folk ensembles, dhol artists & anchors.',
     orgLabel: 'Artist / Agency Name',
     detailLabel: 'Genre, Portfolio Link & Availability',
-    detailPlaceholder: 'e.g. Techno / Bollywood DJ, Instagram/SoundCloud link, available January 2027…',
+    detailPlaceholder: 'e.g. Techno / Bollywood DJ, Instagram/SoundCloud link, upcoming date availability…',
   },
   {
     id: 'Tourism / Corporate',
@@ -92,18 +94,25 @@ const PARTNER_TYPES: {
   },
 ];
 
-export function PartnersView({ onBack, onSubmitQuery }: PartnersViewProps) {
+export function PartnersView({ events = [], onBack, onSubmitQuery }: PartnersViewProps) {
+  const eventOptions = useMemo(() => buildPartnerEventOptions(events), [events]);
   const [selected, setSelected] = useState<PartnerCategory>('Sponsorship');
   const [name, setName] = useState('');
   const [org, setOrg] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [details, setDetails] = useState('');
-  const [eventInterest, setEventInterest] = useState('Kite Festival 2027 (TBA)');
+  const [eventInterest, setEventInterest] = useState(eventOptions[0] ?? 'Multiple / Upcoming Editions');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [submittedRef, setSubmittedRef] = useState('');
+
+  useEffect(() => {
+    setEventInterest((prev) =>
+      eventOptions.includes(prev) ? prev : eventOptions[0] ?? 'Multiple / Upcoming Editions'
+    );
+  }, [eventOptions]);
 
   const meta = PARTNER_TYPES.find((p) => p.id === selected) ?? PARTNER_TYPES[0];
 
@@ -304,9 +313,11 @@ export function PartnersView({ onBack, onSubmitQuery }: PartnersViewProps) {
                   onChange={(e) => setEventInterest(e.target.value)}
                   className="w-full rounded-xl bg-[#0B0A09]/80 border border-[#FAF5EE]/15 px-4 py-2.5 text-sm text-[#FAF5EE] focus:border-[#D93860]"
                 >
-                  <option value="Kite Festival 2027 (TBA)">Kite Festival 2027 (Date &amp; Venue TBA)</option>
-                  <option value="Multiple / Future 2027 Editions">Multiple / Future 2027 Editions</option>
-                  <option value="Private / Corporate Collaboration">Private / Corporate Collaboration</option>
+                  {eventOptions.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
                 </select>
               </div>
 

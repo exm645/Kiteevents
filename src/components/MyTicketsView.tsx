@@ -152,7 +152,7 @@ export function MyTicketsView({
           </h2>
           <p className="text-sm text-[#B8ADA0] mb-6 max-w-md mx-auto">
             {bookings.length === 0
-              ? 'When you reserve passes for Kite Festival 2027, weddings, birthdays, farewells, or friends parties, your QR passes, cancellation & refund options will appear here.'
+              ? 'When you reserve passes for any upcoming festival, wedding, concert, or private celebration, your QR passes, cancellation & refund options will appear here.'
               : 'Switch to All to review your full booking & refund history.'}
           </p>
           <button

@@ -21,6 +21,7 @@ import {
   calculatePricing,
   isEventTba,
 } from './lib/domain';
+import { pickRelatedEvents } from './lib/eventSelectors';
 import { resolvePaymentGateway } from './lib/payments';
 import {
   applyRouteSeo,
@@ -383,10 +384,11 @@ function JashnikaApp() {
   useEffect(() => {
     let route: AppRoute;
     if (activeView === 'detail' && selectedEventId) {
-      route =
-        selectedEventId === KITE_FESTIVAL_ID
-          ? { view: 'detail', path: '/kite-festival', eventId: selectedEventId }
-          : { view: 'detail', path: `/events/${encodeURIComponent(selectedEventId)}`, eventId: selectedEventId };
+      route = {
+        view: 'detail',
+        path: `/events/${encodeURIComponent(selectedEvent?.id ?? selectedEventId)}`,
+        eventId: selectedEvent?.id ?? selectedEventId,
+      };
     } else if (activeView === 'partners') {
       route = { view: 'partners', path: '/partners' };
     } else if (activeView === 'tickets') {
@@ -399,7 +401,7 @@ function JashnikaApp() {
       route = { view: 'program', path: '/' };
     }
     applyRouteSeo(route, activeView === 'detail' ? selectedEvent?.title : undefined);
-  }, [activeView, selectedEventId, selectedEvent?.title, policySlug]);
+  }, [activeView, selectedEventId, selectedEvent?.id, selectedEvent?.title, policySlug]);
 
   const handleOpenPolicy = useCallback(
     (slug: PolicySlug) => {
@@ -480,7 +482,7 @@ function JashnikaApp() {
         setSwipeDir(VIEW_ORDER.detail >= VIEW_ORDER[prev] ? 'right' : 'left');
         return 'detail';
       });
-      syncHash(event.id === KITE_FESTIVAL_ID ? '/kite-festival' : `/events/${encodeURIComponent(event.id)}`);
+      syncHash(`/events/${encodeURIComponent(event.id)}`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [syncHash]
@@ -970,6 +972,8 @@ function JashnikaApp() {
                 user={user}
                 signingIn={signingIn}
                 submitting={bookingSubmitting}
+                relatedEvents={pickRelatedEvents(visibleEvents, selectedEvent.id, selectedEvent.category, 3)}
+                onSelectEvent={handleSelectEvent}
                 onBack={() => handleNavigate('program')}
                 onSignIn={handleSignIn}
                 onOpenEnquiry={() => handleNavigate('program', 'venue-query')}
@@ -1008,6 +1012,7 @@ function JashnikaApp() {
               }
             >
               <PartnersView
+                events={visibleEvents}
                 onBack={() => handleNavigate('program')}
                 onSubmitQuery={handleSubmitQuery}
               />
