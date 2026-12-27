@@ -308,15 +308,36 @@ export function AdminDashboardView({
     setEditorOpen(true);
   };
 
+  const [statusBusyId, setStatusBusyId] = useState<string | null>(null);
+
   const handleEventStatusAction = async (ev: EventRecord, status: EventStatus) => {
+    if (statusBusyId) return;
     const label = status.toUpperCase();
-    if ((status === 'cancelled' || status === 'postponed' || status === 'archived') && !window.confirm(`Mark "${ev.title}" as ${label}?`)) {
-      return;
+    const affectedCount = bookings.filter((b) => b.eventId === ev.id && b.status === 'confirmed').length;
+    const reason = statusNoteInput.trim();
+    if (status === 'cancelled' || status === 'postponed' || status === 'archived') {
+      const promptMsg =
+        affectedCount > 0
+          ? `Mark "${ev.title}" as ${label}? This affects ${affectedCount} confirmed booking(s).`
+          : `Mark "${ev.title}" as ${label}?`;
+      if (!window.confirm(promptMsg)) return;
     }
-    await onUpdateEventStatus(ev, status, statusNoteInput.trim() || undefined);
-    await audit(`event.status.${status}`, 'event', ev.id, `Changed "${ev.title}" status to ${status}`);
-    setStatusNoteInput('');
-    void loadAdminModules();
+    setStatusBusyId(ev.id);
+    try {
+      await onUpdateEventStatus(ev, status, reason || undefined);
+      await audit(
+        `event.status.${status}`,
+        'event',
+        ev.id,
+        `Changed "${ev.title}" to ${status} (affected confirmed bookings: ${affectedCount}${reason ? `, reason: ${reason}` : ''})`
+      );
+      setStatusNoteInput('');
+      void loadAdminModules();
+    } catch (err) {
+      notify(parseFriendlyError(err, 'Could not update event status.'), 'error');
+    } finally {
+      setStatusBusyId(null);
+    }
   };
 
   const handleExportCsv = () => {
@@ -1064,10 +1085,17 @@ export function AdminDashboardView({
               <h3 className="font-display text-xl font-bold text-[#F6F1F8]">Immutable Checkout Consents ({consents.length})</h3>
               <div className="max-h-72 overflow-y-auto space-y-2 text-xs">
                 {consents.map((c) => (
-                  <div key={c.id} className="bg-[#14091E] border border-[#F6F1F8]/10 p-3">
+                  <div key={c.id} className="bg-[#14091E] border border-[#F6F1F8]/10 p-3 space-y-1">
                     <p className="font-mono text-[#F3BF48]">{c.bookingCode} · {c.email}</p>
-                    <p className="text-[#E3D9EC]">{c.eventTitle} · Marketing: {c.marketingOptIn ? 'YES' : 'NO'}</p>
-                    <p className="text-[#9582AA] text-[10px]">Accepted: {formatTimestampIST(c.acceptedAt)}</p>
+                    <p className="text-[#E3D9EC]">
+                      {c.eventTitle} · Status: <span className="text-emerald-300 uppercase">{c.consentStatus || 'accepted'}</span>
+                    </p>
+                    <p className="text-[#B8A9C7] text-[10px] font-mono">
+                      Versions: {Object.entries(c.policyVersions || {}).map(([k, v]) => `${k}@${v}`).join(', ') || '—'}
+                    </p>
+                    <p className="text-[#9582AA] text-[10px]">
+                      Accepted (UTC): {c.acceptedAtUtc || formatTimestampIST(c.acceptedAt)}
+                    </p>
                   </div>
                 ))}
                 {consents.length === 0 && <p className="text-[#B8A9C7]">No booking consents recorded yet.</p>}

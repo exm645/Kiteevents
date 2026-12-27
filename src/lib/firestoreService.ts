@@ -316,6 +316,8 @@ export async function fetchBookingByCode(
 
 export interface BookingConsentPayload {
   policyVersions: Record<string, string>;
+  acceptedAllPolicies: boolean;
+  consentStatement: string;
   termsAccepted: boolean;
   bookingPolicyAccepted: boolean;
   refundPolicyAccepted: boolean;
@@ -335,13 +337,21 @@ export async function createBookingTransaction(params: {
   paymentRef?: string;
   consent?: BookingConsentPayload;
 }): Promise<BookingRecord> {
+  if (!params.consent || !params.consent.acceptedAllPolicies || !params.consent.termsAccepted || !params.consent.bookingPolicyAccepted || !params.consent.refundPolicyAccepted || !params.consent.privacyNoticeAccepted || !params.consent.eventRulesAccepted) {
+    throw new Error('Please read and tick the mandatory policy consent checkbox before booking.');
+  }
+  if (!Number.isInteger(params.quantity) || params.quantity < 1 || params.quantity > 10) {
+    throw new Error('Select a valid whole number of passes between 1 and 10.');
+  }
+
   const bookingId = `bkg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const bookingCode = generateBookingCode();
-  const consentId = params.consent ? `cns-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` : '';
+  const consentId = `cns-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const acceptedAtUtc = new Date().toISOString();
   const eventRef = doc(db, 'events', params.eventId);
   const tierRef = doc(db, 'events', params.eventId, 'tiers', params.tierId);
   const bookingRef = doc(db, 'bookings', bookingId);
-  const consentRef = consentId ? doc(db, 'consents', consentId) : null;
+  const consentRef = doc(db, 'consents', consentId);
 
   try {
     const created = await runTransaction(db, async (tx) => {
@@ -351,7 +361,13 @@ export async function createBookingTransaction(params: {
       }
       const eventData = eventSnap.data() as Omit<EventRecord, 'id'>;
       if (eventData.status !== 'published') {
-        throw new Error('Reservations are only open for published events.');
+        const statusMsg =
+          eventData.status === 'postponed'
+            ? 'This event has been postponed and new bookings are temporarily paused.'
+            : eventData.status === 'cancelled'
+              ? 'This event has been cancelled and bookings are closed.'
+              : 'Reservations are only open for published events.';
+        throw new Error(statusMsg);
       }
       if (isEventTba({ ...eventData, id: params.eventId })) {
         throw new Error('Date, venue, and pricing for this event are To Be Announced. Bookings are not open yet.');
@@ -384,6 +400,7 @@ export async function createBookingTransaction(params: {
         throw new Error('Aggregate event capacity reached.');
       }
 
+      const normalizedEmail = params.attendeeEmail.trim().slice(0, 160);
       const bookingPayload = {
         bookingCode,
         eventId: params.eventId,
@@ -394,7 +411,7 @@ export async function createBookingTransaction(params: {
         organizerId: eventData.organizerId,
         attendeeUid: params.attendeeUid,
         attendeeName: params.attendeeName.trim().slice(0, 100),
-        attendeeEmail: params.attendeeEmail.trim().slice(0, 160),
+        attendeeEmail: normalizedEmail,
         tierId: params.tierId,
         tierName: tierData.name.slice(0, 60),
         quantity: params.quantity,
@@ -417,25 +434,27 @@ export async function createBookingTransaction(params: {
       };
 
       tx.set(bookingRef, bookingPayload);
-      if (consentRef && params.consent) {
-        tx.set(consentRef, {
-          uid: params.attendeeUid,
-          email: params.attendeeEmail.trim().slice(0, 160),
-          bookingId,
-          bookingCode,
-          eventId: params.eventId,
-          eventTitle: eventData.title.slice(0, 120),
-          policyVersions: params.consent.policyVersions,
-          termsAccepted: params.consent.termsAccepted,
-          bookingPolicyAccepted: params.consent.bookingPolicyAccepted,
-          refundPolicyAccepted: params.consent.refundPolicyAccepted,
-          privacyNoticeAccepted: params.consent.privacyNoticeAccepted,
-          eventRulesAccepted: params.consent.eventRulesAccepted,
-          marketingOptIn: params.consent.marketingOptIn,
-          acceptedAt: serverTimestamp(),
-          userAgent: (typeof navigator !== 'undefined' ? navigator.userAgent : 'web').slice(0, 300),
-        });
-      }
+      tx.set(consentRef, {
+        uid: params.attendeeUid,
+        email: normalizedEmail,
+        bookingId,
+        bookingCode,
+        eventId: params.eventId,
+        eventTitle: eventData.title.slice(0, 120),
+        policyVersions: params.consent!.policyVersions,
+        consentStatus: 'accepted',
+        acceptedAllPolicies: true,
+        consentStatement: params.consent!.consentStatement.slice(0, 600),
+        termsAccepted: true,
+        bookingPolicyAccepted: true,
+        refundPolicyAccepted: true,
+        privacyNoticeAccepted: true,
+        eventRulesAccepted: true,
+        marketingOptIn: Boolean(params.consent!.marketingOptIn),
+        acceptedAt: serverTimestamp(),
+        acceptedAtUtc,
+        userAgent: (typeof navigator !== 'undefined' ? navigator.userAgent : 'web').slice(0, 300),
+      });
       tx.update(tierRef, {
         soldCount: nextTierSold,
         lastBookingId: bookingId,
@@ -461,6 +480,12 @@ export async function createBookingTransaction(params: {
       (error.message.includes('sold out') ||
         error.message.includes('remain') ||
         error.message.includes('available') ||
+        error.message.includes('could not be found') ||
+        error.message.includes('capacity reached') ||
+        error.message.includes('To Be Announced') ||
+        error.message.includes('postponed') ||
+        error.message.includes('cancelled') ||
+        error.message.includes('mandatory policy consent') ||
         error.message.includes('Maximum') ||
         error.message.includes('already ended') ||
         error.message.includes('only open for published'))

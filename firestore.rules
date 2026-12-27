@@ -297,15 +297,17 @@ service cloud.firestore {
     function isValidConsent(data) {
       return data.keys().hasAll([
           'uid', 'email', 'bookingId', 'bookingCode', 'eventId', 'eventTitle',
-          'policyVersions', 'termsAccepted', 'bookingPolicyAccepted',
-          'refundPolicyAccepted', 'privacyNoticeAccepted', 'eventRulesAccepted',
-          'marketingOptIn', 'acceptedAt', 'userAgent'
+          'policyVersions', 'consentStatus', 'acceptedAllPolicies', 'consentStatement',
+          'termsAccepted', 'bookingPolicyAccepted', 'refundPolicyAccepted',
+          'privacyNoticeAccepted', 'eventRulesAccepted', 'marketingOptIn',
+          'acceptedAt', 'acceptedAtUtc', 'userAgent'
         ])
         && data.keys().hasOnly([
           'uid', 'email', 'bookingId', 'bookingCode', 'eventId', 'eventTitle',
-          'policyVersions', 'termsAccepted', 'bookingPolicyAccepted',
-          'refundPolicyAccepted', 'privacyNoticeAccepted', 'eventRulesAccepted',
-          'marketingOptIn', 'acceptedAt', 'userAgent'
+          'policyVersions', 'consentStatus', 'acceptedAllPolicies', 'consentStatement',
+          'termsAccepted', 'bookingPolicyAccepted', 'refundPolicyAccepted',
+          'privacyNoticeAccepted', 'eventRulesAccepted', 'marketingOptIn',
+          'acceptedAt', 'acceptedAtUtc', 'userAgent'
         ])
         && isValidId(data.uid)
         && isValidEmail(data.email)
@@ -314,6 +316,10 @@ service cloud.firestore {
         && isValidId(data.eventId)
         && isNonBlankString(data.eventTitle, 1, 120)
         && isValidPolicyVersionMap(data.policyVersions)
+        && data.consentStatus == 'accepted'
+        && data.acceptedAllPolicies == true
+        && data.consentStatement is string && data.consentStatement.size() >= 10 && data.consentStatement.size() <= 600
+        && data.acceptedAtUtc is string && data.acceptedAtUtc.size() >= 8 && data.acceptedAtUtc.size() <= 40
         && data.termsAccepted == true
         && data.bookingPolicyAccepted == true
         && data.refundPolicyAccepted == true
@@ -507,6 +513,47 @@ service cloud.firestore {
         && evAfter.totalSold == evBefore.totalSold + data.quantity
         && tierAfter.lastBookingId == bookingId
         && tierAfter.soldCount == tierBefore.soldCount + data.quantity;
+    }
+
+    function isBookingConsentLinkValid(consentId, bookingId, eventId) {
+      let cP = consentPath(consentId);
+      let cA = getAfter(cP).data;
+      return isValidId(consentId)
+        && !exists(cP)
+        && cA.uid == request.auth.uid
+        && cA.bookingId == bookingId
+        && cA.eventId == eventId
+        && cA.consentStatus == 'accepted'
+        && cA.acceptedAllPolicies == true;
+    }
+
+    function isValidBookingCreate(data, bookingId) {
+      let evP = eventPath(data.eventId);
+      let tP = tierPath(data.eventId, data.tierId);
+      return isValidBooking(data)
+        && data.attendeeUid == request.auth.uid
+        && data.attendeeEmail.lower() == request.auth.token.email.lower()
+        && data.status == 'confirmed'
+        && data.checkedInAt == null
+        && !('refundNote' in data)
+        && data.get('refundStatus', 'none') == 'none'
+        && data.get('refundAmount', 0) == 0
+        && data.get('refundedAt', null) == null
+        && data.get('cancelledBy', '') == ''
+        && data.get('paymentStatus', 'preview') == 'preview'
+        && 'consentId' in data
+        && isBookingConsentLinkValid(data.consentId, bookingId, data.eventId)
+        && data.createdAt == request.time
+        && data.updatedAt == request.time
+        && isBookingMathValid(data)
+        && isBookingCreateRefsValid(
+          data,
+          bookingId,
+          get(evP).data,
+          get(tP).data,
+          getAfter(evP).data,
+          getAfter(tP).data
+        );
     }
 
     function isBookingRestoreRefsValid(bookingId, qty, evBefore, tierBefore, evAfter, tierAfter) {
@@ -798,31 +845,7 @@ service cloud.firestore {
       );
       allow create: if isVerified()
         && isValidId(bookingId)
-        && isValidBooking(incoming())
-        && incoming().attendeeUid == request.auth.uid
-        && incoming().attendeeEmail == request.auth.token.email
-        && incoming().status == 'confirmed'
-        && incoming().checkedInAt == null
-        && !('refundNote' in incoming())
-        && (!('refundStatus' in incoming()) || incoming().refundStatus == 'none')
-        && (!('refundAmount' in incoming()) || incoming().refundAmount == 0)
-        && (!('refundedAt' in incoming()) || incoming().refundedAt == null)
-        && (!('cancelledBy' in incoming()) || incoming().cancelledBy == '')
-        && (!('paymentStatus' in incoming()) || incoming().paymentStatus == 'preview')
-        && (!('consentId' in incoming()) || incoming().consentId == '' || existsAfter(consentPath(incoming().consentId)))
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && isBookingMathValid(incoming())
-        && exists(eventPath(incoming().eventId))
-        && exists(tierPath(incoming().eventId, incoming().tierId))
-        && isBookingCreateRefsValid(
-          incoming(),
-          bookingId,
-          get(eventPath(incoming().eventId)).data,
-          get(tierPath(incoming().eventId, incoming().tierId)).data,
-          getAfter(eventPath(incoming().eventId)).data,
-          getAfter(tierPath(incoming().eventId, incoming().tierId)).data
-        );
+        && isValidBookingCreate(incoming(), bookingId);
       allow update: if isVerified()
         && isValidId(bookingId)
         && isValidBooking(incoming())
@@ -939,7 +962,7 @@ service cloud.firestore {
         && isValidId(consentId)
         && isValidConsent(incoming())
         && incoming().uid == request.auth.uid
-        && incoming().email == request.auth.token.email
+        && incoming().email.lower() == request.auth.token.email.lower()
         && incoming().acceptedAt == request.time
         && existsAfter(bookingPath(incoming().bookingId))
         && isConsentMatchesBooking(incoming(), getAfter(bookingPath(incoming().bookingId)).data);
