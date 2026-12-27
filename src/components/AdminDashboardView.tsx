@@ -32,6 +32,7 @@ import {
   formatEventDisplayDate,
   formatINR,
   formatTimestampIST,
+  normalizeCheckedInSlots,
 } from '../lib/domain';
 import { LEGAL_POLICIES, mergePolicyWithOverride } from '../lib/legalPolicies';
 import {
@@ -112,7 +113,9 @@ interface AdminDashboardViewProps {
   onDuplicateEvent: (event: EventRecord) => Promise<void>;
   onDeleteEvent: (event: EventRecord) => Promise<void>;
   onCheckIn: (bookingId: string) => Promise<void>;
+  onCheckInSlot?: (bookingId: string, slot: string) => Promise<{ checkedInSlots: string[]; status: BookingRecord['status'] }>;
   onUndoCheckIn: (bookingId: string) => Promise<void>;
+  onUndoCheckInSlot?: (bookingId: string, slot: string) => Promise<{ checkedInSlots: string[]; status: BookingRecord['status'] }>;
   onCancelRefundBooking: (booking: BookingRecord) => Promise<void>;
   onIssueRefund: (booking: BookingRecord) => Promise<void>;
   onDeleteBooking: (booking: BookingRecord) => Promise<void>;
@@ -164,7 +167,9 @@ export function AdminDashboardView({
   onDuplicateEvent,
   onDeleteEvent,
   onCheckIn,
+  onCheckInSlot,
   onUndoCheckIn,
+  onUndoCheckInSlot,
   onCancelRefundBooking,
   onIssueRefund,
   onDeleteBooking,
@@ -873,6 +878,11 @@ export function AdminDashboardView({
                   <div className="flex flex-wrap gap-2 font-mono text-[10px]">
                     <span className="border border-[#F3BF48]/40 px-2 py-0.5 text-[#F3BF48]">{b.bookingCode}</span>
                     <span className="border border-[#F6F1F8]/15 px-2 py-0.5 uppercase">{b.status}</span>
+                    {b.quantity > 1 && normalizeCheckedInSlots(b).length > 0 && b.status === 'confirmed' && (
+                      <span className="border border-emerald-400/50 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                        {normalizeCheckedInSlots(b).length}/{b.quantity} Entered
+                      </span>
+                    )}
                     <span className="border border-[#8E24DB]/40 px-2 py-0.5">{b.paymentStatus ?? 'preview'}</span>
                     {b.refundStatus && b.refundStatus !== 'none' && <span className="text-[#FF6B8B]">Refund: {b.refundStatus}</span>}
                   </div>
@@ -1423,6 +1433,24 @@ export function AdminDashboardView({
             await onCheckIn(id);
             await audit('booking.checkin', 'booking', id, `Checked in booking ${id} via QR scanner`);
           }}
+          onCheckInSlot={
+            onCheckInSlot
+              ? async (id, slot) => {
+                  const res = await onCheckInSlot(id, slot);
+                  await audit('booking.checkin_slot', 'booking', id, `Checked in pass ${slot} for booking ${id} via QR scanner`);
+                  return res;
+                }
+              : undefined
+          }
+          onUndoCheckInSlot={
+            onUndoCheckInSlot
+              ? async (id, slot) => {
+                  const res = await onUndoCheckInSlot(id, slot);
+                  await audit('booking.undo_slot', 'booking', id, `Reverted pass ${slot} for booking ${id} via QR scanner`);
+                  return res;
+                }
+              : undefined
+          }
         />
       )}
 

@@ -275,6 +275,115 @@ export function extractBookingCodeFromQr(rawValue: string): string {
   return parseQrPassPayload(rawValue).bookingCode;
 }
 
+export const VALID_PASS_SLOTS = [
+  'P01', 'P02', 'P03', 'P04', 'P05',
+  'P06', 'P07', 'P08', 'P09', 'P10',
+] as const;
+
+export function buildAllPassSlots(quantity: number): string[] {
+  const safeQty = Math.max(0, Math.min(BLUEPRINT_LIMITS.MAX_ORDER_CEILING, Math.floor(quantity || 0)));
+  return VALID_PASS_SLOTS.slice(0, safeQty);
+}
+
+export function isValidPassSlotForQuantity(slot: string, quantity: number): boolean {
+  const normalized = (slot || '').trim().toUpperCase();
+  return buildAllPassSlots(quantity).includes(normalized);
+}
+
+/**
+ * Returns the deduplicated list of checked-in slots for a booking.
+ * Backwards-compatible with legacy whole-booking records where status === 'checked_in'
+ * was set without populating checkedInSlots.
+ */
+export function normalizeCheckedInSlots(
+  booking: Pick<BookingRecord, 'quantity' | 'status' | 'checkedInSlots'>
+): string[] {
+  const validSet = new Set(buildAllPassSlots(booking.quantity));
+  if (Array.isArray(booking.checkedInSlots) && booking.checkedInSlots.length > 0) {
+    const out: string[] = [];
+    for (const raw of booking.checkedInSlots) {
+      const code = String(raw || '').trim().toUpperCase();
+      if (validSet.has(code) && !out.includes(code)) {
+        out.push(code);
+      }
+    }
+    return out.sort();
+  }
+  if (booking.status === 'checked_in') {
+    return buildAllPassSlots(booking.quantity);
+  }
+  return [];
+}
+
+export function getPassSlotStatus(
+  booking: Pick<BookingRecord, 'quantity' | 'status' | 'checkedInSlots'>,
+  slot: string
+): 'valid' | 'checked_in' | 'cancelled' | 'invalid_slot' {
+  const normalized = (slot || '').trim().toUpperCase();
+  if (!isValidPassSlotForQuantity(normalized, booking.quantity)) {
+    return 'invalid_slot';
+  }
+  if (booking.status === 'cancelled') {
+    return 'cancelled';
+  }
+  const checked = normalizeCheckedInSlots(booking);
+  if (checked.includes(normalized)) {
+    return 'checked_in';
+  }
+  return 'valid';
+}
+
+export function applySlotCheckIn(
+  booking: Pick<BookingRecord, 'quantity' | 'status' | 'checkedInSlots'>,
+  slot: string
+): {
+  ok: boolean;
+  reason?: 'cancelled' | 'invalid_slot' | 'already_checked_in';
+  nextSlots: string[];
+  nextStatus: import('../types').BookingStatus;
+} {
+  const normalized = (slot || '').trim().toUpperCase();
+  const currentSlots = normalizeCheckedInSlots(booking);
+  const slotState = getPassSlotStatus(booking, normalized);
+  if (slotState === 'cancelled') {
+    return { ok: false, reason: 'cancelled', nextSlots: currentSlots, nextStatus: booking.status };
+  }
+  if (slotState === 'invalid_slot') {
+    return { ok: false, reason: 'invalid_slot', nextSlots: currentSlots, nextStatus: booking.status };
+  }
+  if (slotState === 'checked_in') {
+    return { ok: false, reason: 'already_checked_in', nextSlots: currentSlots, nextStatus: booking.status };
+  }
+  const nextSlots = [...currentSlots, normalized].sort();
+  const qty = Math.max(1, Math.min(BLUEPRINT_LIMITS.MAX_ORDER_CEILING, Math.floor(booking.quantity || 1)));
+  const nextStatus: import('../types').BookingStatus = nextSlots.length >= qty ? 'checked_in' : 'confirmed';
+  return { ok: true, nextSlots, nextStatus };
+}
+
+export function applySlotUndo(
+  booking: Pick<BookingRecord, 'quantity' | 'status' | 'checkedInSlots'>,
+  slot: string
+): {
+  ok: boolean;
+  reason?: 'cancelled' | 'invalid_slot' | 'not_checked_in';
+  nextSlots: string[];
+  nextStatus: import('../types').BookingStatus;
+} {
+  const normalized = (slot || '').trim().toUpperCase();
+  const currentSlots = normalizeCheckedInSlots(booking);
+  if (booking.status === 'cancelled') {
+    return { ok: false, reason: 'cancelled', nextSlots: currentSlots, nextStatus: booking.status };
+  }
+  if (!isValidPassSlotForQuantity(normalized, booking.quantity)) {
+    return { ok: false, reason: 'invalid_slot', nextSlots: currentSlots, nextStatus: booking.status };
+  }
+  if (!currentSlots.includes(normalized)) {
+    return { ok: false, reason: 'not_checked_in', nextSlots: currentSlots, nextStatus: booking.status };
+  }
+  const nextSlots = currentSlots.filter((s) => s !== normalized);
+  return { ok: true, nextSlots, nextStatus: 'confirmed' };
+}
+
 export function getTierAvailability(tier: TicketTier): {
   remaining: number;
   maxSelectable: number;

@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
+  applySlotCheckIn,
+  applySlotUndo,
   areMandatoryConsentsChecked,
   BOOKING_CODE_REGEX,
+  buildAllPassSlots,
   buildConsolidatedConsent,
   buildGuestCsv,
   buildPassTicketId,
@@ -25,12 +29,15 @@ import {
   FOUNDER_NAME,
   generateBookingCode,
   generateQueryRefCode,
+  getPassSlotStatus,
   getTierAvailability,
   hasStaffPermission,
   isEventBookableStatus,
   isEventEnded,
   isEventTba,
+  isValidPassSlotForQuantity,
   KITE_FESTIVAL_ID,
+  normalizeCheckedInSlots,
   parseHighlights,
   parseISTDatetimeLocalToIso,
   parseQrPassPayload,
@@ -782,3 +789,94 @@ test('resolvePaymentGateway falls back safely to manual_preview when Razorpay ke
   assert.equal(result.gatewayOrderId, 'PREVIEW-TEST-123');
 });
 
+test('per-ticket slot check-in lifecycle, duplicate/invalid rejection, undo, and legacy compatibility', () => {
+  assert.deepEqual(buildAllPassSlots(4), ['P01', 'P02', 'P03', 'P04']);
+  assert.equal(isValidPassSlotForQuantity('p02', 4), true);
+  assert.equal(isValidPassSlotForQuantity('P05', 4), false);
+  assert.equal(isValidPassSlotForQuantity('P00', 4), false);
+  assert.equal(isValidPassSlotForQuantity('BAD', 4), false);
+
+  // Legacy compatibility when checkedInSlots is absent
+  assert.deepEqual(normalizeCheckedInSlots({ quantity: 3, status: 'confirmed' }), []);
+  assert.deepEqual(normalizeCheckedInSlots({ quantity: 3, status: 'checked_in' }), ['P01', 'P02', 'P03']);
+  assert.deepEqual(
+    normalizeCheckedInSlots({ quantity: 3, status: 'confirmed', checkedInSlots: ['p02', 'P02', 'P01', 'P99'] }),
+    ['P01', 'P02']
+  );
+
+  // Full 4-ticket partial check-in flow
+  let b: Pick<BookingRecord, 'quantity' | 'status' | 'checkedInSlots'> = {
+    quantity: 4,
+    status: 'confirmed',
+    checkedInSlots: [],
+  };
+  assert.equal(getPassSlotStatus(b, 'P01'), 'valid');
+  assert.equal(getPassSlotStatus(b, 'P05'), 'invalid_slot');
+
+  const s1 = applySlotCheckIn(b, 'p01');
+  assert.equal(s1.ok, true);
+  assert.deepEqual(s1.nextSlots, ['P01']);
+  assert.equal(s1.nextStatus, 'confirmed');
+  b = { ...b, checkedInSlots: s1.nextSlots, status: s1.nextStatus };
+
+  // Duplicate P01 scan must be rejected
+  const dup = applySlotCheckIn(b, 'P01');
+  assert.equal(dup.ok, false);
+  assert.equal(dup.reason, 'already_checked_in');
+  assert.equal(getPassSlotStatus(b, 'P01'), 'checked_in');
+  assert.equal(getPassSlotStatus(b, 'P02'), 'valid');
+
+  // Invalid slot P05 must be rejected
+  const bad = applySlotCheckIn(b, 'P05');
+  assert.equal(bad.ok, false);
+  assert.equal(bad.reason, 'invalid_slot');
+
+  // Remaining passes check in cleanly and auto-promote booking to checked_in on 4/4
+  const s2 = applySlotCheckIn(b, 'P02');
+  b = { ...b, checkedInSlots: s2.nextSlots, status: s2.nextStatus };
+  const s3 = applySlotCheckIn(b, 'P03');
+  b = { ...b, checkedInSlots: s3.nextSlots, status: s3.nextStatus };
+  assert.equal(b.status, 'confirmed');
+  const s4 = applySlotCheckIn(b, 'P04');
+  assert.equal(s4.ok, true);
+  assert.deepEqual(s4.nextSlots, ['P01', 'P02', 'P03', 'P04']);
+  assert.equal(s4.nextStatus, 'checked_in');
+  b = { ...b, checkedInSlots: s4.nextSlots, status: s4.nextStatus };
+
+  // Undo P02 reverts booking back to confirmed while preserving P01, P03, P04
+  const u2 = applySlotUndo(b, 'P02');
+  assert.equal(u2.ok, true);
+  assert.deepEqual(u2.nextSlots, ['P01', 'P03', 'P04']);
+  assert.equal(u2.nextStatus, 'confirmed');
+  b = { ...b, checkedInSlots: u2.nextSlots, status: u2.nextStatus };
+
+  // Undoing P02 twice must fail cleanly
+  const u2Again = applySlotUndo(b, 'P02');
+  assert.equal(u2Again.ok, false);
+  assert.equal(u2Again.reason, 'not_checked_in');
+
+  // Cancelled booking rejects both check-in and undo
+  const cancelled: Pick<BookingRecord, 'quantity' | 'status' | 'checkedInSlots'> = {
+    quantity: 2,
+    status: 'cancelled',
+    checkedInSlots: [],
+  };
+  assert.equal(applySlotCheckIn(cancelled, 'P01').reason, 'cancelled');
+  assert.equal(applySlotUndo(cancelled, 'P01').reason, 'cancelled');
+});
+
+test('regression: firestore.rules enforces per-ticket uniqueness, slot bounds, cancel guard, and isNotDeactivated', () => {
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+  assert.ok(rules.includes('function isNotDeactivated()'));
+  assert.ok(rules.includes("data.get('accountStatus', 'active') != 'deactivated'"));
+  assert.ok(rules.includes('function isValidCheckedInSlots(slots, qty)'));
+  assert.ok(rules.includes('slots.toSet().size() == slots.size()'));
+  assert.ok(rules.includes("(qty >= 2 || !slots.hasAny(['P02']))"));
+  assert.ok(rules.includes("(qty >= 10 || !slots.hasAny(['P10']))"));
+  assert.ok(rules.includes("data.get('checkedInSlots', []).size() == 0"));
+  assert.ok(rules.includes("existing().get('checkedInSlots', []).size() == 0"));
+  assert.ok(rules.includes('// Action 6: Atomic per-ticket slot check-in'));
+  assert.ok(rules.includes('// Action 7: Atomic per-ticket slot undo'));
+  assert.ok(rules.includes("incoming().diff(existing()).affectedKeys().hasOnly(['checkedInSlots', 'status', 'checkedInAt', 'updatedAt'])"));
+  assert.ok(rules.match(/isNotDeactivated\(\)/g)!.length >= 8);
+});

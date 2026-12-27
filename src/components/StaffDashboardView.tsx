@@ -6,15 +6,18 @@ import {
   formatEventDisplayDate,
   formatINR,
   formatTimestampIST,
+  normalizeCheckedInSlots,
 } from '../lib/domain';
 import {
   checkInBooking,
+  checkInBookingSlot,
   fetchAllBookingsForAdmin,
   fetchAllEventsForAdmin,
   fetchBookingByCode,
   fetchQueries,
   replyToQuery,
   undoCheckInBooking,
+  undoCheckInBookingSlot,
   writeAuditLog,
 } from '../lib/firestoreService';
 import { parseFriendlyError } from '../lib/firestoreError';
@@ -153,6 +156,44 @@ export function StaffDashboardView({
     } finally {
       setBusyBookingId(null);
     }
+  };
+
+  const handleCheckInSlotById = async (bookingId: string, slot: string) => {
+    if (!canCheckIn) {
+      throw new Error('QR Check-In permission is required.');
+    }
+    const updated = await checkInBookingSlot(bookingId, slot);
+    await writeAuditLog({
+      actorUid: user.uid,
+      actorEmail: user.email || '',
+      actorRole: isAdmin ? 'admin' : 'staff',
+      action: 'booking.checkin_slot',
+      entityType: 'booking',
+      entityId: bookingId,
+      summary: `Checked in pass ${slot} for booking ${bookingId}`,
+    });
+    notify(`Checked in pass ${slot}.`, 'success');
+    await loadData();
+    return updated;
+  };
+
+  const handleUndoSlotById = async (bookingId: string, slot: string) => {
+    if (!canCheckIn) {
+      throw new Error('QR Check-In permission is required.');
+    }
+    const updated = await undoCheckInBookingSlot(bookingId, slot);
+    await writeAuditLog({
+      actorUid: user.uid,
+      actorEmail: user.email || '',
+      actorRole: isAdmin ? 'admin' : 'staff',
+      action: 'booking.undo_slot',
+      entityType: 'booking',
+      entityId: bookingId,
+      summary: `Reverted pass ${slot} for booking ${bookingId}`,
+    });
+    notify(`Reverted pass ${slot}.`, 'info');
+    await loadData();
+    return updated;
   };
 
   const handleReply = async (q: QueryRecord) => {
@@ -335,6 +376,11 @@ export function StaffDashboardView({
                 <div className="text-xs space-y-0.5">
                   <p className="font-mono text-[#F3BF48]">
                     {b.bookingCode} · <span className="text-[#E3D9EC] uppercase">{b.status}</span>
+                    {b.quantity > 1 && normalizeCheckedInSlots(b).length > 0 && b.status === 'confirmed' && (
+                      <span className="ml-2 text-emerald-300">
+                        {normalizeCheckedInSlots(b).length}/{b.quantity} Entered
+                      </span>
+                    )}
                   </p>
                   <p className="text-[#F6F1F8] font-semibold">
                     {b.attendeeName} ({b.tierName} × {b.quantity})
@@ -428,9 +474,11 @@ export function StaffDashboardView({
           onCheckIn={async (id) => {
             await handleCheckInById(id, `booking ${id}`);
           }}
+          onCheckInSlot={handleCheckInSlotById}
           onUndoCheckIn={async (id) => {
             await handleUndoById(id, `booking ${id}`);
           }}
+          onUndoCheckInSlot={handleUndoSlotById}
         />
       )}
     </section>

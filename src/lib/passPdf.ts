@@ -246,7 +246,7 @@ export async function downloadBookingPassPdf(booking: BookingRecord): Promise<vo
     const notes = [
       '1. Present this PDF (on your phone screen or printed) with a valid government photo ID at the entry gate.',
       '2. Every pass QR is validated live against our Firestore server records — screenshots or altered codes will be rejected.',
-      '3. For multi-pass orders, check-in is currently recorded atomically at the booking level to prevent duplicate redemption.',
+      '3. Multi-pass orders support individual pass check-in (P01, P02, ...) when updated rules are active; duplicate scans of an already used pass are rejected.',
       `4. Payment status shown above (${paymentLabel}) reflects the live backend record. Preview passes incur zero charge.`,
       `5. For assistance or refund enquiries, contact ${SUPPORT_EMAIL} quoting booking code ${booking.bookingCode}.`,
     ];

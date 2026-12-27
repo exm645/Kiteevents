@@ -244,6 +244,7 @@ export interface BookingRecord {
   createdAt?: unknown;
   updatedAt?: unknown;
   checkedInAt?: unknown;
+  checkedInSlots?: string[];
 }
 
 export interface QueryRecord {

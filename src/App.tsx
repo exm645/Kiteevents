@@ -36,6 +36,7 @@ import {
   cancelBookingTransaction,
   checkIfProgramSeeded,
   checkInBooking,
+  checkInBookingSlot,
   createBookingTransaction,
   deleteBookingRecord,
   deleteQueryRecord,
@@ -57,6 +58,7 @@ import {
   submitQuery,
   subscribeEventTiers,
   undoCheckInBooking,
+  undoCheckInBookingSlot,
   updateEventStatus,
 } from './lib/firestoreService';
 import { parseFriendlyError } from './lib/firestoreError';
@@ -826,6 +828,26 @@ function JashnikaApp() {
     [notify, isAdmin, loadAdminData]
   );
 
+  const handleCheckInSlot = useCallback(
+    async (bookingId: string, slot: string) => {
+      const updated = await checkInBookingSlot(bookingId, slot);
+      notify(`Checked in pass ${slot} (${updated.checkedInSlots.length} entered).`, 'success');
+      if (isAdmin) await loadAdminData(true);
+      return updated;
+    },
+    [notify, isAdmin, loadAdminData]
+  );
+
+  const handleUndoCheckInSlot = useCallback(
+    async (bookingId: string, slot: string) => {
+      const updated = await undoCheckInBookingSlot(bookingId, slot);
+      notify(`Reverted check-in for pass ${slot}.`, 'info');
+      if (isAdmin) await loadAdminData(true);
+      return updated;
+    },
+    [notify, isAdmin, loadAdminData]
+  );
+
   const handleDeleteBooking = useCallback(
     async (booking: BookingRecord) => {
       await deleteBookingRecord(booking);
@@ -1171,7 +1193,9 @@ function JashnikaApp() {
                   onDuplicateEvent={handleDuplicateEvent}
                   onDeleteEvent={handleDeleteEvent}
                   onCheckIn={handleCheckIn}
+                  onCheckInSlot={handleCheckInSlot}
                   onUndoCheckIn={handleUndoCheckIn}
+                  onUndoCheckInSlot={handleUndoCheckInSlot}
                   onCancelRefundBooking={handleAdminCancelRefund}
                   onIssueRefund={handleIssueRefund}
                   onDeleteBooking={handleDeleteBooking}

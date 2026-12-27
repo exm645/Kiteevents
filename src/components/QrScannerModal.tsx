@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import { Camera, CheckCircle2, RotateCcw, Upload, X, AlertTriangle, RefreshCcw, Undo2, Trash2 } from 'lucide-react';
-import { formatINR, formatRefundLabel, parseQrPassPayload } from '../lib/domain';
+import {
+  buildAllPassSlots,
+  formatINR,
+  formatRefundLabel,
+  getPassSlotStatus,
+  normalizeCheckedInSlots,
+  parseQrPassPayload,
+} from '../lib/domain';
 import { parseFriendlyError } from '../lib/firestoreError';
 import type { BookingRecord, EventRecord } from '../types';
 
@@ -13,6 +20,8 @@ interface QrScannerModalProps {
   events?: EventRecord[];
   onClose: () => void;
   onCheckIn: (bookingId: string) => Promise<void>;
+  onCheckInSlot?: (bookingId: string, slot: string) => Promise<{ checkedInSlots: string[]; status: BookingRecord['status'] }>;
+  onUndoCheckInSlot?: (bookingId: string, slot: string) => Promise<{ checkedInSlots: string[]; status: BookingRecord['status'] }>;
   onAdminCancelRefund?: (booking: BookingRecord) => Promise<void>;
   onUndoCheckIn?: (bookingId: string) => Promise<void>;
   onDeleteBooking?: (booking: BookingRecord) => Promise<void>;
@@ -24,6 +33,8 @@ export function QrScannerModal({
   events = [],
   onClose,
   onCheckIn,
+  onCheckInSlot,
+  onUndoCheckInSlot,
   onAdminCancelRefund,
   onUndoCheckIn,
   onDeleteBooking,
@@ -262,6 +273,12 @@ export function QrScannerModal({
     return '';
   })();
 
+  const allSlots = matchedBooking ? buildAllPassSlots(matchedBooking.quantity) : [];
+  const checkedInSlots = matchedBooking ? normalizeCheckedInSlots(matchedBooking) : [];
+  const isMultiTicket = Boolean(matchedBooking && matchedBooking.quantity > 1);
+  const scannedSlotState =
+    matchedBooking && decodedPassSlot ? getPassSlotStatus(matchedBooking, decodedPassSlot) : null;
+
   const handleCheckInClick = async () => {
     if (!matchedBooking || matchedBooking.status !== 'confirmed' || eventMismatchMessage) return;
     setBusy(true);
@@ -270,11 +287,57 @@ export function QrScannerModal({
     try {
       await onCheckIn(matchedBooking.id);
       setRemoteBooking((prev) =>
-        prev && prev.id === matchedBooking.id ? { ...prev, status: 'checked_in' } : prev
+        prev && prev.id === matchedBooking.id
+          ? { ...prev, status: 'checked_in', checkedInSlots: allSlots }
+          : prev
       );
-      setFeedback(`Checked in ${matchedBooking.attendeeName} (${matchedBooking.quantity} pass${matchedBooking.quantity > 1 ? 'es' : ''}).`);
+      setFeedback(`Checked in all ${matchedBooking.quantity} pass${matchedBooking.quantity > 1 ? 'es' : ''} for ${matchedBooking.attendeeName}.`);
     } catch (err) {
       setCameraError(parseFriendlyError(err, 'Could not check in guest.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCheckInSlotClick = async (slot: string) => {
+    if (!matchedBooking || !onCheckInSlot || eventMismatchMessage) return;
+    setBusy(true);
+    setCameraError('');
+    setFeedback('');
+    try {
+      const updated = await onCheckInSlot(matchedBooking.id, slot);
+      setRemoteBooking((prev) =>
+        prev && prev.id === matchedBooking.id
+          ? { ...prev, status: updated.status, checkedInSlots: updated.checkedInSlots }
+          : prev
+      );
+      setFeedback(
+        `Checked in pass ${slot} (${updated.checkedInSlots.length}/${matchedBooking.quantity} entered for ${matchedBooking.bookingCode}).`
+      );
+    } catch (err) {
+      setCameraError(parseFriendlyError(err, `Could not check in pass ${slot}.`));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUndoSlotClick = async (slot: string) => {
+    if (!matchedBooking || !onUndoCheckInSlot || eventMismatchMessage) return;
+    setBusy(true);
+    setCameraError('');
+    setFeedback('');
+    try {
+      const updated = await onUndoCheckInSlot(matchedBooking.id, slot);
+      setRemoteBooking((prev) =>
+        prev && prev.id === matchedBooking.id
+          ? { ...prev, status: updated.status, checkedInSlots: updated.checkedInSlots }
+          : prev
+      );
+      setFeedback(
+        `Reverted pass ${slot} (${updated.checkedInSlots.length}/${matchedBooking.quantity} checked in for ${matchedBooking.bookingCode}).`
+      );
+    } catch (err) {
+      setCameraError(parseFriendlyError(err, `Could not undo pass ${slot}.`));
     } finally {
       setBusy(false);
     }
@@ -525,9 +588,9 @@ export function QrScannerModal({
                     </div>
                     <span
                       className={`font-mono text-xs whitespace-nowrap ${
-                        eventMismatchMessage
+                        eventMismatchMessage || scannedSlotState === 'invalid_slot'
                           ? 'text-[#F26D7D]'
-                          : matchedBooking.status === 'checked_in'
+                          : scannedSlotState === 'checked_in' || matchedBooking.status === 'checked_in'
                             ? 'text-[#4CC38A]'
                             : matchedBooking.status === 'cancelled'
                               ? 'text-[#F26D7D]'
@@ -536,11 +599,17 @@ export function QrScannerModal({
                     >
                       {eventMismatchMessage
                         ? 'Wrong Event'
-                        : matchedBooking.status === 'checked_in'
-                          ? 'Already Checked In'
+                        : scannedSlotState === 'invalid_slot'
+                          ? `Invalid Slot (${decodedPassSlot})`
                           : matchedBooking.status === 'cancelled'
                             ? formatRefundLabel(matchedBooking)
-                            : 'Valid Pass'}
+                            : scannedSlotState === 'checked_in'
+                              ? `${decodedPassSlot} Already Used`
+                              : matchedBooking.status === 'checked_in'
+                                ? 'Already Checked In'
+                                : isMultiTicket && checkedInSlots.length > 0
+                                  ? `${checkedInSlots.length}/${matchedBooking.quantity} Entered`
+                                  : 'Valid Pass'}
                     </span>
                   </div>
 
@@ -551,24 +620,96 @@ export function QrScannerModal({
                     </div>
                   )}
 
+                  {scannedSlotState === 'invalid_slot' && !eventMismatchMessage && (
+                    <div role="alert" className="flex items-start gap-2 text-xs text-[#F26D7D] bg-[#F26D7D]/10 border border-[#F26D7D]/30 px-3 py-2">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>
+                        Pass slot <strong className="font-mono">{decodedPassSlot}</strong> is outside this
+                        booking’s valid range (P01–P{String(matchedBooking.quantity).padStart(2, '0')}).
+                      </span>
+                    </div>
+                  )}
+
+                  {isMultiTicket && matchedBooking.status !== 'cancelled' && !eventMismatchMessage && (
+                    <div className="space-y-2 pt-2 border-t border-[#FAF5EE]/10">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-mono uppercase tracking-[0.12em] text-[#B8ADA0]">
+                          Individual Passes ({checkedInSlots.length}/{matchedBooking.quantity} Checked In)
+                        </span>
+                        <span className="text-[10px] text-[#8B7E70]">Tap a pass to toggle</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {allSlots.map((slot) => {
+                          const isUsed = checkedInSlots.includes(slot);
+                          const isScanned = decodedPassSlot === slot;
+                          return (
+                            <button
+                              key={slot}
+                              type="button"
+                              disabled={busy || (isUsed ? !onUndoCheckInSlot : !onCheckInSlot)}
+                              onClick={() => {
+                                if (isUsed) void handleUndoSlotClick(slot);
+                                else void handleCheckInSlotClick(slot);
+                              }}
+                              className={`font-mono text-[11px] px-2.5 py-1 border transition-colors cursor-pointer disabled:opacity-50 ${
+                                isUsed
+                                  ? 'border-[#4CC38A]/60 bg-[#4CC38A]/15 text-[#4CC38A]'
+                                  : 'border-[#E9B95C]/45 bg-[#1C1915] text-[#E9B95C] hover:bg-[#E9B95C]/15'
+                              } ${isScanned ? 'ring-2 ring-[#FAF5EE]/70' : ''}`}
+                            >
+                              {slot} {isUsed ? '✓' : '·'}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap gap-2.5 pt-2 border-t border-[#FAF5EE]/10">
                     {matchedBooking.status === 'confirmed' && !eventMismatchMessage && (
                       <>
+                        {isMultiTicket && onCheckInSlot && decodedPassSlot && scannedSlotState === 'valid' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleCheckInSlotClick(decodedPassSlot)}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#4CC38A] text-[#0B0A09] px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            {busy ? 'Updating…' : `Check In ${decodedPassSlot} Only`}
+                          </button>
+                        )}
+                        {isMultiTicket && onUndoCheckInSlot && decodedPassSlot && scannedSlotState === 'checked_in' && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleUndoSlotClick(decodedPassSlot)}
+                            className="inline-flex items-center justify-center gap-1.5 border border-[#E9B95C]/60 text-[#E9B95C] px-3.5 py-2 text-xs font-medium hover:bg-[#E9B95C] hover:text-[#0B0A09] disabled:opacity-50 cursor-pointer"
+                          >
+                            <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Undo {decodedPassSlot}
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={busy}
                           onClick={handleCheckInClick}
-                          className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#4CC38A] text-[#0B0A09] px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                          className={`${isMultiTicket && onCheckInSlot && decodedPassSlot && scannedSlotState === 'valid' ? 'border border-[#4CC38A]/60 text-[#4CC38A] hover:bg-[#4CC38A] hover:text-[#0B0A09]' : 'flex-1 bg-[#4CC38A] text-[#0B0A09] hover:opacity-90'} inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold disabled:opacity-50 cursor-pointer`}
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          {busy ? 'Updating…' : 'Confirm Check-In'}
+                          {busy
+                            ? 'Updating…'
+                            : isMultiTicket
+                              ? `Check In All (${matchedBooking.quantity})`
+                              : 'Confirm Check-In'}
                         </button>
                         {onAdminCancelRefund && (
                           <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || checkedInSlots.length > 0}
                             onClick={handleCancelClick}
-                            className="inline-flex items-center justify-center gap-1.5 border border-[#F26D7D]/60 text-[#F26D7D] px-3.5 py-2 text-xs font-medium hover:bg-[#F26D7D] hover:text-[#0B0A09] disabled:opacity-50 cursor-pointer"
+                            title={checkedInSlots.length > 0 ? 'Undo checked-in passes before cancelling.' : undefined}
+                            className="inline-flex items-center justify-center gap-1.5 border border-[#F26D7D]/60 text-[#F26D7D] px-3.5 py-2 text-xs font-medium hover:bg-[#F26D7D] hover:text-[#0B0A09] disabled:opacity-40 cursor-pointer"
                           >
                             <RefreshCcw className="w-3.5 h-3.5" aria-hidden="true" />
                             Cancel &amp; Refund
