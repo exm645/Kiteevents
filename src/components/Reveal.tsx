@@ -26,7 +26,7 @@ export function Reveal({ children, className = '', delayMs = 0 }: RevealProps) {
           }
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -32px 0px' }
+      { threshold: 0.01, rootMargin: '160px 0px 160px 0px' }
     );
     observer.observe(node);
     return () => observer.disconnect();
