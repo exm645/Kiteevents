@@ -109,6 +109,9 @@ export function EventGalleryCarousel({
             src={current.url}
             alt={`${eventTitle} — ${current.title}`}
             draggable={false}
+            loading={safeIndex === 0 ? 'eager' : 'lazy'}
+            decoding="async"
+            fetchPriority={safeIndex === 0 ? 'high' : 'auto'}
             onError={() => setFailedKeys((prev) => ({ ...prev, [current.key]: true }))}
             className="w-full h-full object-cover jashnika-photo-pop"
           />

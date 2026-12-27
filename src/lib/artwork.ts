@@ -1,52 +1,52 @@
 // Kite Festival 2027 (5 exclusive photos)
-import kiteFestivalJaipur from '../assets/images/kite_festival_jaipur_1798339062362.jpg';
-import kiteTerraceDhol from '../assets/images/kite_terrace_dhol_jaipur_1798343188939.jpg';
-import kiteArtisanSetup from '../assets/images/kite_artisan_setup_jaipur_1798343191667.jpg';
-import kiteSweetsChai from '../assets/images/kite_sweets_chai_1798344863166.jpg';
-import kiteCrowdSky from '../assets/images/kite_crowd_sky_1798344864701.jpg';
+import kiteFestivalJaipur from '../assets/images/kite_festival_jaipur_1798339062362.webp';
+import kiteTerraceDhol from '../assets/images/kite_terrace_dhol_jaipur_1798343188939.webp';
+import kiteArtisanSetup from '../assets/images/kite_artisan_setup_jaipur_1798343191667.webp';
+import kiteSweetsChai from '../assets/images/kite_sweets_chai_1798344863166.webp';
+import kiteCrowdSky from '../assets/images/kite_crowd_sky_1798344864701.webp';
 
 // Royal Heritage Wedding Showcase (5 exclusive photos)
-import royalWeddingJaipur from '../assets/images/royal_wedding_jaipur_1798339061693.jpg';
-import royalMandapNight from '../assets/images/royal_mandap_night_jaipur_1798343193256.jpg';
-import luxuryBanquetTable from '../assets/images/luxury_banquet_table_jaipur_1798343191407.jpg';
-import weddingJaimalaAisle from '../assets/images/wedding_jaimala_aisle_1798344864765.jpg';
-import weddingPalaceCourtyard from '../assets/images/wedding_palace_courtyard_1798344864687.jpg';
+import royalWeddingJaipur from '../assets/images/royal_wedding_jaipur_1798339061693.webp';
+import royalMandapNight from '../assets/images/royal_mandap_night_jaipur_1798343193256.webp';
+import luxuryBanquetTable from '../assets/images/luxury_banquet_table_jaipur_1798343191407.webp';
+import weddingJaimalaAisle from '../assets/images/wedding_jaimala_aisle_1798344864765.webp';
+import weddingPalaceCourtyard from '../assets/images/wedding_palace_courtyard_1798344864687.webp';
 
 // Golden Milestone Birthday Soirée (5 exclusive photos)
-import birthdaySoiree from '../assets/images/birthday_soiree_1798339063053.jpg';
-import vipBirthdayLounge from '../assets/images/vip_birthday_lounge_jaipur_1798343193256.jpg';
-import birthdayBalloonArch from '../assets/images/birthday_balloon_arch_1798344865711.jpg';
-import birthdayDessertBar from '../assets/images/birthday_dessert_bar_1798344866111.jpg';
-import birthdayAcousticBand from '../assets/images/birthday_acoustic_band_1798344884849.jpg';
+import birthdaySoiree from '../assets/images/birthday_soiree_1798339063053.webp';
+import vipBirthdayLounge from '../assets/images/vip_birthday_lounge_jaipur_1798343193256.webp';
+import birthdayBalloonArch from '../assets/images/birthday_balloon_arch_1798344865711.webp';
+import birthdayDessertBar from '../assets/images/birthday_dessert_bar_1798344866111.webp';
+import birthdayAcousticBand from '../assets/images/birthday_acoustic_band_1798344884849.webp';
 
 // Grand Farewell Party Night (5 exclusive photos)
-import farewellPartyNight from '../assets/images/farewell_party_night_1798339062891.jpg';
-import farewellRedCarpet from '../assets/images/farewell_red_carpet_1798344885880.jpg';
-import farewellStageTribute from '../assets/images/farewell_stage_tribute_1798344886186.jpg';
-import farewellDanceFinale from '../assets/images/farewell_dance_finale_1798344885979.jpg';
-import farewellDinnerToast from '../assets/images/farewell_dinner_toast_1798344886929.jpg';
+import farewellPartyNight from '../assets/images/farewell_party_night_1798339062891.webp';
+import farewellRedCarpet from '../assets/images/farewell_red_carpet_1798344885880.webp';
+import farewellStageTribute from '../assets/images/farewell_stage_tribute_1798344886186.webp';
+import farewellDanceFinale from '../assets/images/farewell_dance_finale_1798344885979.webp';
+import farewellDinnerToast from '../assets/images/farewell_dinner_toast_1798344886929.webp';
 
 // Rooftop Friends Party & DJ Night (5 exclusive photos)
-import friendsPartyDj from '../assets/images/friends_party_dj_1798339063440.jpg';
-import rooftopStageLights from '../assets/images/rooftop_stage_lights_jaipur_1798343192028.jpg';
-import friendsMocktailBar from '../assets/images/friends_mocktail_bar_1798344883768.jpg';
-import friendsRooftopCabanas from '../assets/images/friends_rooftop_cabanas_1798344904962.jpg';
-import friendsDjSparklers from '../assets/images/friends_dj_sparklers_1798344931611.jpg';
+import friendsPartyDj from '../assets/images/friends_party_dj_1798339063440.webp';
+import rooftopStageLights from '../assets/images/rooftop_stage_lights_jaipur_1798343192028.webp';
+import friendsMocktailBar from '../assets/images/friends_mocktail_bar_1798344883768.webp';
+import friendsRooftopCabanas from '../assets/images/friends_rooftop_cabanas_1798344904962.webp';
+import friendsDjSparklers from '../assets/images/friends_dj_sparklers_1798344931611.webp';
 
 // Mehndi & Sangeet Wedding Gala (5 exclusive photos)
-import sangeetWeddingGala from '../assets/images/sangeet_wedding_gala_1798339063507.jpg';
-import sangeetMehndiLounge from '../assets/images/sangeet_mehndi_lounge_1798344908425.jpg';
-import sangeetLedDancefloor from '../assets/images/sangeet_led_dancefloor_1798344934458.jpg';
-import sangeetDholPercussion from '../assets/images/sangeet_dhol_percussion_1798344909095.jpg';
-import sangeetRoyalFeast from '../assets/images/sangeet_royal_feast_1798344909084.jpg';
+import sangeetWeddingGala from '../assets/images/sangeet_wedding_gala_1798339063507.webp';
+import sangeetMehndiLounge from '../assets/images/sangeet_mehndi_lounge_1798344908425.webp';
+import sangeetLedDancefloor from '../assets/images/sangeet_led_dancefloor_1798344934458.webp';
+import sangeetDholPercussion from '../assets/images/sangeet_dhol_percussion_1798344909095.webp';
+import sangeetRoyalFeast from '../assets/images/sangeet_royal_feast_1798344909084.webp';
 
 // Legacy artwork keys retained solely so older Firestore documents remain valid
-import heroSymphony from '../assets/images/hero_symphony_gala_1798306930283.jpg';
-import eventCandlelight from '../assets/images/event_candlelight_strings_1798306931481.jpg';
-import eventBlacktieGala from '../assets/images/event_blacktie_gala_1798306931663.jpg';
-import eventClassicalSitar from '../assets/images/event_classical_sitar_1798306931070.jpg';
-import eventOperaSoprano from '../assets/images/event_opera_soprano_1798306931761.jpg';
-import venueGrandAtrium from '../assets/images/venue_grand_atrium_1798306931698.jpg';
+import heroSymphony from '../assets/images/hero_symphony_gala_1798306930283.webp';
+import eventCandlelight from '../assets/images/event_candlelight_strings_1798306931481.webp';
+import eventBlacktieGala from '../assets/images/event_blacktie_gala_1798306931663.webp';
+import eventClassicalSitar from '../assets/images/event_classical_sitar_1798306931070.webp';
+import eventOperaSoprano from '../assets/images/event_opera_soprano_1798306931761.webp';
+import venueGrandAtrium from '../assets/images/venue_grand_atrium_1798306931698.webp';
 
 import type { ArtworkKey, EventCategory } from '../types';
 

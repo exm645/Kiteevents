@@ -225,6 +225,61 @@ service cloud.firestore {
         && data.totalAmount == data.subtotal + data.serviceFee + data.taxAmount;
     }
 
+    function isBookingCreateRefsValid(data, bookingId, evBefore, tierBefore, evAfter, tierAfter) {
+      return evBefore.status == 'published'
+        && evBefore.organizerId == data.organizerId
+        && evBefore.title == data.eventTitle
+        && evBefore.venue == data.eventVenue
+        && evBefore.city == data.eventCity
+        && evBefore.startAt == data.eventStartAt
+        && tierBefore.name == data.tierName
+        && tierBefore.price == data.unitPrice
+        && data.quantity <= tierBefore.maxPerOrder
+        && evAfter.lastBookingId == bookingId
+        && evAfter.totalSold == evBefore.totalSold + data.quantity
+        && tierAfter.lastBookingId == bookingId
+        && tierAfter.soldCount == tierBefore.soldCount + data.quantity;
+    }
+
+    function isBookingRestoreRefsValid(bookingId, qty, evBefore, tierBefore, evAfter, tierAfter) {
+      return evAfter.lastBookingId == bookingId
+        && evAfter.totalSold == evBefore.totalSold - qty
+        && tierAfter.lastBookingId == bookingId
+        && tierAfter.soldCount == tierBefore.soldCount - qty;
+    }
+
+    function isEventReservationCreateValid(eventId, evBefore, evAfter, bkgAfter) {
+      return bkgAfter.eventId == eventId
+        && bkgAfter.attendeeUid == request.auth.uid
+        && bkgAfter.status == 'confirmed'
+        && (evAfter.totalSold - evBefore.totalSold) == bkgAfter.quantity;
+    }
+
+    function isEventCancelUpdateValid(eventId, evBefore, evAfter, bkgBefore, bkgAfter) {
+      return bkgBefore.eventId == eventId
+        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid)
+        && bkgBefore.status == 'confirmed'
+        && bkgAfter.status == 'cancelled'
+        && (evBefore.totalSold - evAfter.totalSold) == bkgBefore.quantity;
+    }
+
+    function isTierReservationCreateValid(eventId, tierId, tierBefore, tierAfter, bkgAfter) {
+      return bkgAfter.eventId == eventId
+        && bkgAfter.tierId == tierId
+        && bkgAfter.attendeeUid == request.auth.uid
+        && bkgAfter.status == 'confirmed'
+        && (tierAfter.soldCount - tierBefore.soldCount) == bkgAfter.quantity;
+    }
+
+    function isTierCancelUpdateValid(eventId, tierId, evBefore, tierBefore, tierAfter, bkgBefore, bkgAfter) {
+      return bkgBefore.eventId == eventId
+        && bkgBefore.tierId == tierId
+        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid)
+        && bkgBefore.status == 'confirmed'
+        && bkgAfter.status == 'cancelled'
+        && (tierBefore.soldCount - tierAfter.soldCount) == bkgBefore.quantity;
+    }
+
     // ---------- /users/{uid} (PII Isolated) ----------
     match /users/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
@@ -292,10 +347,7 @@ service cloud.firestore {
             && incoming().totalSold > existing().totalSold
             && !exists(bookingPath(incoming().lastBookingId))
             && existsAfter(bookingPath(incoming().lastBookingId))
-            && getAfter(bookingPath(incoming().lastBookingId)).data.eventId == eventId
-            && getAfter(bookingPath(incoming().lastBookingId)).data.attendeeUid == request.auth.uid
-            && getAfter(bookingPath(incoming().lastBookingId)).data.status == 'confirmed'
-            && (incoming().totalSold - existing().totalSold) == getAfter(bookingPath(incoming().lastBookingId)).data.quantity
+            && isEventReservationCreateValid(eventId, existing(), incoming(), getAfter(bookingPath(incoming().lastBookingId)).data)
           )
           // Action 3: Atomic cancellation (by attendee OR organizer) decrements totalSold alongside cancelled booking
           || (
@@ -304,14 +356,13 @@ service cloud.firestore {
             && incoming().totalSold < existing().totalSold
             && exists(bookingPath(incoming().lastBookingId))
             && existsAfter(bookingPath(incoming().lastBookingId))
-            && get(bookingPath(incoming().lastBookingId)).data.eventId == eventId
-            && (
-              get(bookingPath(incoming().lastBookingId)).data.attendeeUid == request.auth.uid
-              || existing().organizerId == request.auth.uid
+            && isEventCancelUpdateValid(
+              eventId,
+              existing(),
+              incoming(),
+              get(bookingPath(incoming().lastBookingId)).data,
+              getAfter(bookingPath(incoming().lastBookingId)).data
             )
-            && get(bookingPath(incoming().lastBookingId)).data.status == 'confirmed'
-            && getAfter(bookingPath(incoming().lastBookingId)).data.status == 'cancelled'
-            && (existing().totalSold - incoming().totalSold) == get(bookingPath(incoming().lastBookingId)).data.quantity
           )
           // Action 4: Organizer deletes a confirmed booking record and restores event totalSold atomically
           || (
@@ -371,11 +422,7 @@ service cloud.firestore {
               && incoming().soldCount > existing().soldCount
               && !exists(bookingPath(incoming().lastBookingId))
               && existsAfter(bookingPath(incoming().lastBookingId))
-              && getAfter(bookingPath(incoming().lastBookingId)).data.eventId == eventId
-              && getAfter(bookingPath(incoming().lastBookingId)).data.tierId == tierId
-              && getAfter(bookingPath(incoming().lastBookingId)).data.attendeeUid == request.auth.uid
-              && getAfter(bookingPath(incoming().lastBookingId)).data.status == 'confirmed'
-              && (incoming().soldCount - existing().soldCount) == getAfter(bookingPath(incoming().lastBookingId)).data.quantity
+              && isTierReservationCreateValid(eventId, tierId, existing(), incoming(), getAfter(bookingPath(incoming().lastBookingId)).data)
             )
             // Action 3: Atomic booking cancellation (by attendee OR organizer) decrements soldCount
             || (
@@ -384,15 +431,15 @@ service cloud.firestore {
               && incoming().soldCount < existing().soldCount
               && exists(bookingPath(incoming().lastBookingId))
               && existsAfter(bookingPath(incoming().lastBookingId))
-              && get(bookingPath(incoming().lastBookingId)).data.eventId == eventId
-              && get(bookingPath(incoming().lastBookingId)).data.tierId == tierId
-              && (
-                get(bookingPath(incoming().lastBookingId)).data.attendeeUid == request.auth.uid
-                || get(eventPath(eventId)).data.organizerId == request.auth.uid
+              && isTierCancelUpdateValid(
+                eventId,
+                tierId,
+                get(eventPath(eventId)).data,
+                existing(),
+                incoming(),
+                get(bookingPath(incoming().lastBookingId)).data,
+                getAfter(bookingPath(incoming().lastBookingId)).data
               )
-              && get(bookingPath(incoming().lastBookingId)).data.status == 'confirmed'
-              && getAfter(bookingPath(incoming().lastBookingId)).data.status == 'cancelled'
-              && (existing().soldCount - incoming().soldCount) == get(bookingPath(incoming().lastBookingId)).data.quantity
             )
             // Action 4: Organizer deletes a confirmed booking record and restores tier soldCount atomically
             || (
@@ -441,20 +488,15 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && isBookingMathValid(incoming())
         && exists(eventPath(incoming().eventId))
-        && get(eventPath(incoming().eventId)).data.status == 'published'
-        && get(eventPath(incoming().eventId)).data.organizerId == incoming().organizerId
-        && get(eventPath(incoming().eventId)).data.title == incoming().eventTitle
-        && get(eventPath(incoming().eventId)).data.venue == incoming().eventVenue
-        && get(eventPath(incoming().eventId)).data.city == incoming().eventCity
-        && get(eventPath(incoming().eventId)).data.startAt == incoming().eventStartAt
         && exists(tierPath(incoming().eventId, incoming().tierId))
-        && get(tierPath(incoming().eventId, incoming().tierId)).data.name == incoming().tierName
-        && get(tierPath(incoming().eventId, incoming().tierId)).data.price == incoming().unitPrice
-        && incoming().quantity <= get(tierPath(incoming().eventId, incoming().tierId)).data.maxPerOrder
-        && getAfter(eventPath(incoming().eventId)).data.lastBookingId == bookingId
-        && getAfter(eventPath(incoming().eventId)).data.totalSold == get(eventPath(incoming().eventId)).data.totalSold + incoming().quantity
-        && getAfter(tierPath(incoming().eventId, incoming().tierId)).data.lastBookingId == bookingId
-        && getAfter(tierPath(incoming().eventId, incoming().tierId)).data.soldCount == get(tierPath(incoming().eventId, incoming().tierId)).data.soldCount + incoming().quantity;
+        && isBookingCreateRefsValid(
+          incoming(),
+          bookingId,
+          get(eventPath(incoming().eventId)).data,
+          get(tierPath(incoming().eventId, incoming().tierId)).data,
+          getAfter(eventPath(incoming().eventId)).data,
+          getAfter(tierPath(incoming().eventId, incoming().tierId)).data
+        );
       allow update: if isVerified()
         && isValidId(bookingId)
         && isValidBooking(incoming())
@@ -480,10 +522,14 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'refundStatus', 'refundAmount', 'cancelledBy', 'updatedAt'])
             && exists(eventPath(existing().eventId))
             && exists(tierPath(existing().eventId, existing().tierId))
-            && getAfter(eventPath(existing().eventId)).data.lastBookingId == bookingId
-            && getAfter(eventPath(existing().eventId)).data.totalSold == get(eventPath(existing().eventId)).data.totalSold - existing().quantity
-            && getAfter(tierPath(existing().eventId, existing().tierId)).data.lastBookingId == bookingId
-            && getAfter(tierPath(existing().eventId, existing().tierId)).data.soldCount == get(tierPath(existing().eventId, existing().tierId)).data.soldCount - existing().quantity
+            && isBookingRestoreRefsValid(
+              bookingId,
+              existing().quantity,
+              get(eventPath(existing().eventId)).data,
+              get(tierPath(existing().eventId, existing().tierId)).data,
+              getAfter(eventPath(existing().eventId)).data,
+              getAfter(tierPath(existing().eventId, existing().tierId)).data
+            )
           )
           // Action 2: Event organizer checks in confirmed attendee
           || (
@@ -505,10 +551,14 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'refundStatus', 'refundAmount', 'refundedAt', 'cancelledBy', 'updatedAt'])
             && exists(eventPath(existing().eventId))
             && exists(tierPath(existing().eventId, existing().tierId))
-            && getAfter(eventPath(existing().eventId)).data.lastBookingId == bookingId
-            && getAfter(eventPath(existing().eventId)).data.totalSold == get(eventPath(existing().eventId)).data.totalSold - existing().quantity
-            && getAfter(tierPath(existing().eventId, existing().tierId)).data.lastBookingId == bookingId
-            && getAfter(tierPath(existing().eventId, existing().tierId)).data.soldCount == get(tierPath(existing().eventId, existing().tierId)).data.soldCount - existing().quantity
+            && isBookingRestoreRefsValid(
+              bookingId,
+              existing().quantity,
+              get(eventPath(existing().eventId)).data,
+              get(tierPath(existing().eventId, existing().tierId)).data,
+              getAfter(eventPath(existing().eventId)).data,
+              getAfter(tierPath(existing().eventId, existing().tierId)).data
+            )
           )
           // Action 4: Event organizer approves & completes refund for a cancelled reservation (one-time transition)
           || (
@@ -539,10 +589,14 @@ service cloud.firestore {
             existing().status == 'confirmed'
             && exists(eventPath(existing().eventId))
             && exists(tierPath(existing().eventId, existing().tierId))
-            && getAfter(eventPath(existing().eventId)).data.lastBookingId == bookingId
-            && getAfter(eventPath(existing().eventId)).data.totalSold == get(eventPath(existing().eventId)).data.totalSold - existing().quantity
-            && getAfter(tierPath(existing().eventId, existing().tierId)).data.lastBookingId == bookingId
-            && getAfter(tierPath(existing().eventId, existing().tierId)).data.soldCount == get(tierPath(existing().eventId, existing().tierId)).data.soldCount - existing().quantity
+            && isBookingRestoreRefsValid(
+              bookingId,
+              existing().quantity,
+              get(eventPath(existing().eventId)).data,
+              get(tierPath(existing().eventId, existing().tierId)).data,
+              getAfter(eventPath(existing().eventId)).data,
+              getAfter(tierPath(existing().eventId, existing().tierId)).data
+            )
           )
         );
     }
