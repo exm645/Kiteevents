@@ -5,9 +5,23 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
-  const rawBase = process.env.GITHUB_PAGES_BASE?.trim();
-  const base = rawBase ? `${rawBase.replace(/\/+$/, '')}/` : '/';
+export default defineConfig(({ command }) => {
+  const cliBaseArg = process.argv.find((arg) => arg.startsWith('--base='));
+  const cliBase = cliBaseArg ? cliBaseArg.slice('--base='.length).trim() : '';
+  const rawBase = cliBase || process.env.GITHUB_PAGES_BASE?.trim() || '';
+
+  const isRelativeBase = rawBase === '.' || rawBase === './';
+  const base = isRelativeBase
+    ? './'
+    : rawBase
+      ? `/${rawBase.replace(/^\/+|\/+$/g, '')}/`
+      : '/';
+
+  // For dev server keep '/' so localhost HMR & SW work at root; for builds,
+  // use relative './' or exact subpath so installed PWAs never jump to root 404 on GitHub Pages.
+  const manifestStartUrl = command === 'build' ? (isRelativeBase ? './' : base) : '/';
+  const manifestScope = command === 'build' ? (isRelativeBase ? './' : base) : '/';
+  const navigateFallback = 'index.html';
 
   return {
     base,
@@ -25,7 +39,7 @@ export default defineConfig(() => {
           'pwa-maskable-512x512.png',
         ],
         manifest: {
-          id: base,
+          id: manifestStartUrl,
           name: 'JASHNIKA EVENTS',
           short_name: 'Jashnika',
           description:
@@ -34,8 +48,8 @@ export default defineConfig(() => {
           background_color: '#0B0B0D',
           display: 'standalone',
           orientation: 'portrait-primary',
-          start_url: base,
-          scope: base,
+          start_url: manifestStartUrl,
+          scope: manifestScope,
           icons: [
             {
               src: 'pwa-192x192.png',
@@ -61,7 +75,7 @@ export default defineConfig(() => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/node_modules/**/*', 'src/assets/**/*'],
-          navigateFallback: 'index.html',
+          navigateFallback,
           navigateFallbackDenylist: [/^\/api/],
           runtimeCaching: [
             {
