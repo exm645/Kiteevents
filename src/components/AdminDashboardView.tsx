@@ -549,13 +549,20 @@ export function AdminDashboardView({
     [busyActionKey, notify]
   );
 
+  // UI display & accidental-action guard only — real Admin/Owner authority is
+  // enforced strictly by Firebase Auth custom claims and firestore.rules.
+  const isProtectedAdminRow = (target: UserProfileRecord) =>
+    target.uid === user.uid ||
+    target.role === 'admin' ||
+    (target.email || '').trim().toLowerCase() === SUPPORT_EMAIL.toLowerCase();
+
   const handleToggleUserStatus = async (u: UserProfileRecord) => {
     if (u.uid === user.uid) {
       notify('You cannot deactivate your own active Admin account.', 'error');
       return;
     }
-    if (u.role === 'admin') {
-      notify('Admin accounts cannot be deactivated from the customer table.', 'error');
+    if (isProtectedAdminRow(u)) {
+      notify('Admin/Owner accounts cannot be deactivated from the customer table.', 'error');
       return;
     }
     const next = u.accountStatus === 'deactivated' ? 'active' : 'deactivated';
@@ -579,8 +586,8 @@ export function AdminDashboardView({
       notify('Safety block: You cannot delete your own active Admin account.', 'error');
       return;
     }
-    if (target.role === 'admin') {
-      notify('Safety block: Admin accounts cannot be deleted from this panel.', 'error');
+    if (isProtectedAdminRow(target)) {
+      notify('Safety block: Admin/Owner accounts cannot be deleted from this panel.', 'error');
       return;
     }
     if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
@@ -1151,6 +1158,9 @@ export function AdminDashboardView({
         <div className="space-y-6">
           <div className="space-y-3">
             <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">Registered Users ({users.length})</h2>
+            <p className="text-[11px] text-[#B8A9C7]">
+              Badges show your verified session (<span className="text-[#F3BF48]">YOU · ADMIN</span>), founder/owner record, active <span className="font-mono">/staff</span> entries, and customer profiles. True Admin/Owner authority is enforced strictly by Firebase Auth custom claims — not Firestore <span className="font-mono">/users</span> docs.
+            </p>
             <div className="overflow-x-auto border border-[#F6F1F8]/12">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#14091E] text-[#F3BF48] font-mono uppercase text-[10px]">
@@ -1165,15 +1175,15 @@ export function AdminDashboardView({
                 <tbody className="divide-y divide-[#F6F1F8]/10 bg-[#281035]/70">
                   {users.map((u) => {
                     const isSelf = u.uid === user.uid;
-                    const isAdminRow = u.role === 'admin';
+                    const isAdminRow = isProtectedAdminRow(u);
                     const staffEntry = staffList.find((s) => s.uid === u.uid);
                     const hasQrScan = Boolean(staffEntry && staffEntry.active && staffEntry.permissions.includes('checkin.manage'));
                     return (
                       <tr key={u.uid}>
                         <td className="p-3 text-[#F6F1F8] font-medium">
                           {u.displayName}
-                          {isSelf && <span className="ml-1.5 font-mono text-[9px] text-[#F3BF48]">(YOU)</span>}
-                          {isAdminRow && !isSelf && <span className="ml-1.5 font-mono text-[9px] text-[#F3BF48]">(ADMIN)</span>}
+                          {isSelf && <span className="ml-1.5 font-mono text-[9px] text-[#F3BF48]">(YOU · ADMIN)</span>}
+                          {isAdminRow && !isSelf && <span className="ml-1.5 font-mono text-[9px] text-[#F3BF48]">(OWNER / ADMIN)</span>}
                           {!isAdminRow && staffEntry && staffEntry.active && (
                             <span className="ml-1.5 font-mono text-[9px] text-[#4CC38A]">(STAFF)</span>
                           )}

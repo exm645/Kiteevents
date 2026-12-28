@@ -161,6 +161,9 @@ test('regression guards: strict single-role isolation and no silent staff permis
   const adminSrc = fs.readFileSync('src/components/AdminDashboardView.tsx', 'utf8');
   assert.ok(adminSrc.includes("setStaffTitle('Event Staff');"));
   assert.ok(adminSrc.includes('setStaffPerms([]);'));
+  assert.ok(adminSrc.includes('isProtectedAdminRow'));
+  assert.ok(adminSrc.includes('(YOU · ADMIN)'));
+  assert.ok(adminSrc.includes('(OWNER / ADMIN)'));
 });
 
 test('regression guards: cancel, refund, and delete rules stay split, null-safe, and clearly diagnosed', () => {
