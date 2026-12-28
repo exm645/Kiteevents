@@ -195,38 +195,54 @@ export function ProgramView({
           {/* Minimal Auspicious Invocation — Centered above hero */}
           <div
             className="flex items-center justify-center gap-3 sm:gap-4 mb-6 md:mb-8 jashnika-shiva-invocation"
-            aria-label="ॐ नमः शिवाय"
+            aria-label="ॐ नमः शिवाय — शिव सदा सहायते"
           >
             <span
-              className="h-px w-10 sm:w-20 bg-gradient-to-r from-transparent to-[#E9B95C]/55 shrink-0"
+              className="h-px w-8 sm:w-20 bg-gradient-to-r from-transparent to-[#E9B95C]/60 shrink-0 jashnika-shiva-line-left"
               aria-hidden="true"
             />
-            <div className="inline-flex items-center gap-2.5 sm:gap-3 pl-1.5 pr-4 sm:pr-5 py-1.5 rounded-full bg-[#0B0A09]/70 border border-[#E9B95C]/25 backdrop-blur-sm shadow-[0_8px_28px_rgba(0,0,0,0.38)]">
-              <div className="relative w-10 h-10 sm:w-11 sm:h-11 shrink-0">
+            <div className="jashnika-shiva-pill inline-flex items-center gap-3 sm:gap-3.5 pl-2 pr-5 sm:pr-6 py-1.5 rounded-full bg-[#0B0A09]/78 border border-[#E9B95C]/28 backdrop-blur-md">
+              <div className="relative w-11 h-11 sm:w-[50px] sm:h-[50px] shrink-0">
                 <span
-                  className="absolute -inset-1.5 rounded-full bg-[radial-gradient(circle,rgba(233,185,92,0.44)_0%,rgba(233,185,92,0)_72%)] pointer-events-none jashnika-shiva-halo"
+                  className="absolute -inset-2 rounded-full bg-[radial-gradient(circle,rgba(233,185,92,0.46)_0%,rgba(233,185,92,0)_72%)] pointer-events-none jashnika-shiva-halo"
                   aria-hidden="true"
                 />
-                <div className="relative w-full h-full rounded-full overflow-hidden ring-1 ring-[#E9B95C]/65 bg-[#0B0A09] shadow-[0_0_16px_rgba(233,185,92,0.26)] jashnika-shiva-medallion">
-                  <img
-                    src={shivaEmblem}
-                    alt="Lord Shiva icon"
-                    width={44}
-                    height={44}
-                    decoding="async"
-                    className="w-full h-full object-cover object-center scale-[1.04] brightness-110"
+                <div className="relative w-full h-full rounded-full p-[1.5px] shadow-[0_0_16px_rgba(233,185,92,0.26)] jashnika-shiva-medallion">
+                  <span
+                    className="absolute inset-0 rounded-full pointer-events-none jashnika-shiva-orbit"
+                    aria-hidden="true"
                   />
+                  <div className="relative w-full h-full rounded-full overflow-hidden bg-[#0B0A09]">
+                    <img
+                      src={shivaEmblem}
+                      alt="Lord Shiva icon"
+                      width={50}
+                      height={50}
+                      decoding="async"
+                      className="w-full h-full object-cover object-center brightness-110 jashnika-shiva-photo"
+                    />
+                  </div>
                 </div>
               </div>
-              <span
-                lang="hi"
-                className="font-devanagari text-[15px] sm:text-[17px] font-medium tracking-[0.06em] leading-[1.65] py-1 -my-1 jashnika-mantra-shimmer whitespace-nowrap"
-              >
-                ॐ नमः शिवाय
-              </span>
+              <div lang="hi" className="relative z-[1] flex flex-col items-start justify-center">
+                <span className="jashnika-shiva-text-primary inline-block">
+                  <span className="font-devanagari text-[15px] sm:text-[16.5px] font-semibold tracking-[0.06em] leading-[1.65] py-1 -my-1 block jashnika-mantra-shimmer whitespace-nowrap">
+                    ॐ नमः शिवाय
+                  </span>
+                </span>
+                <span
+                  className="h-px w-full bg-gradient-to-r from-[#E9B95C]/50 via-[#FFF0BC]/30 to-transparent my-0.5 jashnika-divider-breathe"
+                  aria-hidden="true"
+                />
+                <span className="jashnika-shiva-text-secondary inline-block">
+                  <span className="font-devanagari text-[11px] sm:text-[12px] font-medium tracking-[0.08em] leading-[1.65] py-1 -my-1 block jashnika-submantra-shimmer whitespace-nowrap">
+                    शिव सदा सहायते
+                  </span>
+                </span>
+              </div>
             </div>
             <span
-              className="h-px w-10 sm:w-20 bg-gradient-to-l from-transparent to-[#E9B95C]/55 shrink-0"
+              className="h-px w-8 sm:w-20 bg-gradient-to-l from-transparent to-[#E9B95C]/60 shrink-0 jashnika-shiva-line-right"
               aria-hidden="true"
             />
           </div>
