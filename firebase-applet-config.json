@@ -1,12 +1,12 @@
 {
-  "projectId": "vancg-41070",
-  "appId": "1:334119705844:web:a7288fdb23c800ee8b92a1",
-  "apiKey": "AIzaSyCqYiPTKh9xL16FCLy4qeux0ilGGz1k3GQ",
-  "authDomain": "vancg-41070.firebaseapp.com",
-  "firestoreDatabaseId": "(default)",
-  "storageBucket": "vancg-41070.firebasestorage.app",
-  "messagingSenderId": "334119705844",
-  "measurementId": "G-S1N8ZT59GN",
-  "oAuthClientId": "",
+  "projectId": "halogen-return-14flp",
+  "appId": "1:921328036268:web:bfdc460da25b844a40f209",
+  "apiKey": "AIzaSyAWdkVndB4GFcCfE9rMyqIwPeNUJhxJ5mo",
+  "authDomain": "halogen-return-14flp.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-7aa7c35a-80d2-4cc0-a678-6b19f040cd05",
+  "storageBucket": "halogen-return-14flp.firebasestorage.app",
+  "messagingSenderId": "921328036268",
+  "measurementId": "",
+  "oAuthClientId": "921328036268-o1e1v3c77o6cm3l7i7o21c0q1ls1v7ma.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }
