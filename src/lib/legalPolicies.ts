@@ -1,5 +1,5 @@
 import type { PolicyDocument } from '../types';
-import { BRAND_NAME, CEO_NAME, DEFAULT_CITY, FOUNDER_NAME, SITE_URL, SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY } from './domain';
+import { BRAND_NAME, DEFAULT_CITY, FOUNDERS_NAMES, SITE_URL, SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY } from './domain';
 
 export const POLICY_EFFECTIVE_DATE = '2026-12-27';
 export const POLICY_DEFAULT_VERSION = '1.0';
@@ -19,7 +19,7 @@ export const LEGAL_POLICIES: PolicyDocument[] = [
       {
         heading: '1. Platform Operator & Scope',
         paragraphs: [
-          `This website (${SITE_URL}) is operated by ${BRAND_NAME}, Jaipur, Rajasthan, India (Founder: ${FOUNDER_NAME}; CEO: ${CEO_NAME}). These Terms & Conditions apply to all visitors, customers, staff members, exhibitors, sponsors, and partners accessing or using the platform.`,
+          `This website (${SITE_URL}) is operated by ${BRAND_NAME}, Jaipur, Rajasthan, India (Founders: ${FOUNDERS_NAMES}). These Terms & Conditions apply to all visitors, customers, staff members, exhibitors, sponsors, and partners accessing or using the platform.`,
           'Draft Notice: These terms are structured starter drafts aligned with Indian central and Rajasthan operational practices. Formal review by qualified Indian legal counsel is required before activating live commercial ticket sales.',
         ],
       },
@@ -258,7 +258,7 @@ export const LEGAL_POLICIES: PolicyDocument[] = [
       {
         heading: '1. Grievance Officer Contact Details',
         paragraphs: [
-          `Grievance / Nodal Desk: ${BRAND_NAME} (${FOUNDER_NAME} / ${CEO_NAME})`,
+          `Grievance / Nodal Desk: ${BRAND_NAME} (${FOUNDERS_NAMES})`,
           `Email: ${SUPPORT_EMAIL} · Phone/WhatsApp: ${SUPPORT_PHONE_DISPLAY} · Location: ${DEFAULT_CITY}.`,
           'Note: Before high-volume commercial ticketing launches, appoint and publish a formally designated Grievance Officer name and street address as required by applicable Indian rules.',
         ],

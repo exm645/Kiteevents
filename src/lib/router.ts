@@ -114,7 +114,7 @@ export function applyRouteSeo(route: AppRoute, eventTitle?: string): void {
 
   if (route.view === 'about') {
     title = `About Us | ${BRAND_NAME}`;
-    description = `Learn about ${BRAND_NAME} in Jaipur — Founder Narendra Singh Kajla and CEO Sourabh Singh Chouhan.`;
+    description = `Learn about ${BRAND_NAME} in Jaipur — Founders Narendra Singh Kajla & Sourabh Singh Chouhan.`;
   } else if (route.view === 'detail') {
     title = eventTitle ? `${eventTitle} | ${BRAND_NAME}` : `Event Details | ${BRAND_NAME}`;
     description = eventTitle

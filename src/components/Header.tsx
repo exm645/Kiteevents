@@ -3,7 +3,6 @@ import { Menu, X, LogOut, ShieldCheck, UserCog } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { BRAND_NAME, BRAND_TAGLINE } from '../lib/domain';
 import type { AccountRole } from '../types';
-import { PWAInstallButton } from './PWAInstallButton';
 
 export type AppView =
   | 'program'
@@ -114,9 +113,8 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: Install App + Role-aware auth controls */}
+        {/* Zone 3: Role-aware auth controls */}
         <div className="hidden lg:flex items-center gap-2 shrink-0">
-          <PWAInstallButton variant="header" />
           {user ? (
             <button
               type="button"
@@ -136,7 +134,7 @@ export function Header({
               disabled={signingIn}
               className="jashnika-btn-magenta bg-[#E00087] text-white px-4 py-2 text-xs font-semibold tracking-[0.05em] hover:bg-[#F51D9E] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {signingIn ? 'Signing In…' : 'Login / Account'}
+              {signingIn ? 'Signing In…' : 'Sign In'}
             </button>
           )}
         </div>
@@ -188,7 +186,6 @@ export function Header({
             </div>
           )}
           <div className="pt-3 flex flex-col gap-2.5">
-            <PWAInstallButton variant="drawer" onAfterAction={() => setMobileOpen(false)} />
             {user ? (
               <button
                 type="button"
@@ -208,7 +205,7 @@ export function Header({
                 disabled={signingIn}
                 className="w-full bg-[#E00087] text-white py-2.5 text-sm font-semibold hover:bg-[#F51D9E] transition-colors cursor-pointer"
               >
-                {signingIn ? 'Signing In…' : 'Customer Login'}
+                {signingIn ? 'Signing In…' : 'Sign In'}
               </button>
             )}
           </div>

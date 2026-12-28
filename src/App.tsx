@@ -5,17 +5,15 @@ import { ToastProvider, useToast } from './contexts/ToastContext';
 import { Header, type AppView } from './components/Header';
 import { ProgramView } from './components/ProgramView';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { PWAInstallButton } from './components/PWAInstallButton';
 import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { buildPreviewEvents } from './lib/seedData';
 import {
   BRAND_NAME,
   BRAND_TAGLINE,
-  CEO_NAME,
   CONSOLIDATED_CONSENT_STATEMENT,
   DEFAULT_CITY,
   DEFAULT_ORGANIZER_NAME,
-  FOUNDER_NAME,
+  FOUNDERS_NAMES,
   KITE_FESTIVAL_ID,
   SUPPORT_EMAIL,
   SUPPORT_PHONE_DISPLAY,
@@ -23,6 +21,8 @@ import {
   isEventTba,
   type CheckoutConsentState,
 } from './lib/domain';
+import { CUSTOM_FAQ_DOC_SLUG, parseFaqsFromPolicyDoc } from './lib/faqs';
+import { createClientRateLimiter, safeJsonParse } from './lib/security';
 import { LEGAL_POLICIES, mergePolicyWithOverride } from './lib/legalPolicies';
 import { resolvePaymentGateway } from './lib/payments';
 import {
@@ -105,12 +105,13 @@ const DigitalPassModal = lazy(() =>
 );
 
 const CATALOG_CACHE_KEY = 'jashnika_catalog_cache_v1';
+const queryRateLimiter = createClientRateLimiter(3, 60_000);
 
 function readCachedCatalog(): EventRecord[] {
   try {
     const raw = localStorage.getItem(CATALOG_CACHE_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as { ts?: number; items?: EventRecord[] };
+    const parsed = safeJsonParse<{ ts?: number; items?: EventRecord[] }>(raw, {});
     if (!parsed.ts || !Array.isArray(parsed.items)) return [];
     if (Date.now() - parsed.ts > 24 * 60 * 60 * 1000) return [];
     return parsed.items;
@@ -216,6 +217,10 @@ function JashnikaApp() {
 
   const [siteConfig, setSiteConfig] = useState<SiteConfigRecord | null>(null);
   const [policyOverrides, setPolicyOverrides] = useState<Record<string, Partial<PolicyDocument>>>({});
+  const liveFaqs = useMemo(
+    () => parseFaqsFromPolicyDoc(policyOverrides[CUSTOM_FAQ_DOC_SLUG]),
+    [policyOverrides]
+  );
 
   const syncHash = useCallback((path: string, anchor?: string, replace = false) => {
     if (typeof window === 'undefined') return;
@@ -713,9 +718,9 @@ function JashnikaApp() {
   );
 
   const handleAdminCancelRefund = useCallback(
-    async (booking: BookingRecord) => {
+    async (booking: BookingRecord, refundNote?: string) => {
       if (!user) return;
-      await cancelBookingTransaction(booking, 'organizer');
+      await cancelBookingTransaction(booking, 'organizer', refundNote);
       notify(`Pass ${booking.bookingCode} cancelled and refunded.`, 'info');
       await Promise.all([loadAdminData(true), loadCatalog(true)]);
     },
@@ -723,9 +728,9 @@ function JashnikaApp() {
   );
 
   const handleIssueRefund = useCallback(
-    async (booking: BookingRecord) => {
+    async (booking: BookingRecord, refundNote?: string) => {
       if (!user) return;
-      await issueBookingRefund(booking);
+      await issueBookingRefund(booking, refundNote);
       notify(`Refund marked completed for ${booking.bookingCode}.`, 'success');
       await loadAdminData(true);
     },
@@ -734,6 +739,11 @@ function JashnikaApp() {
 
   const handleSubmitQuery = useCallback(
     async (draft: QueryDraftInput) => {
+      const rate = queryRateLimiter.tryConsume();
+      if (!rate.allowed) {
+        const secs = Math.max(1, Math.ceil(rate.retryAfterMs / 1000));
+        throw new Error(`Too many enquiries sent quickly. Please wait ${secs} seconds and try again.`);
+      }
       const emailMatchesUser = Boolean(
         user?.email && draft.email.trim().toLowerCase() === user.email.toLowerCase()
       );
@@ -933,10 +943,12 @@ function JashnikaApp() {
           {activeView === 'program' && (
             <ProgramView
               events={visibleEvents}
+              faqs={liveFaqs}
               loading={catalogLoading}
               isPreviewCatalog={isPreviewCatalog}
               isAuthenticated={Boolean(user)}
               isStaff={isAdmin || isStaff}
+              canScanQr={isAdmin || hasPermission('checkin.manage')}
               signingIn={signingIn}
               filters={filters}
               onFiltersChange={setFilters}
@@ -1092,6 +1104,8 @@ function JashnikaApp() {
                   user={user}
                   userProfile={userProfile}
                   bookings={myBookings}
+                  events={visibleEvents}
+                  faqs={liveFaqs}
                   loading={myBookingsLoading}
                   highlightedBooking={recentlyBookedPass}
                   onDismissHighlight={() => setRecentlyBookedPass(null)}
@@ -1249,7 +1263,7 @@ function JashnikaApp() {
                   {siteConfig?.brandTagline || BRAND_TAGLINE}
                 </p>
                 <p className="text-xs text-[#B8A9C7] mt-1.5">
-                  Founder: {FOUNDER_NAME} · CEO: {CEO_NAME} · {siteConfig?.officeAddress || DEFAULT_CITY}
+                  Founders: {FOUNDERS_NAMES} · {siteConfig?.officeAddress || DEFAULT_CITY}
                 </p>
                 <p className="text-xs text-[#B8A9C7] mt-1 flex flex-wrap gap-x-3 gap-y-1">
                   <a href={`tel:${SUPPORT_PHONE_E164}`} className="hover:text-[#F3BF48] transition-colors font-mono">
@@ -1267,10 +1281,11 @@ function JashnikaApp() {
               <button type="button" onClick={() => handleNavigate('about')} className="hover:text-[#F6F1F8] cursor-pointer">About Us</button>
               <button type="button" onClick={() => handleNavigate('partners')} className="hover:text-[#F6F1F8] cursor-pointer">Partners</button>
               <button type="button" onClick={() => handleNavigate('program', 'venue-query')} className="hover:text-[#F6F1F8] cursor-pointer">Contact</button>
-              <button type="button" onClick={() => handleNavigate(user ? 'customer_dashboard' : 'customer_login')} className="hover:text-[#F6F1F8] cursor-pointer">Customer Portal</button>
+              <button type="button" onClick={() => handleNavigate(user ? 'customer_dashboard' : 'customer_login')} className="hover:text-[#F6F1F8] cursor-pointer">
+                {user ? 'My Passes' : 'Sign In'}
+              </button>
               <button type="button" onClick={() => handleNavigate(isStaff || isAdmin ? 'staff_dashboard' : 'staff_login')} className="hover:text-[#F6F1F8] cursor-pointer">Staff Login</button>
               <button type="button" onClick={() => handleNavigate(isAdmin ? 'admin_dashboard' : 'admin_login')} className="hover:text-[#F3BF48] text-[#F3BF48] cursor-pointer">Admin Portal</button>
-              <PWAInstallButton variant="footer" />
             </div>
           </div>
 
@@ -1304,11 +1319,20 @@ function JashnikaApp() {
             </div>
           }
         >
-          <DigitalPassModal
-            booking={activePass}
-            onClose={() => setActivePass(null)}
-            onCancel={activePass.attendeeUid === user?.uid ? handleCancelBooking : undefined}
-          />
+          {(() => {
+            const matchedEvent =
+              visibleEvents.find((e) => e.id === activePass.eventId) ??
+              adminEvents.find((e) => e.id === activePass.eventId);
+            return (
+              <DigitalPassModal
+                booking={activePass}
+                eventStatus={matchedEvent?.status}
+                eventStatusNote={matchedEvent?.statusNote}
+                onClose={() => setActivePass(null)}
+                onCancel={activePass.attendeeUid === user?.uid ? handleCancelBooking : undefined}
+              />
+            );
+          })()}
         </Suspense>
       )}
     </div>

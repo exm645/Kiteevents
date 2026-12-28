@@ -712,6 +712,12 @@ service cloud.firestore {
             && changed.hasOnly(['refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'updatedAt'])
             && (isAdmin() || ex.organizerId == request.auth.uid || isStaffWithPerm('refunds.process'))
           )
+          // Action 8: Admin / owner / refunds.process staff posts refund or reschedule note on any booking
+          || (
+            'refundNote' in changed
+            && changed.hasOnly(['refundNote', 'updatedAt'])
+            && (isAdmin() || ex.organizerId == request.auth.uid || isStaffWithPerm('refunds.process'))
+          )
         );
     }
 

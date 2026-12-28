@@ -309,7 +309,6 @@ export function JaipurVenueMap({
               gestureHandling="cooperative"
               streetViewControl={false}
               mapTypeControl={false}
-              internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
               className="w-full h-full"
             >
               <JaipurPlaceLayer

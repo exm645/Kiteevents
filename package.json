@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "bun test src/lib/domain.test.ts && bun test src/lib/eventSelectors.test.ts"
+    "test": "bun test src/lib/domain.test.ts && bun test src/lib/eventSelectors.test.ts && bun test src/lib/upgrades.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

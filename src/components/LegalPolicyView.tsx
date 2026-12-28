@@ -2,9 +2,8 @@ import { useMemo, useState } from 'react';
 import { ArrowLeft, Calendar, FileText, Mail, Phone, Search, ShieldAlert } from 'lucide-react';
 import {
   BRAND_NAME,
-  CEO_NAME,
   DEFAULT_CITY,
-  FOUNDER_NAME,
+  FOUNDERS_NAMES,
   SUPPORT_EMAIL,
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_E164,
@@ -215,7 +214,7 @@ export function LegalPolicyView({ slug, overrides = {}, onBack, onSwitchPolicy }
                 {BRAND_NAME} · {DEFAULT_CITY}
               </p>
               <p>
-                Founder: {FOUNDER_NAME} · CEO: {CEO_NAME}
+                Founders: {FOUNDERS_NAMES}
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
