@@ -650,30 +650,30 @@ service cloud.firestore {
         && 'checkedInSlots' in inc
         && 'checkedInSlots' in changed
         && changed.hasOnly(['checkedInSlots', 'status', 'checkedInAt', 'updatedAt'])
+        && canCheckInBooking(ex)
         && isValidCheckedInSlots(next, ex.quantity)
         && next.size() > prev.size()
         && (prev.size() == 0 || next.hasAll(prev))
         && (
           (next.size() == ex.quantity && inc.status == 'checked_in' && inc.checkedInAt == request.time)
           || (next.size() < ex.quantity && inc.status == 'confirmed' && inc.checkedInAt == ex.checkedInAt)
-        )
-        && canCheckInBooking(ex);
+        );
     }
 
     function isValidSlotUndo(ex, inc, changed) {
       let prev = ex.get('checkedInSlots', []);
       let next = inc.get('checkedInSlots', []);
       return ex.status in ['confirmed', 'checked_in']
-        && inc.status == 'confirmed'
-        && inc.checkedInAt == null
+        && prev.size() > 0
         && 'checkedInSlots' in inc
         && 'checkedInSlots' in changed
         && changed.hasOnly(['checkedInSlots', 'status', 'checkedInAt', 'updatedAt'])
-        && prev.size() > 0
-        && next.size() < prev.size()
+        && canCheckInBooking(ex)
         && isValidCheckedInSlots(next, ex.quantity)
+        && next.size() < prev.size()
         && (next.size() == 0 || prev.hasAll(next))
-        && canCheckInBooking(ex);
+        && inc.status == 'confirmed'
+        && inc.checkedInAt == null;
     }
 
     function isValidBookingCancelRefund(bookingId, ex, inc) {
@@ -687,35 +687,35 @@ service cloud.firestore {
             ex.status == 'confirmed'
             && inc.status == 'cancelled'
             && inc.refundStatus == 'refunded'
-            && inc.cancelledBy in ['organizer', 'admin']
-            && changed.hasOnly(['status', 'refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'cancelledBy', 'updatedAt'])
             && inc.refundAmount == ex.totalAmount
             && inc.refundedAt == request.time
+            && inc.cancelledBy in ['organizer', 'admin']
+            && changed.hasOnly(['status', 'refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'cancelledBy', 'updatedAt'])
             && canProcessRefundForBooking(ex)
             && (isAdmin() || isBookingCancelRestoreValid(bookingId, ex))
           )
           // Action 4: Admin / active organizer / refunds.process staff marks refund completed
           || (
             ex.status == 'cancelled'
+            && (!('refundStatus' in ex) || ex.refundStatus == null || ex.refundStatus == '' || ex.refundStatus in ['none', 'requested'])
             && inc.status == 'cancelled'
             && inc.refundStatus == 'refunded'
-            && changed.hasOnly(['refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'updatedAt'])
-            && (!('refundStatus' in ex) || ex.refundStatus == null || ex.refundStatus == '' || ex.refundStatus in ['none', 'requested'])
             && inc.refundAmount == ex.totalAmount
             && inc.refundedAt == request.time
+            && changed.hasOnly(['refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'updatedAt'])
             && canProcessRefundForBooking(ex)
           )
           // Action 1: Attendee cancels upcoming reservation & requests refund (blocked if any slot already checked in)
           || (
             ex.status == 'confirmed'
-            && inc.status == 'cancelled'
-            && inc.refundStatus == 'requested'
-            && inc.cancelledBy == 'attendee'
             && ex.attendeeUid == request.auth.uid
-            && changed.hasOnly(['status', 'refundStatus', 'refundAmount', 'cancelledBy', 'updatedAt'])
-            && inc.refundAmount == ex.totalAmount
+            && inc.status == 'cancelled'
             && (!('checkedInSlots' in ex) || ex.checkedInSlots == null || ex.checkedInSlots.size() == 0)
             && isNotDeactivated()
+            && inc.refundStatus == 'requested'
+            && inc.refundAmount == ex.totalAmount
+            && inc.cancelledBy == 'attendee'
+            && changed.hasOnly(['status', 'refundStatus', 'refundAmount', 'cancelledBy', 'updatedAt'])
             && isBookingCancelRestoreValid(bookingId, ex)
           )
         );
@@ -730,8 +730,8 @@ service cloud.firestore {
           (
             ex.status == 'confirmed'
             && inc.status == 'checked_in'
-            && changed.hasOnly(['status', 'checkedInAt', 'updatedAt'])
             && inc.checkedInAt == request.time
+            && changed.hasOnly(['status', 'checkedInAt', 'updatedAt'])
             && canCheckInBooking(ex)
           )
           // Action 6: Atomic per-ticket slot check-in (prevents duplicate slot scans; auto-promotes when all slots checked in)
@@ -742,9 +742,9 @@ service cloud.firestore {
           || (
             ex.status == 'checked_in'
             && inc.status == 'confirmed'
-            && changed.hasOnly(['status', 'checkedInAt', 'checkedInSlots', 'updatedAt'])
             && inc.checkedInAt == null
             && inc.get('checkedInSlots', []).size() == 0
+            && changed.hasOnly(['status', 'checkedInAt', 'checkedInSlots', 'updatedAt'])
             && canCheckInBooking(ex)
           )
           // Action 8: Admin / active organizer / refunds.process staff posts refund or reschedule note on any booking
