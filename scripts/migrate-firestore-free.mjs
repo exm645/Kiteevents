@@ -80,8 +80,12 @@ function getHeaders(projectId) {
   };
 }
 
+function encodeDbSegment(databaseId) {
+  return databaseId === '(default)' ? '(default)' : encodeURIComponent(databaseId);
+}
+
 function baseDocsUrl(projectId, databaseId) {
-  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeDbSegment(databaseId)}/documents`;
 }
 
 function relativeDocPath(fullName) {
@@ -182,7 +186,7 @@ async function importAll({ project, database, in: inputFile, confirm }) {
 
   const headers = getHeaders(project);
   const rootPrefix = `projects/${project}/databases/${database}/documents`;
-  const commitUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/${encodeURIComponent(database)}/documents:commit`;
+  const commitUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(project)}/databases/${encodeDbSegment(database)}/documents:commit`;
 
   // Commit in batches of 400 (Firestore hard limit is 500 writes/commit)
   const chunkSize = 400;
