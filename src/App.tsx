@@ -63,7 +63,6 @@ import {
   updateEventStatus,
 } from './lib/firestoreService';
 import { parseFriendlyError } from './lib/firestoreError';
-import { sendBookingConfirmationEmail } from './lib/emailNotifications';
 import type {
   AccountRole,
   BookingRecord,
@@ -783,7 +782,6 @@ function JashnikaApp() {
         syncHash('/dashboard', undefined, true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         notify(`Pass ${booking.bookingCode} confirmed! Redirected to My Passes.`, 'success');
-        void sendBookingConfirmationEmail(user, booking);
         void Promise.all([loadCatalog(true), loadMyBookings(user.uid)]);
       } finally {
         bookingSubmittingRef.current = false;
