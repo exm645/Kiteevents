@@ -4,6 +4,7 @@ import type { AppView } from './Header';
 
 interface SignInMenuModalProps {
   open: boolean;
+  signingIn?: boolean;
   onClose: () => void;
   onSelect: (view: AppView) => void;
 }
@@ -46,7 +47,7 @@ const PORTAL_OPTIONS: {
   },
 ];
 
-export function SignInMenuModal({ open, onClose, onSelect }: SignInMenuModalProps) {
+export function SignInMenuModal({ open, signingIn = false, onClose, onSelect }: SignInMenuModalProps) {
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -82,7 +83,7 @@ export function SignInMenuModal({ open, onClose, onSelect }: SignInMenuModalProp
               Sign In
             </h2>
             <p className="text-xs text-[#B8ADA0] mt-1">
-              Apna portal chunein aur continue karein.
+              Apna portal chunein — seedha Google Login khul jayega.
             </p>
           </div>
           <button
@@ -100,11 +101,9 @@ export function SignInMenuModal({ open, onClose, onSelect }: SignInMenuModalProp
             <button
               key={id}
               type="button"
-              onClick={() => {
-                onClose();
-                onSelect(target);
-              }}
-              className={`group w-full text-left flex items-center gap-3.5 rounded-xl border border-[#FAF5EE]/12 bg-[#1C1915]/90 px-4 py-3.5 transition-colors cursor-pointer ${accent}`}
+              disabled={signingIn}
+              onClick={() => onSelect(target)}
+              className={`group w-full text-left flex items-center gap-3.5 rounded-xl border border-[#FAF5EE]/12 bg-[#1C1915]/90 px-4 py-3.5 transition-colors disabled:opacity-60 cursor-pointer ${accent}`}
             >
               <span
                 className={`w-10 h-10 rounded-full border flex items-center justify-center shrink-0 ${iconBg}`}
