@@ -42,7 +42,7 @@ import { sanitizeExternalUrl } from '../lib/security';
 import { LEGAL_POLICIES, mergePolicyWithOverride } from '../lib/legalPolicies';
 import { resolvePaymentGateway } from '../lib/payments';
 import { parseFriendlyError } from '../lib/firestoreError';
-import { buildHashUrl, type PolicySlug } from '../lib/router';
+import { buildRouteUrl, type PolicySlug } from '../lib/router';
 import type { EventRecord, PolicyDocument, TicketTier } from '../types';
 
 const INITIAL_CONSENT: CheckoutConsentState = buildConsolidatedConsent(false, false);
@@ -248,7 +248,7 @@ export function EventDetailView({
 
   const renderPolicyAnchor = (slug: string, label: string) => (
     <a
-      href={buildHashUrl(`/policies/${slug}`)}
+      href={buildRouteUrl(`/policies/${slug}`)}
       onClick={(e) => openPolicyLink(slug, e)}
       className="text-[#F3BF48] underline hover:text-[#F8D477] font-medium"
     >

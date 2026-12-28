@@ -6,32 +6,32 @@
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://jashnikaevents.com/#/kite-festival</loc>
+    <loc>https://jashnikaevents.com/kite-festival</loc>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://jashnikaevents.com/#/partners</loc>
+    <loc>https://jashnikaevents.com/partners</loc>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://jashnikaevents.com/#/privacy</loc>
+    <loc>https://jashnikaevents.com/policies/privacy</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://jashnikaevents.com/#/terms</loc>
+    <loc>https://jashnikaevents.com/policies/terms</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://jashnikaevents.com/#/refund-policy</loc>
+    <loc>https://jashnikaevents.com/policies/refund-policy</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
   <url>
-    <loc>https://jashnikaevents.com/#/event-rules</loc>
+    <loc>https://jashnikaevents.com/policies/event-rules</loc>
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>

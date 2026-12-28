@@ -27,8 +27,8 @@ import { LEGAL_POLICIES, mergePolicyWithOverride } from './lib/legalPolicies';
 import { resolvePaymentGateway } from './lib/payments';
 import {
   applyRouteSeo,
-  buildHashUrl,
-  parseHashRoute,
+  buildRouteUrl,
+  parseLocationRoute,
   type AppRoute,
   type PolicySlug,
 } from './lib/router';
@@ -162,10 +162,14 @@ function JashnikaApp() {
   const { notify } = useToast();
 
   const previewBundle = useMemo(() => buildPreviewEvents(), []);
-  const initialRoute = useMemo(
-    () => parseHashRoute(typeof window !== 'undefined' ? window.location.hash : ''),
+  const initialParsed = useMemo(
+    () =>
+      typeof window !== 'undefined'
+        ? parseLocationRoute(window.location.pathname, window.location.hash)
+        : { route: { view: 'program' as const, path: '/' as const }, fromLegacyHash: false },
     []
   );
+  const initialRoute = initialParsed.route;
 
   const [activeView, setActiveView] = useState<AppView>(initialRoute.view);
   const [policySlug, setPolicySlug] = useState<PolicySlug>(
@@ -224,19 +228,31 @@ function JashnikaApp() {
 
   const syncHash = useCallback((path: string, anchor?: string, replace = false) => {
     if (typeof window === 'undefined') return;
-    const nextHash = buildHashUrl(path, anchor);
-    if (window.location.hash !== nextHash) {
+    const nextUrl = buildRouteUrl(path, anchor);
+    const currentUrl = `${window.location.pathname}${window.location.hash}`;
+    if (currentUrl !== nextUrl) {
       if (replace) {
-        window.history.replaceState(null, '', nextHash);
+        window.history.replaceState(null, '', nextUrl);
       } else {
-        window.history.pushState(null, '', nextHash);
+        window.history.pushState(null, '', nextUrl);
       }
     }
   }, []);
 
+  // Upgrade legacy /#/... bookmarks to clean browser URLs without /#/
   useEffect(() => {
-    const onHashChange = () => {
-      const route = parseHashRoute(window.location.hash);
+    if (initialParsed.fromLegacyHash) {
+      syncHash(initialParsed.route.path, initialParsed.route.view === 'program' ? initialParsed.route.anchor : undefined, true);
+    }
+  }, [initialParsed, syncHash]);
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      const { route, fromLegacyHash } = parseLocationRoute(window.location.pathname, window.location.hash);
+      if (fromLegacyHash) {
+        const cleanUrl = buildRouteUrl(route.path, route.view === 'program' ? route.anchor : undefined);
+        window.history.replaceState(null, '', cleanUrl);
+      }
       setActiveView((prev) => {
         if (prev !== route.view) {
           setSwipeDir(VIEW_ORDER[route.view] >= VIEW_ORDER[prev] ? 'right' : 'left');
@@ -256,8 +272,12 @@ function JashnikaApp() {
         }, 140);
       }
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+    };
   }, []);
 
   useEffect(() => {

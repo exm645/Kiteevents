@@ -35,11 +35,33 @@ const LEGACY_POLICY_SLUGS = new Set([
   'accessibility-conduct',
 ]);
 
-export function parseHashRoute(rawHash: string): AppRoute {
-  const cleaned = (rawHash || '').replace(/^#/, '');
-  const [pathPart, anchorPart] = cleaned.split('#');
-  const path = (pathPart || '/').trim() || '/';
-  const normalized = path.startsWith('/') ? path : `/${path}`;
+export function getAppBasePath(rawBase?: string): string {
+  const source =
+    rawBase !== undefined
+      ? rawBase
+      : typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
+        ? import.meta.env.BASE_URL
+        : '/';
+  const trimmed = (source || '/').trim();
+  if (!trimmed || trimmed === '/' || trimmed === '.' || trimmed === './') {
+    return '';
+  }
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeading.replace(/\/+$/, '');
+}
+
+function normalizePathname(rawPath: string): string {
+  const trimmed = (rawPath || '/').trim().split('?')[0] || '/';
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  if (withLeading.length > 1) {
+    return withLeading.replace(/\/+$/, '') || '/';
+  }
+  return '/';
+}
+
+export function parseAppPath(rawPath: string, anchor?: string): AppRoute {
+  const normalized = normalizePathname(rawPath);
+  const cleanAnchor = anchor ? anchor.replace(/^#/, '').trim() || undefined : undefined;
 
   if (normalized === '/about' || normalized === '/about-us') {
     return { view: 'about', path: '/about' };
@@ -96,8 +118,48 @@ export function parseHashRoute(rawHash: string): AppRoute {
   return {
     view: 'program',
     path: normalized === '/events' ? '/events' : '/',
-    anchor: anchorPart || undefined,
+    anchor: cleanAnchor,
   };
+}
+
+export function parseHashRoute(rawHash: string): AppRoute {
+  const cleaned = (rawHash || '').replace(/^#/, '');
+  const [pathPart, anchorPart] = cleaned.split('#');
+  return parseAppPath(pathPart || '/', anchorPart);
+}
+
+export function parseLocationRoute(
+  pathname: string,
+  hash = '',
+  rawBase?: string
+): { route: AppRoute; fromLegacyHash: boolean } {
+  const trimmedHash = (hash || '').trim();
+  // Support legacy /#/... bookmarks seamlessly and signal App to upgrade to clean URLs
+  if (trimmedHash.startsWith('#/')) {
+    return { route: parseHashRoute(trimmedHash), fromLegacyHash: true };
+  }
+  const basePath = getAppBasePath(rawBase);
+  let relativePath = normalizePathname(pathname);
+  if (basePath && (relativePath === basePath || relativePath.startsWith(`${basePath}/`))) {
+    relativePath = relativePath.slice(basePath.length) || '/';
+  }
+  const anchor = trimmedHash.startsWith('#') ? trimmedHash.slice(1) : trimmedHash;
+  return {
+    route: parseAppPath(relativePath, anchor || undefined),
+    fromLegacyHash: false,
+  };
+}
+
+export function buildRouteUrl(path: string, anchor?: string, rawBase?: string): string {
+  const basePath = getAppBasePath(rawBase);
+  const normalized = normalizePathname(path);
+  const fullPath = basePath
+    ? normalized === '/'
+      ? `${basePath}/`
+      : `${basePath}${normalized}`
+    : normalized;
+  const cleanAnchor = anchor ? anchor.replace(/^#/, '').trim() : '';
+  return cleanAnchor ? `${fullPath}#${cleanAnchor}` : fullPath;
 }
 
 export function buildHashUrl(path: string, anchor?: string): string {
@@ -164,6 +226,6 @@ export function applyRouteSeo(route: AppRoute, eventTitle?: string): void {
     canonical.setAttribute('rel', 'canonical');
     document.head.appendChild(canonical);
   }
-  const canonicalUrl = route.path === '/' ? `${SITE_URL}/` : `${SITE_URL}/#${route.path}`;
+  const canonicalUrl = route.path === '/' ? `${SITE_URL}/` : `${SITE_URL}${route.path}`;
   canonical.setAttribute('href', canonicalUrl);
 }
