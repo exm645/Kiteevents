@@ -25,6 +25,7 @@ interface HeaderProps {
   isStaff: boolean;
   signingIn: boolean;
   onNavigate: (view: AppView, anchor?: string) => void;
+  onOpenSignInMenu: () => void;
   onSignOut: () => void;
 }
 
@@ -36,6 +37,7 @@ export function Header({
   isStaff,
   signingIn,
   onNavigate,
+  onOpenSignInMenu,
   onSignOut,
 }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -59,11 +61,16 @@ export function Header({
     onNavigate(view, anchor);
   };
 
+  const handleOpenSignIn = () => {
+    setMobileOpen(false);
+    onOpenSignInMenu();
+  };
+
   const firstName = user?.displayName?.split(' ')[0] || user?.email?.split('@')[0] || 'Account';
   const logoSrc = `${import.meta.env.BASE_URL}logo-mark-192.png`;
 
   return (
-    <header className="sticky top-0 z-40 h-16 bg-[#14091E]/95 backdrop-blur-md border-b border-[#F6F1F8]/10">
+    <header className="sticky top-0 z-40 h-16 bg-[#14091E]/[0.97] border-b border-[#F6F1F8]/10">
       <div className="max-w-[1440px] mx-auto h-full px-5 md:px-10 flex items-center justify-between gap-4">
         {/* Zone 1: Finalized brand emblem + wordmark + tagline */}
         <button
@@ -112,7 +119,7 @@ export function Header({
           })}
         </nav>
 
-        {/* Zone 3: Role-aware auth controls */}
+        {/* Zone 3: Single Sign In button opening Customer / Staff / Admin portal chooser */}
         <div className="hidden lg:flex items-center gap-2 shrink-0">
           {user ? (
             <button
@@ -129,8 +136,9 @@ export function Header({
           ) : (
             <button
               type="button"
-              onClick={() => handleNav('customer_login')}
+              onClick={handleOpenSignIn}
               disabled={signingIn}
+              aria-haspopup="dialog"
               className="jashnika-btn-magenta bg-[#E00087] text-white px-4 py-2 text-xs font-semibold tracking-[0.05em] hover:bg-[#F51D9E] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {signingIn ? 'Signing In…' : 'Sign In'}
@@ -166,24 +174,6 @@ export function Header({
               {item.label}
             </button>
           ))}
-          {!user && (
-            <div className="grid grid-cols-2 gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => handleNav('staff_login')}
-                className="border border-[#F6F1F8]/15 py-2 text-xs text-[#E3D9EC] hover:border-[#F3BF48] cursor-pointer"
-              >
-                Staff Login
-              </button>
-              <button
-                type="button"
-                onClick={() => handleNav('admin_login')}
-                className="border border-[#F3BF48]/30 py-2 text-xs text-[#F3BF48] hover:bg-[#F3BF48]/10 cursor-pointer"
-              >
-                Admin Login
-              </button>
-            </div>
-          )}
           <div className="pt-3 flex flex-col gap-2.5">
             {user ? (
               <button
@@ -200,8 +190,9 @@ export function Header({
             ) : (
               <button
                 type="button"
-                onClick={() => handleNav('customer_login')}
+                onClick={handleOpenSignIn}
                 disabled={signingIn}
+                aria-haspopup="dialog"
                 className="w-full bg-[#E00087] text-white py-2.5 text-sm font-semibold hover:bg-[#F51D9E] transition-colors cursor-pointer"
               >
                 {signingIn ? 'Signing In…' : 'Sign In'}

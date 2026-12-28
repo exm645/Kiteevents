@@ -30,7 +30,6 @@
     background-color: #0B0A09;
     color: #FAF5EE;
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
     color-scheme: dark;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -43,23 +42,11 @@
       radial-gradient(ellipse 70% 50% at 15% 0%, rgba(233, 185, 92, 0.08), transparent 60%),
       radial-gradient(ellipse 65% 48% at 88% 12%, rgba(217, 56, 96, 0.09), transparent 58%),
       radial-gradient(ellipse 80% 60% at 50% 100%, rgba(200, 138, 59, 0.06), transparent 65%);
-    background-attachment: fixed;
+    background-repeat: no-repeat;
     color: #FAF5EE;
     overflow-x: clip;
     min-height: 100vh;
     position: relative;
-  }
-
-  /* Subtle analog film-grain texture for tactile depth */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 60;
-    opacity: 0.028;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-    background-repeat: repeat;
   }
 
   h1, h2, h3, .font-display {
@@ -101,51 +88,37 @@
 
 /* ---------- Core Atelier Surfaces ---------- */
 .atelier-glass {
-  background: linear-gradient(160deg, rgba(28, 24, 20, 0.80), rgba(16, 14, 12, 0.86));
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: linear-gradient(160deg, rgba(24, 21, 18, 0.90), rgba(16, 14, 12, 0.93));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(250, 245, 238, 0.10);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.34);
 }
 
 .atelier-card {
   position: relative;
-  background: linear-gradient(180deg, rgba(24, 21, 17, 0.72), rgba(15, 13, 11, 0.88));
+  background: linear-gradient(180deg, rgba(24, 21, 17, 0.78), rgba(15, 13, 11, 0.92));
   border: 1px solid rgba(250, 245, 238, 0.09);
   transition:
-    transform 0.55s cubic-bezier(0.16, 1, 0.3, 1),
-    border-color 0.4s ease,
-    box-shadow 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.25s ease;
 }
 
 .atelier-card:hover {
-  transform: translateY(-6px);
+  transform: translateY(-5px);
   border-color: rgba(233, 185, 92, 0.34);
-  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(233, 185, 92, 0.12);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(233, 185, 92, 0.12);
 }
 
-/* ---------- Keyframes ---------- */
+/* ---------- Keyframes (compositor-only: transform & opacity) ---------- */
 @keyframes jashnika-fade-up {
   from {
     opacity: 0;
-    transform: translate3d(0, 26px, 0) scale(0.985);
-    filter: blur(4px);
+    transform: translate3d(0, 20px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0);
-  }
-}
-
-@keyframes jashnika-glow-drift {
-  0%, 100% {
-    background-position: 68% 24%;
-    opacity: 0.9;
-  }
-  50% {
-    background-position: 28% 62%;
-    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -161,13 +134,11 @@
 @keyframes jashnika-modal-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 16px, 0) scale(0.96);
-    filter: blur(4px);
+    transform: translate3d(0, 12px, 0) scale(0.97);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0);
   }
 }
 
@@ -192,26 +163,22 @@
 @keyframes jashnika-page-swipe-right {
   from {
     opacity: 0;
-    transform: translate3d(34px, 0, 0) scale(0.988);
-    filter: blur(5px);
+    transform: translate3d(24px, 0, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes jashnika-page-swipe-left {
   from {
     opacity: 0;
-    transform: translate3d(-34px, 0, 0) scale(0.988);
-    filter: blur(5px);
+    transform: translate3d(-24px, 0, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -269,31 +236,27 @@
 
 .jashnika-scroll-reveal {
   opacity: 0;
-  transform: translate3d(0, 30px, 0);
-  filter: blur(4px);
+  transform: translate3d(0, 20px, 0);
   transition:
-    opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.85s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 0.85s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: opacity, transform, filter;
+    opacity 0.48s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.48s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .jashnika-scroll-reveal[data-variant="scale"] {
-  transform: scale(0.95) translate3d(0, 18px, 0);
+  transform: scale(0.97) translate3d(0, 12px, 0);
 }
 
 .jashnika-scroll-reveal[data-variant="left"] {
-  transform: translate3d(-32px, 0, 0);
+  transform: translate3d(-22px, 0, 0);
 }
 
 .jashnika-scroll-reveal[data-variant="right"] {
-  transform: translate3d(32px, 0, 0);
+  transform: translate3d(22px, 0, 0);
 }
 
 .jashnika-scroll-reveal.is-visible {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
-  filter: blur(0);
 }
 
 .jashnika-hero-glow {
@@ -301,8 +264,7 @@
     radial-gradient(ellipse 58% 54% at 76% 24%, rgba(217, 56, 96, 0.19), transparent 72%),
     radial-gradient(ellipse 52% 48% at 14% 78%, rgba(233, 185, 92, 0.14), transparent 68%),
     radial-gradient(ellipse 38% 36% at 50% 8%, rgba(233, 185, 92, 0.09), transparent 65%);
-  background-size: 145% 145%;
-  animation: jashnika-glow-drift 16s ease-in-out infinite;
+  contain: paint;
 }
 
 .jashnika-ambient-orb {
@@ -398,8 +360,7 @@
 }
 
 .jashnika-ken-burns {
-  animation: jashnika-ken-burns 22s ease-in-out infinite;
-  will-change: transform;
+  transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .jashnika-hide-scrollbar {
@@ -533,12 +494,10 @@ select {
   from {
     opacity: 0;
     transform: translate3d(0, -10px, 0) scale(0.96);
-    filter: blur(3px);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0);
   }
 }
 

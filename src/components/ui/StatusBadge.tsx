@@ -9,17 +9,17 @@ interface StatusBadgeProps {
 }
 
 const TONE_CLASSES: Record<StatusBadgeTone, string> = {
-  gold: 'bg-black/45 border-[#E9B95C]/35 text-[#E9B95C]',
-  rose: 'bg-[#D93860]/18 border-[#D93860]/45 text-[#F7B2BC]',
-  emerald: 'bg-[#4CC38A]/12 border-[#4CC38A]/35 text-[#4CC38A]',
-  neutral: 'bg-black/45 border-white/15 text-[#FAF5EE]/90',
-  danger: 'bg-[#F26D7D]/15 border-[#F26D7D]/40 text-[#F26D7D]',
+  gold: 'bg-[#0B0A09]/80 border-[#E9B95C]/40 text-[#E9B95C]',
+  rose: 'bg-[#1D0B12]/85 border-[#D93860]/50 text-[#F7B2BC]',
+  emerald: 'bg-[#0B1712]/85 border-[#4CC38A]/40 text-[#4CC38A]',
+  neutral: 'bg-[#0B0A09]/80 border-white/18 text-[#FAF5EE]/92',
+  danger: 'bg-[#1E0C10]/85 border-[#F26D7D]/45 text-[#F26D7D]',
 };
 
 export function StatusBadge({ tone = 'neutral', children, className = '' }: StatusBadgeProps) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full backdrop-blur-md border px-3 py-1 font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.14em] whitespace-nowrap ${TONE_CLASSES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.14em] whitespace-nowrap ${TONE_CLASSES[tone]} ${className}`}
     >
       {children}
     </span>
