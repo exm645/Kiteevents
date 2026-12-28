@@ -146,6 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signInWithGoogle = useCallback(async (): Promise<User | null> => {
+    if (popupInFlightRef.current) return null;
     popupInFlightRef.current = true;
     setSigningIn(true);
     setAccessLoading(true);
