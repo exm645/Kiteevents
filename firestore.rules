@@ -697,7 +697,7 @@ service cloud.firestore {
           // Action 4: Admin / active organizer / refunds.process staff marks refund completed
           || (
             ex.status == 'cancelled'
-            && (!('refundStatus' in ex) || ex.refundStatus in ['none', 'requested'])
+            && (!('refundStatus' in ex) || ex.refundStatus == null || ex.refundStatus == '' || ex.refundStatus in ['none', 'requested'])
             && inc.status == 'cancelled'
             && inc.refundStatus == 'refunded'
             && inc.refundAmount == ex.totalAmount
@@ -710,7 +710,7 @@ service cloud.firestore {
             ex.status == 'confirmed'
             && ex.attendeeUid == request.auth.uid
             && inc.status == 'cancelled'
-            && ex.get('checkedInSlots', []).size() == 0
+            && (!('checkedInSlots' in ex) || ex.checkedInSlots == null || ex.checkedInSlots.size() == 0)
             && isNotDeactivated()
             && inc.refundStatus == 'requested'
             && inc.refundAmount == ex.totalAmount
@@ -765,7 +765,7 @@ service cloud.firestore {
 
     function isEventCancelUpdateValid(eventId, evBefore, evAfter, bkgBefore, bkgAfter) {
       return bkgBefore.eventId == eventId
-        && (bkgBefore.attendeeUid == request.auth.uid || isActiveOrganizer(evBefore.organizerId) || isAdmin() || isStaffWithPerm('refunds.process'))
+        && (isAdmin() || bkgBefore.attendeeUid == request.auth.uid || isStaffWithPerm('refunds.process') || isActiveOrganizer(evBefore.organizerId))
         && bkgBefore.status == 'confirmed'
         && bkgAfter.status == 'cancelled'
         && (evBefore.totalSold - evAfter.totalSold) == bkgBefore.quantity;
@@ -788,7 +788,7 @@ service cloud.firestore {
     function isTierCancelUpdateValid(eventId, tierId, evBefore, tierBefore, tierAfter, bkgBefore, bkgAfter) {
       return bkgBefore.eventId == eventId
         && bkgBefore.tierId == tierId
-        && (bkgBefore.attendeeUid == request.auth.uid || isActiveOrganizer(evBefore.organizerId) || isAdmin() || isStaffWithPerm('refunds.process'))
+        && (isAdmin() || bkgBefore.attendeeUid == request.auth.uid || isStaffWithPerm('refunds.process') || isActiveOrganizer(evBefore.organizerId))
         && bkgBefore.status == 'confirmed'
         && bkgAfter.status == 'cancelled'
         && (tierBefore.soldCount - tierAfter.soldCount) == bkgBefore.quantity;
@@ -921,7 +921,7 @@ service cloud.firestore {
           )
           // Action 3: Atomic cancellation decrements totalSold alongside cancelled booking
           || (
-            isIntInRange(incoming().totalSold, 0, incoming().totalCapacity)
+            incoming().totalSold is int && incoming().totalSold >= 0
             && incoming().diff(existing()).affectedKeys().hasOnly(['totalSold', 'lastBookingId', 'updatedAt'])
             && isValidId(incoming().lastBookingId)
             && incoming().totalSold < existing().totalSold
@@ -938,7 +938,7 @@ service cloud.firestore {
           // Action 4: Admin deletes a confirmed booking and restores event totalSold
           || (
             isAdmin()
-            && isIntInRange(incoming().totalSold, 0, incoming().totalCapacity)
+            && incoming().totalSold is int && incoming().totalSold >= 0
             && incoming().diff(existing()).affectedKeys().hasOnly(['totalSold', 'lastBookingId', 'updatedAt'])
             && isValidId(incoming().lastBookingId)
             && incoming().totalSold < existing().totalSold
@@ -998,7 +998,7 @@ service cloud.firestore {
               && isTierReservationCreateValid(eventId, tierId, existing(), incoming(), getAfter(bookingPath(incoming().lastBookingId)).data)
             )
             || (
-              isIntInRange(incoming().soldCount, 0, incoming().capacity)
+              incoming().soldCount is int && incoming().soldCount >= 0
               && incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'lastBookingId'])
               && isValidId(incoming().lastBookingId)
               && incoming().soldCount < existing().soldCount
@@ -1016,7 +1016,7 @@ service cloud.firestore {
             )
             || (
               isAdmin()
-              && isIntInRange(incoming().soldCount, 0, incoming().capacity)
+              && incoming().soldCount is int && incoming().soldCount >= 0
               && incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'lastBookingId'])
               && isValidId(incoming().lastBookingId)
               && incoming().soldCount < existing().soldCount
@@ -1055,17 +1055,17 @@ service cloud.firestore {
         && isValidBookingCreate(incoming(), bookingId);
       allow update: if isVerified()
         && isValidId(bookingId)
-        && (
-          isValidBookingUpdate(bookingId, existing(), incoming())
-          || isValidBookingCancelRefund(bookingId, existing(), incoming())
-        );
+        && isValidBookingCancelRefund(bookingId, existing(), incoming());
+      allow update: if isVerified()
+        && isValidId(bookingId)
+        && isValidBookingUpdate(bookingId, existing(), incoming());
       allow delete: if isAdmin()
         && isValidId(bookingId)
         && (
           existing().status == 'cancelled'
           || (
             existing().status == 'confirmed'
-            && existing().get('checkedInSlots', []).size() == 0
+            && (!('checkedInSlots' in existing()) || existing().checkedInSlots == null || existing().checkedInSlots.size() == 0)
             && exists(eventPath(existing().eventId))
             && exists(tierPath(existing().eventId, existing().tierId))
             && existsAfter(eventPath(existing().eventId))

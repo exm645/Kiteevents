@@ -934,7 +934,7 @@ test('regression: firestore.rules enforces per-ticket uniqueness, slot bounds, c
   assert.ok(rules.includes("(qty >= 2 || !('P02' in s))"));
   assert.ok(rules.includes("(qty >= 10 || !('P10' in s))"));
   assert.ok(rules.includes("data.get('checkedInSlots', []).size() == 0"));
-  assert.ok(rules.includes("ex.get('checkedInSlots', []).size() == 0"));
+  assert.ok(rules.includes("(!('checkedInSlots' in ex) || ex.checkedInSlots == null || ex.checkedInSlots.size() == 0)"));
   assert.ok(rules.includes('function isValidSlotCheckIn(ex, inc, changed)'));
   assert.ok(rules.includes('function isValidSlotUndo(ex, inc, changed)'));
   assert.ok(rules.includes('function isValidBookingUpdate(bookingId, ex, inc)'));
