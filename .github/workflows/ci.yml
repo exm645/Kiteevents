@@ -1,0 +1,80 @@
+name: CI Quality, Builds & Firestore Rules Emulator
+
+on:
+  pull_request:
+    branches: ['main']
+  push:
+    branches: ['main']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Unit & regression tests
+        run: npm test
+
+      - name: Lint firestore.rules
+        run: npx eslint firestore.rules
+
+      - name: Build root bundle (Cloudflare Workers)
+        run: npm run build
+
+      - name: Build subpath bundle (GitHub Pages)
+        env:
+          GITHUB_PAGES_BASE: /Kiteevents
+        run: npx vite build --outDir dist-gh-test
+
+  firestore-emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java 21 (for Firestore Emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install emulator test harness in temp dir
+        run: |
+          mkdir -p /tmp/rules-harness
+          cd /tmp/rules-harness
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @firebase/rules-unit-testing firebase firebase-tools@15
+
+      - name: Run real Firestore Emulator security rules tests
+        env:
+          RULES_TEST_PKG: /tmp/rules-harness/node_modules/@firebase/rules-unit-testing/dist/esm/index.esm.js
+          FIRESTORE_PKG: /tmp/rules-harness/node_modules/firebase/firestore/dist/esm/index.esm.js
+        run: |
+          /tmp/rules-harness/node_modules/.bin/firebase emulators:exec \
+            --only firestore \
+            --project demo-jashnika-rules \
+            "node scripts/test-firestore-rules-emulator.mjs"
