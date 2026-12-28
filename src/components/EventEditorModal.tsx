@@ -136,14 +136,14 @@ export function EventEditorModal({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !saving) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose]);
+  }, [onClose, saving]);
 
   const serializedProgramNotes = useMemo(
     () => serializeEventProgramNotes(plainNotes, extended, BLUEPRINT_LIMITS.PROGRAM_NOTES_MAX),
@@ -153,30 +153,49 @@ export function EventEditorModal({
   const previewImageUrl = ARTWORK_MAP[draft.artworkKey]?.url ?? null;
 
   const applyTemplate = (tpl: EventTemplate) => {
+    const prevTpl = EVENT_TEMPLATES.find((t) => t.id === selectedTemplateId);
+    const keepOrFill = (current: string, prevDefault: string | undefined, nextDefault: string | undefined) => {
+      const trimmed = current.trim();
+      if (!trimmed || (prevDefault !== undefined && current === prevDefault)) {
+        return nextDefault ?? current;
+      }
+      return current;
+    };
+    const isDefaultStarterTiers =
+      !existingEvent &&
+      draft.tiers.length === 1 &&
+      draft.tiers[0].name === 'General Entry Pass' &&
+      draft.tiers[0].price === '500' &&
+      draft.tiers[0].capacity === '200';
+    const matchesPrevTemplateTiers =
+      !existingEvent &&
+      Boolean(prevTpl?.defaults.tiers) &&
+      JSON.stringify(draft.tiers) === JSON.stringify(prevTpl!.defaults.tiers);
+
     setSelectedTemplateId(tpl.id);
     setDraft((prev) => ({
       ...prev,
       category: tpl.category,
       artworkKey: tpl.artworkKey,
-      dressCode: tpl.defaults.dressCode ?? prev.dressCode,
-      doorsAt: tpl.defaults.doorsAt ?? prev.doorsAt,
-      durationLabel: tpl.defaults.durationLabel ?? prev.durationLabel,
-      highlightsText: prev.highlightsText.trim() ? prev.highlightsText : (tpl.defaults.highlightsText ?? ''),
+      dressCode: keepOrFill(prev.dressCode, prevTpl?.defaults.dressCode ?? 'Traditional festive or party chic', tpl.defaults.dressCode),
+      doorsAt: keepOrFill(prev.doorsAt, prevTpl?.defaults.doorsAt ?? '6:00 PM', tpl.defaults.doorsAt),
+      durationLabel: keepOrFill(prev.durationLabel, prevTpl?.defaults.durationLabel ?? '4 hours', tpl.defaults.durationLabel),
+      highlightsText: keepOrFill(prev.highlightsText, prevTpl?.defaults.highlightsText, tpl.defaults.highlightsText),
       tiers:
-        !existingEvent && tpl.defaults.tiers && tpl.defaults.tiers.length > 0
+        (isDefaultStarterTiers || matchesPrevTemplateTiers) && tpl.defaults.tiers && tpl.defaults.tiers.length > 0
           ? tpl.defaults.tiers.map((t) => ({ ...t }))
           : prev.tiers,
     }));
     setExtended((prev) => ({
       ...prev,
-      customType: tpl.defaults.extended.customType ?? prev.customType,
-      agePolicy: tpl.defaults.extended.agePolicy ?? prev.agePolicy,
-      foodBeverage: tpl.defaults.extended.foodBeverage ?? prev.foodBeverage,
-      inclusions: tpl.defaults.extended.inclusions ?? prev.inclusions,
-      rules: tpl.defaults.extended.rules ?? prev.rules,
-      refundPolicyNote: tpl.defaults.extended.refundPolicyNote ?? prev.refundPolicyNote,
-      reschedulePolicyNote: tpl.defaults.extended.reschedulePolicyNote ?? prev.reschedulePolicyNote,
-      schedule: tpl.defaults.extended.schedule ?? prev.schedule,
+      customType: keepOrFill(prev.customType, prevTpl?.defaults.extended.customType, tpl.defaults.extended.customType),
+      agePolicy: keepOrFill(prev.agePolicy, prevTpl?.defaults.extended.agePolicy, tpl.defaults.extended.agePolicy),
+      foodBeverage: keepOrFill(prev.foodBeverage, prevTpl?.defaults.extended.foodBeverage, tpl.defaults.extended.foodBeverage),
+      inclusions: keepOrFill(prev.inclusions, prevTpl?.defaults.extended.inclusions, tpl.defaults.extended.inclusions),
+      rules: keepOrFill(prev.rules, prevTpl?.defaults.extended.rules, tpl.defaults.extended.rules),
+      refundPolicyNote: keepOrFill(prev.refundPolicyNote, prevTpl?.defaults.extended.refundPolicyNote, tpl.defaults.extended.refundPolicyNote),
+      reschedulePolicyNote: keepOrFill(prev.reschedulePolicyNote, prevTpl?.defaults.extended.reschedulePolicyNote, tpl.defaults.extended.reschedulePolicyNote),
+      schedule: keepOrFill(prev.schedule, prevTpl?.defaults.extended.schedule, tpl.defaults.extended.schedule),
       faqs:
         prev.faqs.length === 0 && tpl.defaults.extended.faqs
           ? tpl.defaults.extended.faqs.map((f) => ({ ...f }))
@@ -237,6 +256,7 @@ export function EventEditorModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     setSaveError('');
 
     const trimmedMapUrl = extended.mapUrl.trim();

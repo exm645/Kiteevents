@@ -14,6 +14,7 @@ import type { BookingRecord, EventRecord } from '../types';
 
 const MAX_QR_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_QR_CANVAS_DIM = 1600;
+const ALLOWED_QR_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
 
 interface QrScannerModalProps {
   bookings: BookingRecord[];
@@ -22,7 +23,7 @@ interface QrScannerModalProps {
   onCheckIn: (bookingId: string) => Promise<void>;
   onCheckInSlot?: (bookingId: string, slot: string) => Promise<{ checkedInSlots: string[]; status: BookingRecord['status'] }>;
   onUndoCheckInSlot?: (bookingId: string, slot: string) => Promise<{ checkedInSlots: string[]; status: BookingRecord['status'] }>;
-  onAdminCancelRefund?: (booking: BookingRecord) => Promise<void>;
+  onAdminCancelRefund?: (booking: BookingRecord) => Promise<boolean | void>;
   onUndoCheckIn?: (bookingId: string) => Promise<void>;
   onDeleteBooking?: (booking: BookingRecord) => Promise<void>;
   onLookupBookingByCode?: (bookingCode: string, eventId?: string) => Promise<BookingRecord | null>;
@@ -213,6 +214,11 @@ export function QrScannerModal({
     if (!file) return;
     setCameraError('');
     setFeedback('');
+    if (file.type && !ALLOWED_QR_IMAGE_TYPES.has(file.type.toLowerCase())) {
+      setCameraError('Unsupported file format. Please upload a PNG, JPG, WebP, or GIF image of the QR pass.');
+      e.target.value = '';
+      return;
+    }
     if (file.size > MAX_QR_IMAGE_BYTES) {
       setCameraError('QR image is too large. Please upload an image under 5 MB.');
       e.target.value = '';
@@ -280,7 +286,7 @@ export function QrScannerModal({
     matchedBooking && decodedPassSlot ? getPassSlotStatus(matchedBooking, decodedPassSlot) : null;
 
   const handleCheckInClick = async () => {
-    if (!matchedBooking || matchedBooking.status !== 'confirmed' || eventMismatchMessage) return;
+    if (busy || !matchedBooking || matchedBooking.status !== 'confirmed' || eventMismatchMessage) return;
     setBusy(true);
     setCameraError('');
     setFeedback('');
@@ -300,7 +306,7 @@ export function QrScannerModal({
   };
 
   const handleCheckInSlotClick = async (slot: string) => {
-    if (!matchedBooking || !onCheckInSlot || eventMismatchMessage) return;
+    if (busy || !matchedBooking || !onCheckInSlot || eventMismatchMessage) return;
     setBusy(true);
     setCameraError('');
     setFeedback('');
@@ -322,7 +328,7 @@ export function QrScannerModal({
   };
 
   const handleUndoSlotClick = async (slot: string) => {
-    if (!matchedBooking || !onUndoCheckInSlot || eventMismatchMessage) return;
+    if (busy || !matchedBooking || !onUndoCheckInSlot || eventMismatchMessage) return;
     setBusy(true);
     setCameraError('');
     setFeedback('');
@@ -344,12 +350,15 @@ export function QrScannerModal({
   };
 
   const handleCancelClick = async () => {
-    if (!onAdminCancelRefund || !matchedBooking || matchedBooking.status !== 'confirmed' || eventMismatchMessage) return;
+    if (busy || !onAdminCancelRefund || !matchedBooking || matchedBooking.status !== 'confirmed' || eventMismatchMessage) return;
     setBusy(true);
     setCameraError('');
     setFeedback('');
     try {
-      await onAdminCancelRefund(matchedBooking);
+      const outcome = await onAdminCancelRefund(matchedBooking);
+      if (outcome === false) {
+        return;
+      }
       setRemoteBooking((prev) =>
         prev && prev.id === matchedBooking.id
           ? { ...prev, status: 'cancelled', refundStatus: 'refunded' }
@@ -364,7 +373,7 @@ export function QrScannerModal({
   };
 
   const handleUndoClick = async () => {
-    if (!matchedBooking || !onUndoCheckIn || matchedBooking.status !== 'checked_in' || eventMismatchMessage) return;
+    if (busy || !matchedBooking || !onUndoCheckIn || matchedBooking.status !== 'checked_in' || eventMismatchMessage) return;
     setBusy(true);
     setCameraError('');
     setFeedback('');
@@ -382,7 +391,7 @@ export function QrScannerModal({
   };
 
   const handleDeleteClick = async () => {
-    if (!matchedBooking || !onDeleteBooking || matchedBooking.status === 'checked_in') return;
+    if (busy || !matchedBooking || !onDeleteBooking || matchedBooking.status === 'checked_in') return;
     setBusy(true);
     setCameraError('');
     setFeedback('');
@@ -527,7 +536,7 @@ export function QrScannerModal({
               Upload QR Image
               <input
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp,image/gif"
                 onChange={handleImageUpload}
                 className="sr-only"
               />

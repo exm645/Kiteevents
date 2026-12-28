@@ -14,11 +14,14 @@
 
 | Variable Name | Declared / Referenced In | Used At Runtime? | Purpose |
 | --- | --- | --- | --- |
-| `VITE_GOOGLE_MAPS_API_KEY` | `src/components/JaipurVenueMap.tsx:226` | Yes (optional) | Enables Google Maps JS SDK + Places API (New). **Missing from `.env.example`.** If unset, app falls back to Google Maps embed iframe. |
-| `GITHUB_PAGES_BASE` | `vite.config.ts:11`, `.github/workflows/deploy-pages.yml:38` | Build-time only | Sets Vite `base` URL for subpath deployment (defaults to `'./'` on `build`, `'/'` on `dev`). |
-| `DISABLE_HMR` | `vite.config.ts:185, 187` | Dev-time only | Disables Vite HMR and file watching when `'true'` (AI Studio compatibility). |
-| `GEMINI_API_KEY` | `.env.example:4` | **No** | Leftover AI Studio template variable. Zero imports/usages in `src/` or `vite.config.ts`. |
-| `APP_URL` | `.env.example:9` | **No** | Leftover AI Studio template variable. Zero imports/usages in `src/` or `vite.config.ts`. |
+| `VITE_GOOGLE_MAPS_API_KEY` | `src/components/JaipurVenueMap.tsx` | Yes (optional) | Enables Google Maps JS SDK + Places API (New). Documented in `.env.example`. If unset, app falls back to Google Maps embed iframe. |
+| `VITE_PAYMENT_PROVIDER` | `src/lib/payments/` | Yes (optional) | Defaults to safe `manual_preview` mode when unset. |
+| `VITE_RAZORPAY_KEY_ID` | `src/lib/payments/` | Yes (optional) | Public Razorpay Key ID only (never place secrets in `VITE_*`). |
+| `VITE_PAYMENT_API_BASE_URL` | `src/lib/payments/` | Yes (optional) | Backend payment order/verify API endpoint when live gateway is enabled. |
+| `GITHUB_PAGES_BASE` | `vite.config.ts`, `.github/workflows/deploy-pages.yml` | Build-time only | Sets Vite `base` URL for subpath deployment (defaults to `'./'` on `build`, `'/'` on `dev`). |
+| `DISABLE_HMR` | `vite.config.ts` | Dev-time only | Disables Vite HMR and file watching when `'true'`. |
+| ~~`GEMINI_API_KEY`~~ | *Removed from `.env.example`* | **No** | Leftover unused template variable — removed cleanly in PR #14. |
+| ~~`APP_URL`~~ | *Removed from `.env.example`* | **No** | Leftover unused template variable — removed cleanly in PR #14. |
 
 ## Firebase Client Configuration File
 

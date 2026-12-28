@@ -79,7 +79,7 @@ No custom REST/GraphQL API exists. All operations go directly through `src/lib/f
 | Payments & refunds | **Partially implemented (flags only)** | No payment gateway or webhooks. Refunds mutate string flags (`requested` → `refunded`) only. |
 | Customer query form & inbox | **Broken / known to have issues** | Public form submits to `/queries`; Organizer Console lists/replies/deletes. **Critical PII rule leak (`TODO-SEC-01`)** & no spam control. |
 | Admin dashboard & metrics | **Partially implemented** | Revenue/sold/checked-in/refund KPIs (`computeOrganizerMetrics`), CSV export (vulnerable to formula injection — `TODO-SEC-04`). |
-| PWA / offline shell | **Implemented (code; visual untested)** | Workbox SW, `OfflineIndicator`, `PWAInstallButton`, relative manifest, 24h catalog cache. |
+| PWA / offline shell | **Implemented** | Workbox SW, `OfflineIndicator`, relative manifest, 24h catalog cache (`PWAInstallButton` removed cleanly). |
 | Notifications / email / WhatsApp | **Planned but not implemented** | Manual `mailto:` / `wa.me` links only. No automated email/SMS/WhatsApp API. |
 | Staff / organizer RBAC | **Planned but not implemented** | Ownership-only model; none of PRD's 8 roles exist. |
 | Reports, analytics & legal pages | **Planned but not implemented** | No GA4, consent banner, privacy/terms/refund policy pages, or reconciliation ledger. |

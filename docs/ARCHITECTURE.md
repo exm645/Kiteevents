@@ -64,7 +64,7 @@ There is **no** Redux, Zustand, TanStack Query, or external state store:
 ### Hooks (`src/hooks/`)
 
 - `useOnlineStatus.ts` — wraps `navigator.onLine` + `online`/`offline` events.
-- `usePWAInstall.ts` — listens to `beforeinstallprompt`, `appinstalled`, standalone display mode, and iOS UA detection.
+- ~~`usePWAInstall.ts`~~ — removed alongside `PWAInstallButton.tsx` per product requirement.
 
 ### Module Responsibilities (`src/lib/`)
 

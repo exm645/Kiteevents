@@ -3,7 +3,7 @@
 Updated: 2026-12-27 · Repo: `exm645/Kiteevents` · Live URL: `https://exm645.github.io/Kiteevents/`
 
 ## 1. Implemented, Tested & Backend-Enforced
-- **Official Leadership Name:** **`Sourabh Singh Chouhan`** (CEO) & **`Narendra Singh Kajla`** (Founder) across `src/lib/domain.ts`, `index.html` (meta + JSON-LD), `src/lib/seedData.ts`, `AboutUsView.tsx`, PDF passes, and legal pages.
+- **Official Leadership Name:** **Founders: `Narendra Singh Kajla & Sourabh Singh Chouhan`** across `src/lib/domain.ts`, `index.html` (meta + JSON-LD), `AboutUsView.tsx`, PDF passes, and legal pages.
 - **Finalized Logo Assets:** `logo_source.png`-derived `public/*.png` assets integrated across Header, Footer, About Us, Customer/Staff/Admin login portals, all 3 dashboards, Digital QR Pass modal, and downloadable PDF passes.
 - **Unified 3-Role Architecture (Zero Separate Organiser Role):**
   - **Admin** (`#/admin`, `#/admin/login`) encompasses ALL Organiser responsibilities. Legacy `#/organizer` aliases cleanly to `#/admin`.

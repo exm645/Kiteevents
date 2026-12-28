@@ -643,8 +643,8 @@ export function AdminDashboardView({
     }
   };
 
-  const handleSaveFaqs = async (itemsToSave: FaqItem[]) => {
-    if (savingFaqs) return;
+  const handleSaveFaqs = async (itemsToSave: FaqItem[]): Promise<boolean> => {
+    if (savingFaqs) return false;
     setSavingFaqs(true);
     try {
       const sections = serializeFaqsToPolicySections(itemsToSave);
@@ -671,8 +671,10 @@ export function AdminDashboardView({
       onPoliciesSaved(fresh);
       setFaqItems(itemsToSave);
       notify(`Saved ${itemsToSave.length} FAQs live on the website!`, 'success');
+      return true;
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not save FAQs.'), 'error');
+      return false;
     } finally {
       setSavingFaqs(false);
     }
@@ -1338,12 +1340,18 @@ export function AdminDashboardView({
       {activeTab === 'faqs' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
+              if (savingFaqs) return;
               const q = newFaqQuestion.trim();
               const a = newFaqAnswer.trim();
               if (q.length < 5 || a.length < 5) {
                 notify('Enter both a question and answer (at least 5 characters each).', 'error');
+                return;
+              }
+              const catCount = faqItems.filter((f) => f.category === newFaqCategory).length;
+              if (catCount >= 20) {
+                notify(`Maximum 20 FAQs allowed in "${newFaqCategory}". Remove one or pick another category.`, 'error');
                 return;
               }
               const next: FaqItem[] = [
@@ -1355,9 +1363,11 @@ export function AdminDashboardView({
                 },
                 ...faqItems,
               ];
-              setNewFaqQuestion('');
-              setNewFaqAnswer('');
-              void handleSaveFaqs(next);
+              const ok = await handleSaveFaqs(next);
+              if (ok) {
+                setNewFaqQuestion('');
+                setNewFaqAnswer('');
+              }
             }}
             className="lg:col-span-5 bg-[#281035]/80 border border-[#F6F1F8]/12 p-5 space-y-4"
           >
@@ -1368,8 +1378,9 @@ export function AdminDashboardView({
               </p>
             </div>
             <div>
-              <label className="block text-[11px] text-[#B8A9C7] mb-1">Category</label>
+              <label htmlFor="faq-new-category" className="block text-[11px] text-[#B8A9C7] mb-1">Category</label>
               <select
+                id="faq-new-category"
                 value={newFaqCategory}
                 onChange={(e) => setNewFaqCategory(e.target.value as FaqCategory)}
                 className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
@@ -1380,8 +1391,9 @@ export function AdminDashboardView({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] text-[#B8A9C7] mb-1">Question</label>
+              <label htmlFor="faq-new-question" className="block text-[11px] text-[#B8A9C7] mb-1">Question</label>
               <input
+                id="faq-new-question"
                 type="text"
                 maxLength={200}
                 value={newFaqQuestion}
@@ -1391,8 +1403,9 @@ export function AdminDashboardView({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-[#B8A9C7] mb-1">Answer</label>
+              <label htmlFor="faq-new-answer" className="block text-[11px] text-[#B8A9C7] mb-1">Answer</label>
               <textarea
+                id="faq-new-answer"
                 rows={4}
                 maxLength={600}
                 value={newFaqAnswer}
@@ -1417,7 +1430,7 @@ export function AdminDashboardView({
                     void handleSaveFaqs(DEFAULT_FAQS);
                   }
                 }}
-                className="border border-[#F3BF48]/40 text-[#F3BF48] px-3.5 py-2 text-xs cursor-pointer"
+                className="border border-[#F3BF48]/40 text-[#F3BF48] px-3.5 py-2 text-xs disabled:opacity-50 cursor-pointer"
               >
                 Reset Defaults
               </button>
@@ -1447,13 +1460,18 @@ export function AdminDashboardView({
                           void handleSaveFaqs(faqItems.filter((f) => f.id !== item.id));
                         }
                       }}
-                      className="text-[#FF6B8B] hover:underline shrink-0 cursor-pointer"
+                      className="text-[#FF6B8B] hover:underline shrink-0 disabled:opacity-50 cursor-pointer"
                     >
                       Remove
                     </button>
                   </div>
                 </div>
               ))}
+              {faqItems.length === 0 && (
+                <p className="text-xs text-[#B8A9C7] bg-[#281035]/60 border border-[#F6F1F8]/10 p-4">
+                  No FAQs published yet. Add one on the left or click Reset Defaults.
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -1692,8 +1710,9 @@ export function AdminDashboardView({
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#F6F1F8]/10">
               <button
                 type="button"
+                disabled={statusBusyId !== null}
                 onClick={() => setStatusModal(null)}
-                className="border border-[#F6F1F8]/20 px-4 py-2 text-xs text-[#E3D9EC] cursor-pointer"
+                className="border border-[#F6F1F8]/20 px-4 py-2 text-xs text-[#E3D9EC] disabled:opacity-50 cursor-pointer"
               >
                 Cancel
               </button>
@@ -1772,17 +1791,12 @@ export function AdminDashboardView({
               </p>
             </div>
 
-            {bookingNoteModal.mode === 'edit_note' && (
-              <p className="text-[11px] text-[#F3BF48] bg-[#14091E] border border-[#F3BF48]/25 p-2.5 leading-relaxed">
-                Standalone note edits on already-saved bookings require the updated <code className="font-mono">firestore.rules</code> to be deployed. Cancel &amp; Refund / Mark Refunded notes work immediately.
-              </p>
-            )}
-
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#F6F1F8]/10">
               <button
                 type="button"
+                disabled={savingBookingNote}
                 onClick={() => setBookingNoteModal(null)}
-                className="border border-[#F6F1F8]/20 px-4 py-2 text-xs text-[#E3D9EC] cursor-pointer"
+                className="border border-[#F6F1F8]/20 px-4 py-2 text-xs text-[#E3D9EC] disabled:opacity-50 cursor-pointer"
               >
                 Cancel
               </button>
@@ -1814,6 +1828,7 @@ export function AdminDashboardView({
           onAdminCancelRefund={async (b) => {
             setScannerOpen(false);
             setBookingNoteModal({ booking: b, mode: 'cancel_refund', note: b.refundNote || '' });
+            return false;
           }}
           onUndoCheckIn={onUndoCheckIn}
           onDeleteBooking={onDeleteBooking}

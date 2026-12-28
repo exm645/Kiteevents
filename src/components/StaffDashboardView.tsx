@@ -494,7 +494,7 @@ export function StaffDashboardView({
                     `Optional refund / reschedule note for ${b.bookingCode} (visible to guest):`,
                     ''
                   );
-                  if (reason === null) return;
+                  if (reason === null) return false;
                   await cancelBookingTransaction(b, 'organizer', reason);
                   await writeAuditLog({
                     actorUid: user.uid,
@@ -507,6 +507,7 @@ export function StaffDashboardView({
                   });
                   notify(`Cancelled & refunded ${b.bookingCode}.`, 'info');
                   await loadData();
+                  return true;
                 }
               : undefined
           }

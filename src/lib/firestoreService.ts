@@ -713,7 +713,7 @@ export async function checkInBookingSlot(
     const raw = error instanceof Error ? error.message : String(error);
     if (raw.includes('permission-denied') || raw.includes('Missing or insufficient permissions')) {
       throw new Error(
-        `Per-ticket check-in was rejected by Firestore Security Rules (${raw}). Confirm your account has Admin or checkin.manage permission and that the compacted firestore.rules is deployed.`
+        `Per-ticket check-in was rejected by Firestore Security Rules (${raw}). Confirm your account has Admin or QR check-in permission.`
       );
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -766,7 +766,7 @@ export async function undoCheckInBookingSlot(
     const raw = error instanceof Error ? error.message : String(error);
     if (raw.includes('permission-denied') || raw.includes('Missing or insufficient permissions')) {
       throw new Error(
-        `Per-ticket slot undo was rejected by Firestore Security Rules (${raw}). Confirm your account has Admin or checkin.manage permission and that the compacted firestore.rules is deployed.`
+        `Per-ticket slot undo was rejected by Firestore Security Rules (${raw}). Confirm your account has Admin or QR check-in permission.`
       );
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
