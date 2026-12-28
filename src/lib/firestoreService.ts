@@ -541,8 +541,13 @@ export async function cancelBookingTransaction(
 
       const eventData = eventSnap.data() as EventRecord;
       const tierData = tierSnap.data() as TicketTier;
-      const nextEventSold = Math.max(0, eventData.totalSold - currentBooking.quantity);
-      const nextTierSold = Math.max(0, tierData.soldCount - currentBooking.quantity);
+      if (eventData.totalSold < currentBooking.quantity || tierData.soldCount < currentBooking.quantity) {
+        throw new Error(
+          `Cannot cancel automatically: event sold (${eventData.totalSold}) or tier sold (${tierData.soldCount}) is lower than booking quantity (${currentBooking.quantity}).`
+        );
+      }
+      const nextEventSold = eventData.totalSold - currentBooking.quantity;
+      const nextTierSold = tierData.soldCount - currentBooking.quantity;
 
       if (cancelledBy === 'organizer') {
         const updateData: Record<string, unknown> = {
@@ -577,7 +582,13 @@ export async function cancelBookingTransaction(
       });
     });
   } catch (error) {
-    if (error instanceof Error && error.message.includes('Only confirmed')) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('Booking not found') ||
+        error.message.includes('Only confirmed') ||
+        error.message.includes('Associated event') ||
+        error.message.includes('Cannot cancel automatically'))
+    ) {
       throw error;
     }
     handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
