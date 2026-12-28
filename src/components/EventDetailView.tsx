@@ -227,10 +227,6 @@ export function EventDetailView({
       quantity: clampedQty,
       tier: selectedTier,
     });
-    if (!areMandatoryConsentsChecked(consent)) {
-      validationErrors.policies =
-        'Please review and tick the policy consent checkbox before confirming your booking.';
-    }
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0 || !selectedTier) return;
 
@@ -790,39 +786,10 @@ export function EventDetailView({
                 </div>
               </dl>
 
-              {/* ONE Consolidated Mandatory Policy Consent Checkbox */}
               {user && (
-                <div className="space-y-2.5 pt-3 border-t border-[#F6F1F8]/10">
-                  <label className="flex items-start gap-2.5 text-xs text-[#E3D9EC] leading-relaxed cursor-pointer">
-                    <input
-                      id="consolidated-policy-consent"
-                      type="checkbox"
-                      checked={consent.acceptedAllPolicies}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        setConsent(buildConsolidatedConsent(checked, consent.marketingOptIn));
-                        setConsentVersionSig(checked ? currentVersionSig : '');
-                        if (errors.policies) setErrors((prev) => ({ ...prev, policies: '' }));
-                      }}
-                      className="mt-1 accent-[#E00087] w-4 h-4 shrink-0 cursor-pointer"
-                    />
-                    <span>
-                      I have read and agree to the{' '}
-                      {renderPolicyAnchor('terms', 'Terms & Conditions')},{' '}
-                      {renderPolicyAnchor('booking-policy', 'Booking and Cancellation Policy')},{' '}
-                      {renderPolicyAnchor('refund-policy', 'Refund Policy')},{' '}
-                      {renderPolicyAnchor('privacy', 'Privacy Policy')}, and{' '}
-                      {renderPolicyAnchor('event-rules', 'all other applicable JASHNIKA EVENTS policies')}.
-                      {' '}I understand that event cancellation, rescheduling, refunds, and other
-                      terms will be handled according to the applicable policies and law.
-                    </span>
-                  </label>
-                  <p className="text-[10px] text-[#9582AA] pl-6 leading-relaxed">
-                    Clicking any policy link opens a quick reader modal without losing your checkout
-                    progress. Nothing here waives non-waivable statutory consumer rights under Indian law.
-                  </p>
-                  {errors.policies && <p className="text-xs text-[#FF6B8B] pl-6">{errors.policies}</p>}
-                </div>
+                <p className="pt-3 border-t border-[#F6F1F8]/10 text-[11px] text-[#B8A9C7] leading-relaxed">
+                  No legal compliance policies are currently in force. Event-specific refund, reschedule, and postponement notes are displayed above and on your pass after booking.
+                </p>
               )}
 
               {submitError && (
@@ -850,8 +817,7 @@ export function EventDetailView({
                   submitting ||
                   signingIn ||
                   !availability ||
-                  availability.remaining === 0 ||
-                  (Boolean(user) && !areMandatoryConsentsChecked(consent))
+                  availability.remaining === 0
                 }
                 className="jashnika-btn-magenta w-full bg-[#E00087] hover:bg-[#F51D9E] text-white py-3.5 text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
@@ -873,7 +839,7 @@ export function EventDetailView({
               <p className="text-[11px] text-[#9582AA] leading-relaxed text-center">
                 {paymentGateway.isLiveReady
                   ? `Secure checkout via ${paymentGateway.adapter.displayName}. Pass issues only after server-verified payment.`
-                  : 'No payment card or UPI account is charged while preview mode is active. Policy consent & version details are stored durably in UTC.'}
+                  : 'No payment card or UPI account is charged while preview mode is active.'}
               </p>
             </form>
           )}

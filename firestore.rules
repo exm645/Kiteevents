@@ -593,8 +593,7 @@ service cloud.firestore {
         && data.get('refundedAt', null) == null
         && data.get('cancelledBy', '') == ''
         && data.get('paymentStatus', 'preview') == 'preview'
-        && 'consentId' in data
-        && isBookingConsentLinkValid(data.consentId, bookingId, data.eventId)
+        && (!('consentId' in data) || data.consentId == '' || isBookingConsentLinkValid(data.consentId, bookingId, data.eventId))
         && data.createdAt == request.time
         && data.updatedAt == request.time
         && isBookingMathValid(data)
@@ -811,7 +810,7 @@ service cloud.firestore {
 
     // ---------- /users/{uid} ----------
     match /users/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && resource != null && (request.auth.uid == uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       allow create: if isVerified()
         && isValidId(uid)
@@ -845,7 +844,7 @@ service cloud.firestore {
 
     // ---------- /staff/{uid} (Admin-Managed Granular Permissions) ----------
     match /staff/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && resource != null && (request.auth.uid == uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       allow create: if isAdmin()
         && isValidId(uid)
@@ -868,11 +867,13 @@ service cloud.firestore {
 
     // ---------- /events/{eventId} ----------
     match /events/{eventId} {
-      allow get: if isValidId(eventId) && resource != null && (
-        existing().status in ['published', 'postponed', 'cancelled']
-        || isAdmin()
-        || isActiveOrganizer(existing().organizerId)
+      allow get: if isValidId(eventId) && (
+        isAdmin()
         || isStaffWithAnyPerm('events.view', 'events.manage')
+        || (resource != null && (
+          existing().status in ['published', 'postponed', 'cancelled']
+          || isActiveOrganizer(existing().organizerId)
+        ))
       );
       allow list: if resource.data.status in ['published', 'postponed', 'cancelled']
         || isAdmin()
@@ -890,7 +891,6 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow update: if isVerified()
         && isValidId(eventId)
-        && isValidEvent(incoming())
         && incoming().organizerId == existing().organizerId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
@@ -898,6 +898,7 @@ service cloud.firestore {
           // Action 1: Admin or events.manage staff updates event details / status
           (
             (isAdmin() || isStaffWithPerm('events.manage'))
+            && isValidEvent(incoming())
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'organizerName', 'title', 'subtitle', 'category', 'city', 'venue',
               'dressCode', 'startAt', 'doorsAt', 'durationLabel', 'status', 'statusNote',
@@ -909,6 +910,7 @@ service cloud.firestore {
           // Action 2: Atomic ticket reservation increments totalSold alongside new booking
           || (
             existing().status == 'published'
+            && isIntInRange(incoming().totalSold, 0, incoming().totalCapacity)
             && incoming().diff(existing()).affectedKeys().hasOnly(['totalSold', 'lastBookingId', 'updatedAt'])
             && isValidId(incoming().lastBookingId)
             && incoming().totalSold > existing().totalSold
@@ -918,7 +920,8 @@ service cloud.firestore {
           )
           // Action 3: Atomic cancellation decrements totalSold alongside cancelled booking
           || (
-            incoming().diff(existing()).affectedKeys().hasOnly(['totalSold', 'lastBookingId', 'updatedAt'])
+            isIntInRange(incoming().totalSold, 0, incoming().totalCapacity)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['totalSold', 'lastBookingId', 'updatedAt'])
             && isValidId(incoming().lastBookingId)
             && incoming().totalSold < existing().totalSold
             && exists(bookingPath(incoming().lastBookingId))
@@ -934,6 +937,7 @@ service cloud.firestore {
           // Action 4: Admin deletes a confirmed booking and restores event totalSold
           || (
             isAdmin()
+            && isIntInRange(incoming().totalSold, 0, incoming().totalCapacity)
             && incoming().diff(existing()).affectedKeys().hasOnly(['totalSold', 'lastBookingId', 'updatedAt'])
             && isValidId(incoming().lastBookingId)
             && incoming().totalSold < existing().totalSold
@@ -948,11 +952,13 @@ service cloud.firestore {
 
       // ---------- /events/{eventId}/tiers/{tierId} ----------
       match /tiers/{tierId} {
-        allow get: if isValidId(eventId) && isValidId(tierId) && exists(eventPath(eventId)) && (
-          get(eventPath(eventId)).data.status in ['published', 'postponed', 'cancelled']
-          || isAdmin()
-          || isActiveOrganizer(get(eventPath(eventId)).data.organizerId)
-          || isStaffWithAnyPerm('events.view', 'events.manage')
+        allow get: if isValidId(eventId) && isValidId(tierId) && (
+          isAdmin()
+          || (exists(eventPath(eventId)) && (
+            get(eventPath(eventId)).data.status in ['published', 'postponed', 'cancelled']
+            || isActiveOrganizer(get(eventPath(eventId)).data.organizerId)
+            || isStaffWithAnyPerm('events.view', 'events.manage')
+          ))
         );
         allow list: if exists(eventPath(eventId)) && (
           get(eventPath(eventId)).data.status in ['published', 'postponed', 'cancelled']
@@ -970,18 +976,19 @@ service cloud.firestore {
         allow update: if isVerified()
           && isValidId(eventId)
           && isValidId(tierId)
-          && isValidTier(incoming(), eventId)
           && incoming().eventId == existing().eventId
           && exists(eventPath(eventId))
           && (
             (
               (isAdmin() || isStaffWithPerm('events.manage'))
+              && isValidTier(incoming(), eventId)
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'name', 'description', 'price', 'capacity', 'maxPerOrder', 'sortOrder'
               ])
             )
             || (
               get(eventPath(eventId)).data.status == 'published'
+              && isIntInRange(incoming().soldCount, 0, incoming().capacity)
               && incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'lastBookingId'])
               && isValidId(incoming().lastBookingId)
               && incoming().soldCount > existing().soldCount
@@ -990,7 +997,8 @@ service cloud.firestore {
               && isTierReservationCreateValid(eventId, tierId, existing(), incoming(), getAfter(bookingPath(incoming().lastBookingId)).data)
             )
             || (
-              incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'lastBookingId'])
+              isIntInRange(incoming().soldCount, 0, incoming().capacity)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'lastBookingId'])
               && isValidId(incoming().lastBookingId)
               && incoming().soldCount < existing().soldCount
               && exists(bookingPath(incoming().lastBookingId))
@@ -1007,6 +1015,7 @@ service cloud.firestore {
             )
             || (
               isAdmin()
+              && isIntInRange(incoming().soldCount, 0, incoming().capacity)
               && incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'lastBookingId'])
               && isValidId(incoming().lastBookingId)
               && incoming().soldCount < existing().soldCount
@@ -1025,11 +1034,13 @@ service cloud.firestore {
 
     // ---------- /bookings/{bookingId} ----------
     match /bookings/{bookingId} {
-      allow get: if isSignedIn() && isValidId(bookingId) && resource != null && (
-        existing().attendeeUid == request.auth.uid
-        || isActiveOrganizer(existing().organizerId)
-        || isAdmin()
+      allow get: if isSignedIn() && isValidId(bookingId) && (
+        isAdmin()
         || (isVerified() && isNotDeactivated() && exists(staffPath(request.auth.uid)) && get(staffPath(request.auth.uid)).data.get('active', false) == true && get(staffPath(request.auth.uid)).data.get('permissions', []).hasAny(['bookings.view', 'checkin.manage', 'refunds.view', 'refunds.process', 'reports.view']))
+        || (resource != null && (
+          existing().attendeeUid == request.auth.uid
+          || isActiveOrganizer(existing().organizerId)
+        ))
       );
       allow list: if isSignedIn() && (
         resource.data.attendeeUid == request.auth.uid
@@ -1071,9 +1082,9 @@ service cloud.firestore {
 
     // ---------- /consents/{consentId} (Immutable Evidence Tied 1:1 to New Booking) ----------
     match /consents/{consentId} {
-      allow get: if isValidId(consentId) && resource != null && (
+      allow get: if isValidId(consentId) && (
         isAdmin()
-        || (isSignedIn() && existing().uid == request.auth.uid)
+        || (isSignedIn() && resource != null && existing().uid == request.auth.uid)
       );
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if isVerified()
@@ -1108,10 +1119,10 @@ service cloud.firestore {
 
     // ---------- /queries/{queryId} & Threaded Messages ----------
     match /queries/{queryId} {
-      allow get: if isValidId(queryId) && resource != null && (
+      allow get: if isValidId(queryId) && (
         isAdmin()
-        || (isSignedIn() && existing().get('submitterUid', '') == request.auth.uid)
         || isStaffWithAnyPerm('queries.view', 'queries.reply')
+        || (isSignedIn() && resource != null && existing().get('submitterUid', '') == request.auth.uid)
       );
       allow list: if isAdmin()
         || (isSignedIn() && resource.data.get('submitterUid', '') == request.auth.uid)
@@ -1220,9 +1231,9 @@ service cloud.firestore {
 
     // ---------- /accountRequests/{reqId} ----------
     match /accountRequests/{reqId} {
-      allow get: if isValidId(reqId) && resource != null && (
+      allow get: if isValidId(reqId) && (
         isAdmin()
-        || (isSignedIn() && existing().uid == request.auth.uid)
+        || (isSignedIn() && resource != null && existing().uid == request.auth.uid)
       );
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
       allow create: if isVerified()

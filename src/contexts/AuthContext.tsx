@@ -36,15 +36,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loadAccessForUser = useCallback(async (currentUser: User, forceTokenRefresh = false) => {
     setAccessLoading(true);
     try {
-      const tokenResult = await currentUser.getIdTokenResult(forceTokenRefresh);
-      const claims = tokenResult.claims;
+      let tokenResult = await currentUser.getIdTokenResult(forceTokenRefresh);
+      let claims = tokenResult.claims;
+      if (!forceTokenRefresh && currentUser.emailVerified && claims.email_verified !== true) {
+        tokenResult = await currentUser.getIdTokenResult(true);
+        claims = tokenResult.claims;
+      }
       const claimAdmin =
         claims.admin === true ||
         claims.role === 'owner' ||
         claims.role === 'admin';
-      const emailVerified = claims.email_verified === true || currentUser.emailVerified;
-      const verifiedAdmin = Boolean(emailVerified && claimAdmin);
+      const tokenEmailVerified = claims.email_verified === true;
+      const verifiedAdmin = Boolean(tokenEmailVerified && claimAdmin);
       setIsAdmin(verifiedAdmin);
+      if (claimAdmin && !tokenEmailVerified) {
+        console.warn('Admin claim present but ID token email_verified is false — Firestore rules will reject writes until verified token is issued.');
+      }
 
       const [profile, staff] = await Promise.all([
         fetchOwnProfile(currentUser.uid).catch(() => null),

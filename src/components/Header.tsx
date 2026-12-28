@@ -45,7 +45,6 @@ export function Header({
     { label: 'About', view: 'about' },
     { label: 'Partners', view: 'partners' },
     { label: 'Contact', view: 'program', anchor: 'venue-query' },
-    { label: 'Policies', view: 'policy' },
     ...(user
       ? [
           { label: 'My Passes', view: 'customer_dashboard' as AppView },

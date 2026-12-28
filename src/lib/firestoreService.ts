@@ -355,9 +355,6 @@ export async function createBookingTransaction(params: {
   paymentRef?: string;
   consent?: BookingConsentPayload;
 }): Promise<BookingRecord> {
-  if (!params.consent || !params.consent.acceptedAllPolicies || !params.consent.termsAccepted || !params.consent.bookingPolicyAccepted || !params.consent.refundPolicyAccepted || !params.consent.privacyNoticeAccepted || !params.consent.eventRulesAccepted) {
-    throw new Error('Please read and tick the mandatory policy consent checkbox before booking.');
-  }
   if (!Number.isInteger(params.quantity) || params.quantity < 1 || params.quantity > 10) {
     throw new Error('Select a valid whole number of passes between 1 and 10.');
   }
@@ -419,6 +416,8 @@ export async function createBookingTransaction(params: {
       }
 
       const normalizedEmail = params.attendeeEmail.trim().slice(0, 160);
+      const hasConsent = Boolean(params.consent && params.consent.policyVersions && Object.keys(params.consent.policyVersions).length > 0);
+      const effectiveConsentId = hasConsent ? consentId : '';
       const bookingPayload = {
         bookingCode,
         eventId: params.eventId,
@@ -440,7 +439,7 @@ export async function createBookingTransaction(params: {
         totalAmount: pricing.totalAmount,
         paymentStatus: params.paymentStatus ?? ('preview' as PaymentStatus),
         paymentRef: (params.paymentRef ?? '').slice(0, 80),
-        consentId,
+        consentId: effectiveConsentId,
         status: 'confirmed' as const,
         refundStatus: 'none' as const,
         refundAmount: 0,
@@ -452,27 +451,29 @@ export async function createBookingTransaction(params: {
       };
 
       tx.set(bookingRef, bookingPayload);
-      tx.set(consentRef, {
-        uid: params.attendeeUid,
-        email: normalizedEmail,
-        bookingId,
-        bookingCode,
-        eventId: params.eventId,
-        eventTitle: eventData.title.slice(0, 120),
-        policyVersions: params.consent!.policyVersions,
-        consentStatus: 'accepted',
-        acceptedAllPolicies: true,
-        consentStatement: params.consent!.consentStatement.slice(0, 600),
-        termsAccepted: true,
-        bookingPolicyAccepted: true,
-        refundPolicyAccepted: true,
-        privacyNoticeAccepted: true,
-        eventRulesAccepted: true,
-        marketingOptIn: Boolean(params.consent!.marketingOptIn),
-        acceptedAt: serverTimestamp(),
-        acceptedAtUtc,
-        userAgent: (typeof navigator !== 'undefined' ? navigator.userAgent : 'web').slice(0, 300),
-      });
+      if (hasConsent) {
+        tx.set(consentRef, {
+          uid: params.attendeeUid,
+          email: normalizedEmail,
+          bookingId,
+          bookingCode,
+          eventId: params.eventId,
+          eventTitle: eventData.title.slice(0, 120),
+          policyVersions: params.consent!.policyVersions,
+          consentStatus: 'accepted',
+          acceptedAllPolicies: true,
+          consentStatement: params.consent!.consentStatement.slice(0, 600),
+          termsAccepted: true,
+          bookingPolicyAccepted: true,
+          refundPolicyAccepted: true,
+          privacyNoticeAccepted: true,
+          eventRulesAccepted: true,
+          marketingOptIn: Boolean(params.consent!.marketingOptIn),
+          acceptedAt: serverTimestamp(),
+          acceptedAtUtc,
+          userAgent: (typeof navigator !== 'undefined' ? navigator.userAgent : 'web').slice(0, 300),
+        });
+      }
       tx.update(tierRef, {
         soldCount: nextTierSold,
         lastBookingId: bookingId,
@@ -1251,6 +1252,12 @@ export async function deleteUnusedEvent(
     );
   }
   try {
+    const evSnap = await getDoc(doc(db, 'events', eventId));
+    if (evSnap.exists() && Number(evSnap.data().totalSold ?? 0) > 0) {
+      throw new Error(
+        `Cannot delete this event because its sold counter is ${evSnap.data().totalSold}. Cancel/reconcile active bookings or archive the event instead.`
+      );
+    }
     // Firestore batch limit is 500 ops; delete event + tiers + cancelled bookings atomically when within limit
     const ops: { ref: ReturnType<typeof doc> }[] = [];
     for (const b of relatedBookings) {
@@ -1286,6 +1293,9 @@ export async function deleteUnusedEvent(
     }
     await finalBatch.commit();
   } catch (error) {
+    if (error instanceof Error && error.message.includes('Cannot delete this event')) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
@@ -1480,7 +1490,7 @@ export async function upsertStaffRecord(params: {
     const snap = await getDoc(ref);
     await setDoc(ref, {
       uid: params.uid,
-      email: params.email.trim().slice(0, 160),
+      email: snap.exists() ? (snap.data().email ?? params.email.trim().slice(0, 160)) : params.email.trim().slice(0, 160),
       displayName: params.displayName.trim().slice(0, 100),
       title: params.title.trim().slice(0, 80) || 'Event Staff',
       active: params.active,

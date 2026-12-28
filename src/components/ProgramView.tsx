@@ -125,8 +125,8 @@ const HOUSE_STANDARDS = [
   },
   {
     index: '03',
-    title: 'Transparent Pricing & Policies',
-    copy: 'Prices, box-office fees, GST, and policy links are always upfront—with pluggable payment readiness for live sales.',
+    title: 'Transparent Pricing & Notes',
+    copy: 'Prices, box-office fees, GST, and event-level refund/reschedule notes are always upfront—with pluggable payment readiness for live sales.',
   },
 ];
 

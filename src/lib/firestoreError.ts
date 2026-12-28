@@ -49,17 +49,18 @@ function buildPermissionDeniedMessage(path?: string | null, operationType?: stri
   }
   const normalizedPath = (path || '').toLowerCase();
   const op = (operationType || '').toLowerCase();
+  const detail = path ? ` [${op || 'access'} ${path}]` : '';
   if (
     normalizedPath.startsWith('bookings') ||
     normalizedPath.startsWith('consents') ||
     normalizedPath.includes('/tiers/')
   ) {
     if (op === 'create' || op === 'write' || !op) {
-      return 'Your booking could not be authorized. Please confirm the event is currently Published (not postponed, cancelled, or sold out), accept the policy consent checkbox, and try again. If the issue persists, sign out and back in to refresh your session.';
+      return `Your booking could not be authorized${detail}. Please confirm the event is currently Published (not postponed, cancelled, or sold out) and try again. If the issue persists, sign out and back in to refresh your session.`;
     }
-    return 'This booking update could not be authorized (permission-denied). Confirm your account has Admin, Staff, or owner access — and for customer cancellations, that no individual passes are already checked in. If your role changed, sign out and back in.';
+    return `This booking update could not be authorized${detail} (permission-denied). Confirm your account has Admin, Staff, or owner access — and for customer cancellations, that no individual passes are already checked in. If your role changed, sign out and back in.`;
   }
-  return 'Your account does not have permission for this action. If your role was recently updated, sign out and sign back in to refresh your session.';
+  return `Your account does not have permission for this action${detail}. If your role was recently updated, sign out and sign back in to refresh your session.`;
 }
 
 export function parseFriendlyError(error: unknown, fallback = 'Unable to complete this request. Please try again.'): string {

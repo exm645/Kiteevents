@@ -111,8 +111,8 @@ export function AboutUsView({
           <ul className="space-y-1.5 text-xs text-[#E3D9EC] list-disc pl-5 leading-relaxed">
             <li>No hidden fees: unit price, 4% service fee, and 18% GST shown before booking</li>
             <li>Preview Mode is clearly disclosed whenever live payment gateway is not connected</li>
-            <li>Consolidated single-checkbox policy consent with instant in-page policy reader</li>
-            <li>16 structured legal policy templates (marked as drafts pending legal review)</li>
+            <li>Event-level postpone, cancel, reschedule, and refund notes shown directly on passes</li>
+            <li>No legal compliance policies currently published on this website</li>
             <li>Unified Admin governance — zero fake awards, certifications, or fabricated stats</li>
           </ul>
         </div>
@@ -161,7 +161,7 @@ export function AboutUsView({
             onClick={onOpenPolicies}
             className="border border-[#F3BF48]/35 hover:bg-[#F3BF48]/10 text-[#F3BF48] px-5 py-2.5 text-xs transition-colors cursor-pointer"
           >
-            16 Legal Policies
+            No legal compliance policies
           </button>
         </div>
       </div>

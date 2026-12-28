@@ -158,7 +158,6 @@ const TABS: { id: AdminTab; label: string; icon: typeof Activity }[] = [
   { id: 'staff', label: 'Staff Permissions', icon: UserCog },
   { id: 'queries', label: 'Queries', icon: MessageSquare },
   { id: 'faqs', label: 'FAQs', icon: HelpCircle },
-  { id: 'policies', label: 'Policies & Consents', icon: FileText },
   { id: 'content', label: 'Site Content', icon: Globe },
   { id: 'audit', label: 'Audit Logs', icon: ShieldCheck },
   { id: 'reports', label: 'Reports', icon: BarChart3 },
@@ -416,23 +415,38 @@ export function AdminDashboardView({
 
   const handleSaveStaff = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!staffUid.trim() || !staffEmail.trim()) {
+    if (savingStaff) return;
+    const trimmedUid = staffUid.trim();
+    const trimmedEmail = staffEmail.trim();
+    if (!trimmedUid || !trimmedEmail) {
       notify('Enter an existing Firebase User UID and email from the Customers tab.', 'error');
+      return;
+    }
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(trimmedUid)) {
+      notify('Invalid Firebase User UID format. Copy the exact UID from the Customers tab.', 'error');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      notify('Enter a valid email address for the staff account.', 'error');
+      return;
+    }
+    if (staffActive && staffPerms.length === 0) {
+      notify('Select at least one permission for an active staff member (or uncheck Active).', 'error');
       return;
     }
     setSavingStaff(true);
     try {
       await upsertStaffRecord({
-        uid: staffUid.trim(),
-        email: staffEmail.trim(),
-        displayName: staffName.trim() || staffEmail.split('@')[0],
+        uid: trimmedUid,
+        email: trimmedEmail,
+        displayName: staffName.trim() || trimmedEmail.split('@')[0],
         title: staffTitle.trim() || 'Event Staff',
         active: staffActive,
         permissions: staffPerms,
         assignedBy: user.uid,
         assignedByEmail: user.email || '',
       });
-      await audit('staff.upsert', 'staff', staffUid.trim(), `Saved staff permissions (${staffPerms.join(', ')}) for ${staffEmail}`);
+      await audit('staff.upsert', 'staff', trimmedUid, `Saved staff permissions (${staffPerms.join(', ') || 'none'}) for ${trimmedEmail}`);
       notify('Staff permission record saved.', 'success');
       setStaffUid('');
       setStaffEmail('');
@@ -447,14 +461,16 @@ export function AdminDashboardView({
 
   const handleRevokeStaff = async (s: StaffRecord) => {
     if (!window.confirm(`Revoke all staff permissions for ${s.email}?`)) return;
-    try {
-      await deleteStaffRecord(s.uid);
-      await audit('staff.revoke', 'staff', s.uid, `Revoked staff access for ${s.email}`);
-      notify(`Revoked staff access for ${s.email}.`, 'info');
-      await loadAdminModules();
-    } catch (err) {
-      notify(parseFriendlyError(err, 'Could not revoke staff record.'), 'error');
-    }
+    await runGuardedAction(
+      `revoke-staff-${s.uid}`,
+      async () => {
+        await deleteStaffRecord(s.uid);
+        await audit('staff.revoke', 'staff', s.uid, `Revoked staff access for ${s.email}`);
+        notify(`Revoked staff access for ${s.email}.`, 'info');
+        await loadAdminModules();
+      },
+      'Could not revoke staff record.'
+    );
   };
 
   const handleSavePolicy = async (e: React.FormEvent) => {
@@ -856,8 +872,8 @@ export function AdminDashboardView({
               { label: 'Open Queries', value: openQueriesCount },
               { label: 'Registered Customers', value: users.length },
               { label: 'Active Staff', value: staffList.filter((s) => s.active).length },
-              { label: 'Consent Records', value: consents.length },
-              { label: 'Open DPDP Requests', value: accountRequests.filter((r) => r.status === 'open').length },
+              { label: 'Published FAQs', value: faqItems.length },
+              { label: 'Open Account Requests', value: accountRequests.filter((r) => r.status === 'open').length },
             ].map((m) => (
               <div key={m.label} className="bg-[#281035]/80 border border-[#F6F1F8]/10 p-4 space-y-1">
                 <p className="text-[11px] text-[#B8A9C7]">{m.label}</p>
@@ -1004,7 +1020,25 @@ export function AdminDashboardView({
                     <button type="button" disabled={busyActionKey !== null} onClick={() => setBookingNoteModal({ booking: b, mode: 'mark_refunded', note: b.refundNote || '' })} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Mark Refunded</button>
                   )}
                   {b.status !== 'checked_in' && (
-                    <button type="button" disabled={busyActionKey !== null} onClick={() => { if (window.confirm(`Permanently delete booking ${b.bookingCode}?`)) void runGuardedAction(`del-b-${b.id}`, () => onDeleteBooking(b), 'Could not delete booking.'); }} className="border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Delete</button>
+                    <button
+                      type="button"
+                      disabled={busyActionKey !== null}
+                      onClick={() => {
+                        if (window.confirm(`Permanently delete booking ${b.bookingCode}?`)) {
+                          void runGuardedAction(
+                            `del-b-${b.id}`,
+                            async () => {
+                              await onDeleteBooking(b);
+                              await audit('booking.delete', 'booking', b.id, `Deleted booking ${b.bookingCode}`);
+                            },
+                            'Could not delete booking.'
+                          );
+                        }
+                      }}
+                      className="border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      Delete
+                    </button>
                   )}
                 </div>
               </div>
@@ -1014,7 +1048,7 @@ export function AdminDashboardView({
         </div>
       )}
 
-      {/* TAB: CUSTOMERS & DPDP REQUESTS */}
+      {/* TAB: CUSTOMERS & ACCOUNT REQUESTS */}
       {activeTab === 'customers' && (
         <div className="space-y-6">
           <div className="space-y-3">
@@ -1103,7 +1137,7 @@ export function AdminDashboardView({
           </div>
 
           <div className="space-y-3">
-            <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">DPDP Privacy &amp; Closure Requests ({accountRequests.length})</h2>
+            <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">Account Deletion Requests ({accountRequests.length})</h2>
             <div className="space-y-2">
               {accountRequests.map((r) => (
                 <div key={r.id} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">

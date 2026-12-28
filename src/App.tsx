@@ -653,14 +653,6 @@ function JashnikaApp() {
           throw new Error(paymentResult.message || 'Payment was not verified. Pass was not issued.');
         }
 
-        const policyVersions: Record<string, string> = {};
-        for (const base of LEGAL_POLICIES) {
-          if (['terms', 'booking-policy', 'refund-policy', 'privacy', 'event-rules'].includes(base.slug)) {
-            const merged = mergePolicyWithOverride(base, policyOverrides[base.slug]);
-            policyVersions[base.slug] = merged.version;
-          }
-        }
-
         // Security: never mark paymentStatus='verified' solely from client-side response.
         // Live verified capture must be written by a trusted server webhook / Cloud Function.
         const booking = await createBookingTransaction({
@@ -672,11 +664,6 @@ function JashnikaApp() {
           attendeeEmail: user.email || params.attendeeEmail,
           paymentStatus: 'preview',
           paymentRef: localOrderRef,
-          consent: {
-            policyVersions,
-            consentStatement: CONSOLIDATED_CONSENT_STATEMENT,
-            ...params.consent,
-          },
         });
 
         // Prepend immediately and redirect straight to My Passes once Firestore commits
@@ -1290,13 +1277,9 @@ function JashnikaApp() {
           </div>
 
           <div className="pt-4 border-t border-[#F6F1F8]/10 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-[#B8A9C7]">
-            <button type="button" onClick={() => handleOpenPolicy('terms')} className="hover:text-[#F3BF48] cursor-pointer">Terms</button>
-            <button type="button" onClick={() => handleOpenPolicy('booking-policy')} className="hover:text-[#F3BF48] cursor-pointer">Booking Policy</button>
-            <button type="button" onClick={() => handleOpenPolicy('refund-policy')} className="hover:text-[#F3BF48] cursor-pointer">Refund Policy</button>
-            <button type="button" onClick={() => handleOpenPolicy('privacy')} className="hover:text-[#F3BF48] cursor-pointer">Privacy (DPDP)</button>
-            <button type="button" onClick={() => handleOpenPolicy('event-rules')} className="hover:text-[#F3BF48] cursor-pointer">Event Rules</button>
-            <button type="button" onClick={() => handleOpenPolicy('grievance-redressal')} className="hover:text-[#F3BF48] cursor-pointer">Grievance</button>
-            <button type="button" onClick={() => handleOpenPolicy('admin-authority')} className="hover:text-[#F3BF48] cursor-pointer text-[#F3BF48]">All 16 Policies →</button>
+            <button type="button" onClick={() => handleOpenPolicy('terms')} className="hover:text-[#F3BF48] cursor-pointer">
+              No legal compliance policies
+            </button>
           </div>
 
           <div className="pt-4 border-t border-[#F6F1F8]/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#9582AA]">
