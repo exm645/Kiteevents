@@ -4,7 +4,7 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-export default defineConfig(({ command }) => {
+export default defineConfig(() => {
   const cliBaseArg = process.argv.find((arg) => arg.startsWith('--base='));
   const cliBase = cliBaseArg ? cliBaseArg.slice('--base='.length).trim() : '';
   const rawBase = cliBase || process.env.GITHUB_PAGES_BASE?.trim() || '';
@@ -14,16 +14,13 @@ export default defineConfig(({ command }) => {
     ? './'
     : rawBase
       ? `/${rawBase.replace(/^\/+|\/+$/g, '')}/`
-      : command === 'build'
-        ? './'
-        : '/';
+      : '/';
 
-  // Always use relative './' in the manifest so start_url, scope, and id resolve
-  // relative to manifest.webmanifest on every host (GitHub Pages subpath, custom domain, localhost).
-  // Even a plain `npm run build` without GITHUB_PAGES_BASE can never jump to root 404.
-  const manifestStartUrl = './';
-  const manifestScope = './';
-  const navigateFallback = 'index.html';
+  // Match manifest start_url, scope, and SW navigateFallback to the active base
+  // ('/' for Cloudflare Workers/Pages clean URLs, or '/<repo>/' for GitHub Pages subpath).
+  const manifestStartUrl = base;
+  const manifestScope = base;
+  const navigateFallback = base === './' ? 'index.html' : `${base}index.html`;
 
   return {
     base,

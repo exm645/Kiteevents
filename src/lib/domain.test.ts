@@ -49,7 +49,14 @@ import {
   validateQueryForm,
 } from './domain';
 import { LEGAL_POLICIES, MANDATORY_CHECKOUT_POLICIES } from './legalPolicies';
-import { buildHashUrl, parseHashRoute } from './router';
+import {
+  buildHashUrl,
+  buildRouteUrl,
+  getAppBasePath,
+  parseAppPath,
+  parseHashRoute,
+  parseLocationRoute,
+} from './router';
 import { manualPreviewAdapter, resolvePaymentGateway } from './payments';
 import type { BookingRecord, EventRecord, TicketTier } from '../types';
 
@@ -564,6 +571,57 @@ test('parseHashRoute and buildHashUrl handle all public, partner, and legal rout
   });
   assert.equal(buildHashUrl('/events/sample-gala'), '#/events/sample-gala');
   assert.equal(buildHashUrl('/', 'venue-query'), '#/#venue-query');
+});
+
+test('Browser History routing produces clean URLs without /#/ and handles subpaths + legacy hash upgrades', () => {
+  assert.equal(getAppBasePath('/'), '');
+  assert.equal(getAppBasePath('./'), '');
+  assert.equal(getAppBasePath('/Kiteevents/'), '/Kiteevents');
+
+  assert.deepEqual(parseLocationRoute('/events', '', '/'), {
+    route: { view: 'program', path: '/events', anchor: undefined },
+    fromLegacyHash: false,
+  });
+  assert.deepEqual(parseLocationRoute('/events/', '', '/'), {
+    route: { view: 'program', path: '/events', anchor: undefined },
+    fromLegacyHash: false,
+  });
+  assert.deepEqual(parseLocationRoute('/events/sample-gala', '', '/'), {
+    route: { view: 'detail', path: '/events/sample-gala', eventId: 'sample-gala' },
+    fromLegacyHash: false,
+  });
+  assert.deepEqual(parseLocationRoute('/policies/privacy', '', '/'), {
+    route: { view: 'policy', path: '/policies/privacy', slug: 'privacy' },
+    fromLegacyHash: false,
+  });
+  assert.deepEqual(parseLocationRoute('/', '#venue-query', '/'), {
+    route: { view: 'program', path: '/', anchor: 'venue-query' },
+    fromLegacyHash: false,
+  });
+  // Subpath (GitHub Pages)
+  assert.deepEqual(parseLocationRoute('/Kiteevents/events/sample-gala', '', '/Kiteevents/'), {
+    route: { view: 'detail', path: '/events/sample-gala', eventId: 'sample-gala' },
+    fromLegacyHash: false,
+  });
+  // Legacy /#/ bookmark auto-upgrade signal
+  assert.deepEqual(parseLocationRoute('/', '#/events/sample-gala', '/'), {
+    route: { view: 'detail', path: '/events/sample-gala', eventId: 'sample-gala' },
+    fromLegacyHash: true,
+  });
+  assert.deepEqual(parseLocationRoute('/Kiteevents/', '#/admin', '/Kiteevents/'), {
+    route: { view: 'admin_dashboard', path: '/admin' },
+    fromLegacyHash: true,
+  });
+
+  // Clean URL building
+  assert.equal(buildRouteUrl('/', undefined, '/'), '/');
+  assert.equal(buildRouteUrl('/events', undefined, '/'), '/events');
+  assert.equal(buildRouteUrl('/events/sample-gala', undefined, '/'), '/events/sample-gala');
+  assert.equal(buildRouteUrl('/', 'venue-query', '/'), '/#venue-query');
+  assert.equal(buildRouteUrl('/policies/privacy', undefined, '/'), '/policies/privacy');
+  assert.equal(buildRouteUrl('/', undefined, '/Kiteevents/'), '/Kiteevents/');
+  assert.equal(buildRouteUrl('/events/sample-gala', undefined, '/Kiteevents/'), '/Kiteevents/events/sample-gala');
+  assert.deepEqual(parseAppPath('/admin/'), { view: 'admin_dashboard', path: '/admin' });
 });
 
 test('official founders names (with &) and all 16 legal policy starter drafts are complete', () => {
