@@ -49,7 +49,11 @@ export function StaffDashboardView({
   const logoSrc = `${import.meta.env.BASE_URL}logo-mark-192.png`;
 
   const canEvents = hasPermission('events.view') || hasPermission('events.manage');
-  const canBookings = hasPermission('bookings.view') || hasPermission('checkin.manage') || hasPermission('refunds.view');
+  const canBookings =
+    hasPermission('bookings.view') ||
+    hasPermission('checkin.manage') ||
+    hasPermission('refunds.view') ||
+    hasPermission('refunds.process');
   const canCheckIn = hasPermission('checkin.manage');
   const canRefunds = hasPermission('refunds.process');
   const canQueries = hasPermission('queries.view') || hasPermission('queries.reply');
@@ -59,6 +63,7 @@ export function StaffDashboardView({
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [queries, setQueries] = useState<QueryRecord[]>([]);
+  const [moduleErrors, setModuleErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [lookupCode, setLookupCode] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
@@ -84,15 +89,32 @@ export function StaffDashboardView({
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    const errors: string[] = [];
     try {
       const [evList, bkgList, qryList] = await Promise.all([
-        canEvents ? fetchAllEventsForAdmin().catch(() => []) : Promise.resolve([]),
-        canBookings || canReports ? fetchAllBookingsForAdmin().catch(() => []) : Promise.resolve([]),
-        canQueries ? fetchQueries().catch(() => []) : Promise.resolve([]),
+        canEvents
+          ? fetchAllEventsForAdmin().catch((err) => {
+              errors.push(`Events: ${parseFriendlyError(err, 'Permission denied or unavailable.')}`);
+              return [] as EventRecord[];
+            })
+          : Promise.resolve([]),
+        canBookings || canReports
+          ? fetchAllBookingsForAdmin().catch((err) => {
+              errors.push(`Bookings: ${parseFriendlyError(err, 'Permission denied or unavailable.')}`);
+              return [] as BookingRecord[];
+            })
+          : Promise.resolve([]),
+        canQueries
+          ? fetchQueries().catch((err) => {
+              errors.push(`Queries: ${parseFriendlyError(err, 'Permission denied or unavailable.')}`);
+              return [] as QueryRecord[];
+            })
+          : Promise.resolve([]),
       ]);
       setEvents(evList);
       setBookings(bkgList);
       setQueries(qryList);
+      setModuleErrors(errors);
     } finally {
       setLoading(false);
     }
@@ -374,6 +396,25 @@ export function StaffDashboardView({
 
       {loading && <p className="text-xs text-[#B8ADA0] font-mono">Loading authorized staff modules…</p>}
 
+      {!loading && moduleErrors.length > 0 && (
+        <div role="alert" className="rounded-2xl bg-[#1E0C10] border border-[#F26D7D]/45 p-4 text-xs text-[#FAF5EE] space-y-1.5">
+          <p className="font-semibold text-[#F26D7D]">Some authorized modules could not load:</p>
+          <ul className="list-disc pl-5 space-y-1 text-[#E3D9EC]">
+            {moduleErrors.map((msg) => (
+              <li key={msg}>{msg}</li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => void handleRefreshAll()}
+            className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-[#F26D7D]/45 px-3 py-1.5 text-[11px] text-[#F26D7D] hover:bg-[#F26D7D]/10 cursor-pointer"
+          >
+            <RefreshCw className="w-3 h-3" aria-hidden="true" />
+            Retry
+          </button>
+        </div>
+      )}
+
       {!loading && canReports && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div className="rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 p-4">
@@ -472,9 +513,9 @@ export function StaffDashboardView({
                     <p className="text-[11px] text-[#E9B95C]">Note: {b.refundNote}</p>
                   )}
                 </div>
-                {canCheckIn && (
-                  <div className="flex gap-2 shrink-0">
-                    {b.status === 'confirmed' && (
+                {(canCheckIn || canRefunds) && (
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    {canCheckIn && b.status === 'confirmed' && (
                       <button
                         type="button"
                         disabled={busyBookingId === b.id}
@@ -484,7 +525,7 @@ export function StaffDashboardView({
                         {busyBookingId === b.id ? 'Checking In…' : 'Check In Guest'}
                       </button>
                     )}
-                    {b.status === 'checked_in' && (
+                    {canCheckIn && b.status === 'checked_in' && (
                       <button
                         type="button"
                         disabled={busyBookingId === b.id}
@@ -493,6 +534,41 @@ export function StaffDashboardView({
                       >
                         <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
                         Undo
+                      </button>
+                    )}
+                    {canRefunds && b.status === 'confirmed' && normalizeCheckedInSlots(b).length === 0 && (
+                      <button
+                        type="button"
+                        disabled={busyBookingId === b.id}
+                        onClick={async () => {
+                          const reason = window.prompt(
+                            `Optional refund / reschedule note for ${b.bookingCode} (visible to guest):`,
+                            ''
+                          );
+                          if (reason === null) return;
+                          setBusyBookingId(b.id);
+                          try {
+                            await cancelBookingTransaction(b, 'organizer', reason);
+                            await writeAuditLog({
+                              actorUid: user.uid,
+                              actorEmail: user.email || '',
+                              actorRole: isAdmin ? 'admin' : 'staff',
+                              action: 'booking.cancel_refund',
+                              entityType: 'booking',
+                              entityId: b.id,
+                              summary: `Cancelled & refunded ${b.bookingCode}${reason.trim() ? ` (${reason.trim()})` : ''}`,
+                            });
+                            notify(`Cancelled & refunded ${b.bookingCode}.`, 'info');
+                            await loadData();
+                          } catch (err) {
+                            notify(parseFriendlyError(err, 'Could not cancel & refund booking.'), 'error');
+                          } finally {
+                            setBusyBookingId(null);
+                          }
+                        }}
+                        className="rounded-xl border border-[#F26D7D]/45 text-[#F26D7D] hover:bg-[#F26D7D]/10 disabled:opacity-50 px-4 py-2.5 text-xs font-medium cursor-pointer"
+                      >
+                        Cancel &amp; Refund
                       </button>
                     )}
                   </div>

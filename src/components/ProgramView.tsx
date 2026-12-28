@@ -886,7 +886,7 @@ export function ProgramView({
                     )}
                   </>
                 )}
-                {isAuthenticated && onOpenTickets && (
+                {isAuthenticated && !isStaff && onOpenTickets && (
                   <AtelierButton variant="outline" size="md" onClick={onOpenTickets}>
                     My Passes &amp; Refunds
                   </AtelierButton>

@@ -404,14 +404,24 @@ function JashnikaApp() {
       setOpenScannerOnLoad(false);
       return;
     }
-    if (activeView === 'customer_dashboard') {
+    if (activeView === 'customer_dashboard' && role === 'customer') {
       void loadMyBookings(user.uid);
-    } else if (activeView === 'admin_dashboard' && isAdmin) {
+    } else if (activeView === 'admin_dashboard' && role === 'admin') {
       void loadAdminData();
+    } else {
+      // Never retain another role's or previous user's records in memory
+      if (role !== 'customer') setMyBookings([]);
+      if (role !== 'admin') {
+        setAdminEvents([]);
+        setAdminBookings([]);
+        setQueries([]);
+      }
     }
-  }, [authReady, user, isDeactivated, activeView, isAdmin, loadMyBookings, loadAdminData]);
+  }, [authReady, user, isDeactivated, activeView, role, loadMyBookings, loadAdminData]);
 
-  // Automatic dashboard redirect immediately after sign-in or on login routes when session is valid
+  // Strict single-role automatic redirect immediately after sign-in:
+  // admin -> ONLY /admin, staff -> ONLY /staff, customer -> ONLY /dashboard.
+  // Wrong-role login attempts stay blocked on RoleLoginView with a clear Role Guardrail card.
   useEffect(() => {
     if (!authReady || accessLoading || !user || isDeactivated) return;
     const isLoginView =
@@ -423,19 +433,18 @@ function JashnikaApp() {
     const intended = pendingProtectedViewRef.current;
     let target: AppView | null = null;
 
-    if (intended === 'admin_dashboard' && isAdmin) {
-      target = 'admin_dashboard';
-    } else if (intended === 'staff_dashboard' && (isStaff || isAdmin)) {
-      target = 'staff_dashboard';
-    } else if (intended === 'customer_dashboard') {
-      target = 'customer_dashboard';
-    } else if (activeView === 'admin_login') {
-      target = isAdmin ? 'admin_dashboard' : null;
+    if (activeView === 'admin_login') {
+      target = role === 'admin' ? 'admin_dashboard' : null;
     } else if (activeView === 'staff_login') {
-      target = isStaff || isAdmin ? 'staff_dashboard' : null;
-    } else {
-      // Unified /login portal routes directly to the user's trusted role dashboard
-      target = isAdmin ? 'admin_dashboard' : isStaff ? 'staff_dashboard' : 'customer_dashboard';
+      target = role === 'staff' ? 'staff_dashboard' : null;
+    } else if (activeView === 'customer_login') {
+      target = role === 'customer' ? 'customer_dashboard' : null;
+    } else if (intended === 'admin_dashboard' && role === 'admin') {
+      target = 'admin_dashboard';
+    } else if (intended === 'staff_dashboard' && role === 'staff') {
+      target = 'staff_dashboard';
+    } else if (intended === 'customer_dashboard' && role === 'customer') {
+      target = 'customer_dashboard';
     }
 
     if (target) {
@@ -446,7 +455,7 @@ function JashnikaApp() {
       syncHash(targetPath, undefined, true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [authReady, accessLoading, user, isDeactivated, isAdmin, isStaff, activeView, syncHash]);
+  }, [authReady, accessLoading, user, isDeactivated, role, activeView, syncHash]);
 
   useEffect(() => {
     if (activeView !== 'detail' || !selectedEventId) {
@@ -630,6 +639,11 @@ function JashnikaApp() {
       if (isDeactivated) {
         throw new Error('Your account has been deactivated and cannot create new bookings.');
       }
+      if (role !== 'customer') {
+        throw new Error(
+          `Yeh account ${role === 'admin' ? 'Admin' : 'Staff'} role ka hai. Pass book karne ke liye kripya Sign Out karke Customer / Party Google account se login karein.`
+        );
+      }
       if (isEventTba(selectedEvent)) {
         throw new Error(
           'Date, venue, and pricing for this event are To Be Announced. Please use the waitlist/enquiry form instead.'
@@ -703,7 +717,7 @@ function JashnikaApp() {
         setBookingSubmitting(false);
       }
     },
-    [user, selectedEvent, isDeactivated, policyOverrides, notify, loadCatalog, loadMyBookings, syncHash]
+    [user, selectedEvent, isDeactivated, role, policyOverrides, notify, loadCatalog, loadMyBookings, syncHash]
   );
 
   const handleCancelBooking = useCallback(
@@ -1109,7 +1123,7 @@ function JashnikaApp() {
                 <div className="max-w-[680px] mx-auto px-5 py-16 text-center font-mono text-xs text-[#B8A9C7]">
                   Loading your passes &amp; account…
                 </div>
-              ) : user && !isDeactivated ? (
+              ) : user && !isDeactivated && role === 'customer' ? (
                 <CustomerDashboardView
                   user={user}
                   userProfile={userProfile}
@@ -1157,10 +1171,10 @@ function JashnikaApp() {
                 <div className="max-w-[680px] mx-auto px-5 py-16 text-center font-mono text-xs text-[#B8A9C7]">
                   Verifying staff session &amp; permissions…
                 </div>
-              ) : user && !isDeactivated && (isStaff || isAdmin) ? (
+              ) : user && !isDeactivated && role === 'staff' ? (
                 <StaffDashboardView
                   user={user}
-                  isAdmin={isAdmin}
+                  isAdmin={false}
                   staffRecord={staffRecord}
                   hasPermission={hasPermission}
                   openScannerOnLoad={openScannerOnLoad}
@@ -1199,7 +1213,7 @@ function JashnikaApp() {
                 <div className="max-w-[680px] mx-auto px-5 py-16 text-center font-mono text-xs text-[#B8A9C7]">
                   Verifying Admin claim &amp; session…
                 </div>
-              ) : user && !isDeactivated && isAdmin ? (
+              ) : user && !isDeactivated && role === 'admin' ? (
                 <AdminDashboardView
                   user={user}
                   events={adminEvents}
@@ -1292,16 +1306,19 @@ function JashnikaApp() {
               <button type="button" onClick={() => handleNavigate('partners')} className="hover:text-[#F6F1F8] cursor-pointer">Partners</button>
               <button type="button" onClick={() => handleNavigate('program', 'venue-query')} className="hover:text-[#F6F1F8] cursor-pointer">Contact</button>
               {user ? (
-                <>
+                isAdmin ? (
+                  <button type="button" onClick={() => handleNavigate('admin_dashboard')} className="hover:text-[#F3BF48] text-[#F3BF48] cursor-pointer">
+                    Admin Panel
+                  </button>
+                ) : isStaff ? (
+                  <button type="button" onClick={() => handleNavigate('staff_dashboard')} className="hover:text-[#F3BF48] text-[#F3BF48] cursor-pointer">
+                    Staff Desk
+                  </button>
+                ) : (
                   <button type="button" onClick={() => handleNavigate('customer_dashboard')} className="hover:text-[#F6F1F8] cursor-pointer">
                     My Passes
                   </button>
-                  {(isStaff || isAdmin) && (
-                    <button type="button" onClick={() => handleNavigate(isAdmin ? 'admin_dashboard' : 'staff_dashboard')} className="hover:text-[#F3BF48] text-[#F3BF48] cursor-pointer">
-                      {isAdmin ? 'Admin Portal' : 'Staff Portal'}
-                    </button>
-                  )}
-                </>
+                )
               ) : (
                 <button type="button" onClick={() => setSignInMenuOpen(true)} className="hover:text-[#F3BF48] text-[#F3BF48] cursor-pointer">
                   Sign In

@@ -48,11 +48,11 @@ export function Header({
     { label: 'Partners', view: 'partners' },
     { label: 'Contact', view: 'program', anchor: 'venue-query' },
     ...(user
-      ? [
-          { label: 'My Passes', view: 'customer_dashboard' as AppView },
-          ...(isStaff ? [{ label: 'Staff', view: 'staff_dashboard' as AppView }] : []),
-          ...(isAdmin ? [{ label: 'Admin', view: 'admin_dashboard' as AppView }] : []),
-        ]
+      ? isAdmin
+        ? [{ label: 'Admin Panel', view: 'admin_dashboard' as AppView }]
+        : isStaff
+          ? [{ label: 'Staff Desk', view: 'staff_dashboard' as AppView }]
+          : [{ label: 'My Passes', view: 'customer_dashboard' as AppView }]
       : []),
   ];
 

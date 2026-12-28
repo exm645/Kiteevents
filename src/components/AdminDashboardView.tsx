@@ -1174,6 +1174,12 @@ export function AdminDashboardView({
                           {u.displayName}
                           {isSelf && <span className="ml-1.5 font-mono text-[9px] text-[#F3BF48]">(YOU)</span>}
                           {isAdminRow && !isSelf && <span className="ml-1.5 font-mono text-[9px] text-[#F3BF48]">(ADMIN)</span>}
+                          {!isAdminRow && staffEntry && staffEntry.active && (
+                            <span className="ml-1.5 font-mono text-[9px] text-[#4CC38A]">(STAFF)</span>
+                          )}
+                          {!isAdminRow && (!staffEntry || !staffEntry.active) && (
+                            <span className="ml-1.5 font-mono text-[9px] text-[#B8A9C7]">(CUSTOMER)</span>
+                          )}
                         </td>
                         <td className="p-3 text-[#E3D9EC]">{u.email}</td>
                         <td className="p-3 font-mono text-[10px] text-[#B8A9C7]">{u.uid}</td>
@@ -1192,24 +1198,30 @@ export function AdminDashboardView({
                             >
                               {u.accountStatus === 'deactivated' ? 'Reactivate' : 'Deactivate'}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const existing = staffList.find((s) => s.uid === u.uid);
-                                setStaffUid(u.uid);
-                                setStaffEmail(u.email);
-                                setStaffName(u.displayName);
-                                if (existing) {
-                                  setStaffTitle(existing.title);
-                                  setStaffActive(existing.active);
-                                  setStaffPerms(existing.permissions);
-                                }
-                                setActiveTab('staff');
-                              }}
-                              className="border border-[#F3BF48]/35 text-[#F3BF48] px-2 py-1 text-[10px] cursor-pointer"
-                            >
-                              Staff Permissions{hasQrScan ? ' (QR)' : ''}
-                            </button>
+                            {!isSelf && !isAdminRow && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const existing = staffList.find((s) => s.uid === u.uid);
+                                  setStaffUid(u.uid);
+                                  setStaffEmail(u.email);
+                                  setStaffName(u.displayName);
+                                  if (existing) {
+                                    setStaffTitle(existing.title);
+                                    setStaffActive(existing.active);
+                                    setStaffPerms(existing.permissions);
+                                  } else {
+                                    setStaffTitle('Event Staff');
+                                    setStaffActive(true);
+                                    setStaffPerms([]);
+                                  }
+                                  setActiveTab('staff');
+                                }}
+                                className="border border-[#F3BF48]/35 text-[#F3BF48] px-2 py-1 text-[10px] cursor-pointer"
+                              >
+                                Staff Permissions{hasQrScan ? ' (QR)' : ''}
+                              </button>
+                            )}
                             {!isSelf && !isAdminRow && (
                               <button
                                 type="button"

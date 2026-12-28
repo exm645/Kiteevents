@@ -136,3 +136,29 @@ test('regression guards: no CEO label, no PWA install button, no AI Studio attri
   assert.equal(adminSrc.includes('Revoke QR Scan'), false);
   assert.equal(adminSrc.includes('handleToggleQrScanPermission'), false);
 });
+
+test('regression guards: strict single-role isolation and no silent staff permission failures', () => {
+  const authCtx = fs.readFileSync('src/contexts/AuthContext.tsx', 'utf8');
+  assert.ok(authCtx.includes('!isAdmin && !isDeactivated && staffRecord && staffRecord.active'));
+  assert.ok(authCtx.includes('accessReqIdRef'));
+  assert.ok(authCtx.includes('popupInFlightRef'));
+
+  const roleLogin = fs.readFileSync('src/components/RoleLoginView.tsx', 'utf8');
+  assert.ok(roleLogin.includes('actualRole === portalRole'));
+  assert.ok(roleLogin.includes('Wrong Portal — Role Blocked'));
+
+  const appSrc = fs.readFileSync('src/App.tsx', 'utf8');
+  assert.ok(appSrc.includes("user && !isDeactivated && role === 'customer'"));
+  assert.ok(appSrc.includes("user && !isDeactivated && role === 'staff'"));
+  assert.ok(appSrc.includes("user && !isDeactivated && role === 'admin'"));
+  assert.ok(appSrc.includes("if (role !== 'customer')"));
+
+  const staffSrc = fs.readFileSync('src/components/StaffDashboardView.tsx', 'utf8');
+  assert.ok(staffSrc.includes("hasPermission('refunds.process')"));
+  assert.ok(staffSrc.includes('moduleErrors'));
+  assert.ok(staffSrc.includes('Cancel &amp; Refund'));
+
+  const adminSrc = fs.readFileSync('src/components/AdminDashboardView.tsx', 'utf8');
+  assert.ok(adminSrc.includes("setStaffTitle('Event Staff');"));
+  assert.ok(adminSrc.includes('setStaffPerms([]);'));
+});

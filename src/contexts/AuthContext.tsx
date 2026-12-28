@@ -33,7 +33,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [staffRecord, setStaffRecord] = useState<StaffRecord | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfileRecord | null>(null);
 
+  const accessReqIdRef = React.useRef(0);
+  const lastUidRef = React.useRef<string | null>(null);
+  const popupInFlightRef = React.useRef(false);
+
   const loadAccessForUser = useCallback(async (currentUser: User, forceTokenRefresh = false) => {
+    const reqId = ++accessReqIdRef.current;
     setAccessLoading(true);
     try {
       let tokenResult = await currentUser.getIdTokenResult(forceTokenRefresh);
@@ -42,13 +47,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         tokenResult = await currentUser.getIdTokenResult(true);
         claims = tokenResult.claims;
       }
+      if (reqId !== accessReqIdRef.current) return;
+
       const claimAdmin =
         claims.admin === true ||
         claims.role === 'owner' ||
         claims.role === 'admin';
       const tokenEmailVerified = claims.email_verified === true;
       const verifiedAdmin = Boolean(tokenEmailVerified && claimAdmin);
-      setIsAdmin(verifiedAdmin);
       if (claimAdmin && !tokenEmailVerified) {
         console.warn('Admin claim present but ID token email_verified is false — Firestore rules will reject writes until verified token is issued.');
       }
@@ -57,14 +63,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fetchOwnProfile(currentUser.uid).catch(() => null),
         fetchStaffRecord(currentUser.uid).catch(() => null),
       ]);
+      if (reqId !== accessReqIdRef.current) return;
+
+      setIsAdmin(verifiedAdmin);
       setUserProfile(profile);
       setStaffRecord(staff && staff.active ? staff : null);
     } catch (err) {
+      if (reqId !== accessReqIdRef.current) return;
       console.warn('Could not resolve user role claims:', err);
       setIsAdmin(false);
       setStaffRecord(null);
+      setUserProfile(null);
     } finally {
-      setAccessLoading(false);
+      if (reqId === accessReqIdRef.current) {
+        setAccessLoading(false);
+      }
     }
   }, []);
 
@@ -74,10 +87,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       auth,
       (currentUser) => {
         if (!active) return;
+        const nextUid = currentUser?.uid ?? null;
+        if (nextUid !== lastUidRef.current) {
+          // Immediately clear previous user's role state so nothing ever leaks between accounts.
+          accessReqIdRef.current += 1;
+          lastUidRef.current = nextUid;
+          setIsAdmin(false);
+          setStaffRecord(null);
+          setUserProfile(null);
+        }
         setUser(currentUser);
         if (currentUser) {
-          // Keep accessLoading=true synchronously so route guards and auto-redirects
-          // wait until claims, profile, and /staff/{uid} resolve cleanly.
+          // If signInWithGoogle() popup is actively completing, let it run the single fresh
+          // force-refreshed access resolution instead of racing with a cached token read.
+          if (popupInFlightRef.current) {
+            setAccessLoading(true);
+            setAuthReady(true);
+            return;
+          }
           setAccessLoading(true);
           setAuthReady(true);
           void syncUserProfile(currentUser)
@@ -85,7 +112,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               console.warn('Profile sync deferred:', err);
             })
             .finally(() => {
-              if (active) {
+              if (active && !popupInFlightRef.current) {
                 void loadAccessForUser(currentUser, false);
               }
             });
@@ -119,6 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signInWithGoogle = useCallback(async (): Promise<User | null> => {
+    popupInFlightRef.current = true;
     setSigningIn(true);
     setAccessLoading(true);
     try {
@@ -131,14 +159,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await loadAccessForUser(result.user, true);
       return result.user;
     } catch (err) {
-      setAccessLoading(false);
+      if (!auth.currentUser) {
+        setAccessLoading(false);
+      }
       throw err;
     } finally {
+      popupInFlightRef.current = false;
       setSigningIn(false);
     }
   }, [loadAccessForUser]);
 
   const logout = useCallback(async () => {
+    accessReqIdRef.current += 1;
+    lastUidRef.current = null;
     await signOut(auth);
     setIsAdmin(false);
     setStaffRecord(null);
@@ -147,7 +180,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isDeactivated = Boolean(userProfile && userProfile.accountStatus === 'deactivated' && !isAdmin);
-  const isStaff = Boolean(!isDeactivated && staffRecord && staffRecord.active);
+  // Strict single-role separation: Admin, Staff, and Customer are mutually exclusive.
+  const isStaff = Boolean(!isAdmin && !isDeactivated && staffRecord && staffRecord.active);
   const role: AccountRole = isAdmin ? 'admin' : isStaff ? 'staff' : 'customer';
 
   const hasPermission = useCallback(
