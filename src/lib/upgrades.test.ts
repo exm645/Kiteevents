@@ -183,4 +183,16 @@ test('regression guards: cancel, refund, and delete rules stay split, null-safe,
 
   const errSrc = fs.readFileSync('src/lib/firestoreError.ts', 'utf8');
   assert.ok(errSrc.includes("if (op === 'delete')"));
+  assert.ok(rules.includes('&& (isAdmin() || isBookingCancelRestoreValid(bookingId, ex))'));
+  const eventsAction1 = rules.split('// Action 1: Admin or events.manage staff updates event details / status')[1].split('// Action 2:')[0];
+  assert.ok(
+    eventsAction1.indexOf("'minPrice', 'totalCapacity', 'updatedAt'") < eventsAction1.indexOf('&& isValidEvent(incoming())'),
+    'events Action 1 must check affectedKeys before isValidEvent'
+  );
+  const tiersSection = rules.split('// ---------- /events/{eventId}/tiers/{tierId} ----------')[1].split('// ---------- /bookings/{bookingId} ----------')[0];
+  const tiersUpdate = tiersSection.split('allow update:')[1];
+  assert.ok(
+    tiersUpdate.indexOf("'name', 'description', 'price', 'capacity', 'maxPerOrder', 'sortOrder'") < tiersUpdate.indexOf('&& isValidTier(incoming(), eventId)'),
+    'tiers Action 1 must check affectedKeys before isValidTier'
+  );
 });

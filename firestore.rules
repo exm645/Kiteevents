@@ -692,7 +692,7 @@ service cloud.firestore {
             && inc.cancelledBy in ['organizer', 'admin']
             && changed.hasOnly(['status', 'refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'cancelledBy', 'updatedAt'])
             && canProcessRefundForBooking(ex)
-            && isBookingCancelRestoreValid(bookingId, ex)
+            && (isAdmin() || isBookingCancelRestoreValid(bookingId, ex))
           )
           // Action 4: Admin / active organizer / refunds.process staff marks refund completed
           || (
@@ -899,7 +899,6 @@ service cloud.firestore {
           // Action 1: Admin or events.manage staff updates event details / status
           (
             (isAdmin() || isStaffWithPerm('events.manage'))
-            && isValidEvent(incoming())
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'organizerName', 'title', 'subtitle', 'category', 'city', 'venue',
               'dressCode', 'startAt', 'doorsAt', 'durationLabel', 'status', 'statusNote',
@@ -907,6 +906,7 @@ service cloud.firestore {
               'minPrice', 'totalCapacity', 'updatedAt'
             ])
             && (isAdmin() || !('featured' in incoming().diff(existing()).affectedKeys()))
+            && isValidEvent(incoming())
           )
           // Action 2: Atomic ticket reservation increments totalSold alongside new booking
           || (
@@ -982,10 +982,10 @@ service cloud.firestore {
           && (
             (
               (isAdmin() || isStaffWithPerm('events.manage'))
-              && isValidTier(incoming(), eventId)
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'name', 'description', 'price', 'capacity', 'maxPerOrder', 'sortOrder'
               ])
+              && isValidTier(incoming(), eventId)
             )
             || (
               get(eventPath(eventId)).data.status == 'published'
@@ -1066,18 +1066,6 @@ service cloud.firestore {
           || (
             existing().status == 'confirmed'
             && (!('checkedInSlots' in existing()) || existing().checkedInSlots == null || existing().checkedInSlots.size() == 0)
-            && exists(eventPath(existing().eventId))
-            && exists(tierPath(existing().eventId, existing().tierId))
-            && existsAfter(eventPath(existing().eventId))
-            && existsAfter(tierPath(existing().eventId, existing().tierId))
-            && isBookingRestoreRefsValid(
-              bookingId,
-              existing().quantity,
-              get(eventPath(existing().eventId)).data,
-              get(tierPath(existing().eventId, existing().tierId)).data,
-              getAfter(eventPath(existing().eventId)).data,
-              getAfter(tierPath(existing().eventId, existing().tierId)).data
-            )
           )
         );
     }
