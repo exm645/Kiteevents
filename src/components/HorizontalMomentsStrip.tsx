@@ -144,10 +144,10 @@ export function HorizontalMomentsStrip({
               </div>
               <div className="absolute inset-0 bg-gradient-to-t from-[#0B0A09]/92 via-[#0B0A09]/18 to-transparent" />
               <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
-                <span className="font-mono text-[11px] text-[#E9B95C] tracking-[0.16em] rounded-full bg-black/55 backdrop-blur-md border border-[#E9B95C]/25 px-2.5 py-0.5 tabular-nums">
+                <span className="font-mono text-[11px] text-[#E9B95C] tracking-[0.16em] rounded-full bg-[#0B0A09]/80 border border-[#E9B95C]/30 px-2.5 py-0.5 tabular-nums">
                   {String(idx + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}
                 </span>
-                <span className="w-9 h-9 rounded-full flex items-center justify-center bg-black/55 backdrop-blur-md border border-white/20 text-[#FAF5EE] opacity-80 group-hover:opacity-100 group-hover:border-[#E9B95C] group-hover:text-[#E9B95C] transition-all">
+                <span className="w-9 h-9 rounded-full flex items-center justify-center bg-[#0B0A09]/80 border border-white/22 text-[#FAF5EE] opacity-85 group-hover:opacity-100 group-hover:border-[#E9B95C] group-hover:text-[#E9B95C] transition-colors">
                   <Expand className="w-4 h-4" aria-hidden="true" />
                 </span>
               </div>

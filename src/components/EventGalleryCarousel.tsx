@@ -193,14 +193,14 @@ export function EventGalleryCarousel({
 
         {/* Top floating controls */}
         <div className="absolute top-4 left-4 right-4 flex items-center justify-between gap-3 pointer-events-none">
-          <span className="font-mono text-[11px] tracking-[0.18em] uppercase rounded-full bg-black/55 backdrop-blur-md border border-[#E9B95C]/35 text-[#E9B95C] px-3 py-1 tabular-nums">
+          <span className="font-mono text-[11px] tracking-[0.18em] uppercase rounded-full bg-[#0B0A09]/80 border border-[#E9B95C]/40 text-[#E9B95C] px-3 py-1 tabular-nums">
             {paddedIndex} / {paddedTotal}
           </span>
           <button
             type="button"
             onClick={() => setLightboxOpen(true)}
             aria-label="Open true fullscreen gallery"
-            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-[#FAF5EE] px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-[0.12em] hover:border-[#E9B95C] hover:text-[#E9B95C] transition-colors cursor-pointer"
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-[#0B0A09]/80 border border-white/22 text-[#FAF5EE] px-3.5 py-1.5 text-[11px] font-mono uppercase tracking-[0.12em] hover:border-[#E9B95C] hover:text-[#E9B95C] transition-colors cursor-pointer"
           >
             <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
             Full Screen

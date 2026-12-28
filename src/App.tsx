@@ -6,6 +6,7 @@ import { Header, type AppView } from './components/Header';
 import { ProgramView } from './components/ProgramView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ScrollProgressBar } from './components/ScrollProgressBar';
+import { SignInMenuModal } from './components/SignInMenuModal';
 import { buildPreviewEvents } from './lib/seedData';
 import {
   BRAND_NAME,
@@ -176,6 +177,7 @@ function JashnikaApp() {
     initialRoute.view === 'policy' ? initialRoute.slug : 'terms'
   );
   const [swipeDir, setSwipeDir] = useState<'right' | 'left'>('right');
+  const [signInMenuOpen, setSignInMenuOpen] = useState(false);
   const initialCachedCatalog = useMemo(() => readCachedCatalog(), []);
   const [cloudEvents, setCloudEvents] = useState<EventRecord[]>(initialCachedCatalog);
   const [catalogLoading, setCatalogLoading] = useState(initialCachedCatalog.length === 0);
@@ -921,6 +923,7 @@ function JashnikaApp() {
         isStaff={isStaff}
         signingIn={signingIn}
         onNavigate={handleNavigate}
+        onOpenSignInMenu={() => setSignInMenuOpen(true)}
         onSignOut={handleSignOut}
       />
 
@@ -969,7 +972,7 @@ function JashnikaApp() {
                 );
               }}
               onOpenTickets={() => handleNavigate(user ? 'customer_dashboard' : 'customer_login')}
-              onSignIn={() => handleNavigate('customer_login')}
+              onSignIn={() => setSignInMenuOpen(true)}
               onSubmitQuery={handleSubmitQuery}
             />
           )}
@@ -1288,11 +1291,22 @@ function JashnikaApp() {
               <button type="button" onClick={() => handleNavigate('about')} className="hover:text-[#F6F1F8] cursor-pointer">About Us</button>
               <button type="button" onClick={() => handleNavigate('partners')} className="hover:text-[#F6F1F8] cursor-pointer">Partners</button>
               <button type="button" onClick={() => handleNavigate('program', 'venue-query')} className="hover:text-[#F6F1F8] cursor-pointer">Contact</button>
-              <button type="button" onClick={() => handleNavigate(user ? 'customer_dashboard' : 'customer_login')} className="hover:text-[#F6F1F8] cursor-pointer">
-                {user ? 'My Passes' : 'Sign In'}
-              </button>
-              <button type="button" onClick={() => handleNavigate(isStaff || isAdmin ? 'staff_dashboard' : 'staff_login')} className="hover:text-[#F6F1F8] cursor-pointer">Staff Login</button>
-              <button type="button" onClick={() => handleNavigate(isAdmin ? 'admin_dashboard' : 'admin_login')} className="hover:text-[#F3BF48] text-[#F3BF48] cursor-pointer">Admin Portal</button>
+              {user ? (
+                <>
+                  <button type="button" onClick={() => handleNavigate('customer_dashboard')} className="hover:text-[#F6F1F8] cursor-pointer">
+                    My Passes
+                  </button>
+                  {(isStaff || isAdmin) && (
+                    <button type="button" onClick={() => handleNavigate(isAdmin ? 'admin_dashboard' : 'staff_dashboard')} className="hover:text-[#F3BF48] text-[#F3BF48] cursor-pointer">
+                      {isAdmin ? 'Admin Portal' : 'Staff Portal'}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <button type="button" onClick={() => setSignInMenuOpen(true)} className="hover:text-[#F3BF48] text-[#F3BF48] cursor-pointer">
+                  Sign In
+                </button>
+              )}
             </div>
           </div>
 
@@ -1313,6 +1327,12 @@ function JashnikaApp() {
       </footer>
 
       <OfflineIndicator />
+
+      <SignInMenuModal
+        open={signInMenuOpen}
+        onClose={() => setSignInMenuOpen(false)}
+        onSelect={(view) => handleNavigate(view)}
+      />
 
       {activePass && (
         <Suspense

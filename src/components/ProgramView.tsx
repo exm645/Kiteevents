@@ -201,7 +201,7 @@ export function ProgramView({
               className="h-px w-8 sm:w-20 bg-gradient-to-r from-transparent to-[#E9B95C]/60 shrink-0 jashnika-shiva-line-left"
               aria-hidden="true"
             />
-            <div className="jashnika-shiva-pill inline-flex items-center gap-3 sm:gap-3.5 pl-2 pr-5 sm:pr-6 py-1.5 rounded-full bg-[#0B0A09]/78 border border-[#E9B95C]/28 backdrop-blur-md">
+            <div className="jashnika-shiva-pill inline-flex items-center gap-3 sm:gap-3.5 pl-2 pr-5 sm:pr-6 py-1.5 rounded-full bg-[#0B0A09]/88 border border-[#E9B95C]/28">
               <div className="relative w-11 h-11 sm:w-[50px] sm:h-[50px] shrink-0">
                 <span
                   className="absolute -inset-2 rounded-full bg-[radial-gradient(circle,rgba(233,185,92,0.46)_0%,rgba(233,185,92,0)_72%)] pointer-events-none jashnika-shiva-halo"
@@ -395,7 +395,7 @@ export function ProgramView({
       </section>
 
       {/* Dynamic Utility Ribbon */}
-      <div className="border-b border-[#FAF5EE]/10 bg-[#0E0C0A]/80 backdrop-blur-md">
+      <div className="border-b border-[#FAF5EE]/10 bg-[#0E0C0A]/96">
         <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-[#B8ADA0]">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <span className="font-mono text-[#FAF5EE] tabular-nums">
@@ -751,7 +751,7 @@ export function ProgramView({
       {/* Evergreen Commercial Partnerships CTA Band */}
       <section className="atelier-cv-auto max-w-[1440px] mx-auto px-5 md:px-10 pt-16 md:pt-24">
         <Reveal variant="scale">
-          <div className="rounded-3xl border border-[#D93860]/35 bg-[#141210]/90 backdrop-blur-xl p-8 sm:p-12 lg:p-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.45)]">
+          <div className="rounded-3xl border border-[#D93860]/35 bg-[#141210]/96 p-8 sm:p-12 lg:p-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative overflow-hidden shadow-[0_24px_64px_rgba(0,0,0,0.45)]">
             <div
               aria-hidden="true"
               className="absolute inset-0 pointer-events-none"
