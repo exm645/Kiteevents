@@ -83,9 +83,6 @@ const EventDetailView = lazy(() =>
 const AboutUsView = lazy(() =>
   import('./components/AboutUsView').then((mod) => ({ default: mod.AboutUsView }))
 );
-const RoleLoginView = lazy(() =>
-  import('./components/RoleLoginView').then((mod) => ({ default: mod.RoleLoginView }))
-);
 const CustomerDashboardView = lazy(() =>
   import('./components/CustomerDashboardView').then((mod) => ({ default: mod.CustomerDashboardView }))
 );
@@ -184,6 +181,8 @@ function JashnikaApp() {
   const [catalogError, setCatalogError] = useState('');
   const hasCatalogRef = useRef(initialCachedCatalog.length > 0);
   const anchorTimerRef = useRef<number | null>(null);
+  const signingOutRef = useRef(false);
+  const lastAttemptedViewRef = useRef<AppView | null>(null);
   const pendingProtectedViewRef = useRef<AppView | null>(
     initialRoute.view === 'admin_dashboard' ||
       initialRoute.view === 'staff_dashboard' ||
@@ -218,6 +217,11 @@ function JashnikaApp() {
   const [programAlreadySeeded, setProgramAlreadySeeded] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [signInError, setSignInError] = useState('');
+  const [roleMismatch, setRoleMismatch] = useState<{
+    expected: AccountRole;
+    actual: AccountRole;
+    email: string;
+  } | null>(null);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const [openScannerOnLoad, setOpenScannerOnLoad] = useState(false);
 
@@ -421,39 +425,97 @@ function JashnikaApp() {
 
   // Strict single-role automatic redirect immediately after sign-in:
   // admin -> ONLY /admin, staff -> ONLY /staff, customer -> ONLY /dashboard.
-  // Wrong-role login attempts stay blocked on RoleLoginView with a clear Role Guardrail card.
+  // Never renders the duplicate RoleLoginView page; wrong-role & deactivated attempts
+  // are blocked on the current page with a clear alert banner.
   useEffect(() => {
-    if (!authReady || accessLoading || !user || isDeactivated) return;
-    const isLoginView =
-      activeView === 'customer_login' ||
-      activeView === 'staff_login' ||
-      activeView === 'admin_login';
-    if (!isLoginView) return;
+    if (!authReady || accessLoading) return;
 
-    const intended = pendingProtectedViewRef.current;
-    let target: AppView | null = null;
+    const loginPortal: AccountRole | null =
+      activeView === 'admin_login'
+        ? 'admin'
+        : activeView === 'staff_login'
+          ? 'staff'
+          : activeView === 'customer_login'
+            ? 'customer'
+            : null;
+    const dashboardPortal: AccountRole | null =
+      activeView === 'admin_dashboard'
+        ? 'admin'
+        : activeView === 'staff_dashboard'
+          ? 'staff'
+          : activeView === 'customer_dashboard'
+            ? 'customer'
+            : null;
+    const pendingView = pendingProtectedViewRef.current;
+    const pendingPortal: AccountRole | null =
+      pendingView === 'admin_dashboard'
+        ? 'admin'
+        : pendingView === 'staff_dashboard'
+          ? 'staff'
+          : pendingView === 'customer_dashboard'
+            ? 'customer'
+            : null;
 
-    if (activeView === 'admin_login') {
-      target = role === 'admin' ? 'admin_dashboard' : null;
-    } else if (activeView === 'staff_login') {
-      target = role === 'staff' ? 'staff_dashboard' : null;
-    } else if (activeView === 'customer_login') {
-      target = role === 'customer' ? 'customer_dashboard' : null;
-    } else if (intended === 'admin_dashboard' && role === 'admin') {
-      target = 'admin_dashboard';
-    } else if (intended === 'staff_dashboard' && role === 'staff') {
-      target = 'staff_dashboard';
-    } else if (intended === 'customer_dashboard' && role === 'customer') {
-      target = 'customer_dashboard';
+    if (user && isDeactivated && (loginPortal || dashboardPortal || pendingPortal)) {
+      pendingProtectedViewRef.current = null;
+      lastAttemptedViewRef.current = null;
+      setRoleMismatch(null);
+      setSignInError(
+        `${user.email || 'This account'} has been deactivated by an administrator. Contact ${SUPPORT_EMAIL} for assistance.`
+      );
+      if (loginPortal || dashboardPortal) {
+        setActiveView('program');
+        syncHash('/', undefined, true);
+      }
+      return;
     }
 
-    if (target) {
+    if (!user && (loginPortal || dashboardPortal)) {
+      if (signingOutRef.current) return;
       pendingProtectedViewRef.current = null;
+      setActiveView('program');
+      syncHash('/', undefined, true);
+      setSignInMenuOpen(true);
+      return;
+    }
+
+    const targetPortal = loginPortal || pendingPortal || dashboardPortal;
+    if (!user || !targetPortal) return;
+
+    if (dashboardPortal && role === dashboardPortal) {
+      pendingProtectedViewRef.current = null;
+      return;
+    }
+
+    if (role === targetPortal) {
+      pendingProtectedViewRef.current = null;
+      lastAttemptedViewRef.current = null;
+      setRoleMismatch(null);
+      setSignInError('');
+      const targetView: AppView =
+        targetPortal === 'admin'
+          ? 'admin_dashboard'
+          : targetPortal === 'staff'
+            ? 'staff_dashboard'
+            : 'customer_dashboard';
       const targetPath =
-        target === 'admin_dashboard' ? '/admin' : target === 'staff_dashboard' ? '/staff' : '/dashboard';
-      setActiveView(target);
+        targetPortal === 'admin' ? '/admin' : targetPortal === 'staff' ? '/staff' : '/dashboard';
+      setActiveView(targetView);
       syncHash(targetPath, undefined, true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    pendingProtectedViewRef.current = null;
+    lastAttemptedViewRef.current = null;
+    setRoleMismatch({
+      expected: targetPortal,
+      actual: role,
+      email: user.email || 'This account',
+    });
+    if (loginPortal || dashboardPortal) {
+      setActiveView('program');
+      syncHash('/', undefined, true);
     }
   }, [authReady, accessLoading, user, isDeactivated, role, activeView, syncHash]);
 
@@ -575,33 +637,40 @@ function JashnikaApp() {
     [syncHash, policySlug, selectedEventId]
   );
 
-  const handleSwitchPortal = useCallback(
-    (portal: AccountRole) => {
-      if (portal === 'admin') handleNavigate('admin_login');
-      else if (portal === 'staff') handleNavigate('staff_login');
-      else handleNavigate('customer_login');
-    },
-    [handleNavigate]
-  );
-
   const handleSignIn = useCallback(async () => {
     setSignInError('');
+    setRoleMismatch(null);
     try {
       const signedUser = await signInWithGoogle();
       if (signedUser) {
         notify(`Welcome to ${BRAND_NAME}, ${signedUser.displayName?.split(' ')[0] || 'Guest'}.`, 'success');
       }
     } catch (err) {
+      pendingProtectedViewRef.current = null;
       const message = parseFriendlyError(err, 'Google Sign-In did not complete.');
       setSignInError(message);
       notify(message, 'error');
     }
   }, [signInWithGoogle, notify]);
 
+  const startRoleSignIn = useCallback(
+    (targetDashboard: 'customer_dashboard' | 'staff_dashboard' | 'admin_dashboard') => {
+      if (signingIn) return;
+      pendingProtectedViewRef.current = targetDashboard;
+      lastAttemptedViewRef.current = targetDashboard;
+      void handleSignIn();
+    },
+    [signingIn, handleSignIn]
+  );
+
   const handleSignOut = useCallback(async () => {
+    signingOutRef.current = true;
     try {
       await logout();
       pendingProtectedViewRef.current = null;
+      lastAttemptedViewRef.current = null;
+      setRoleMismatch(null);
+      setSignInError('');
       setRecentlyBookedPass(null);
       setActivePass(null);
       setOpenScannerOnLoad(false);
@@ -611,6 +680,8 @@ function JashnikaApp() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not sign out cleanly.'), 'error');
+    } finally {
+      signingOutRef.current = false;
     }
   }, [logout, notify, syncHash]);
 
@@ -943,9 +1014,101 @@ function JashnikaApp() {
 
       {signInError && (
         <div role="alert" className="bg-[#3A1230] border-b border-[#FF6B8B]/40 text-[#F6F1F8]">
-          <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-3 flex items-start justify-between gap-4 text-xs sm:text-sm">
+          <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
             <p className="text-[#FFB3C4] leading-relaxed">{signInError}</p>
-            <button type="button" onClick={() => setSignInError('')} className="text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer">Dismiss</button>
+            <div className="flex items-center gap-3 shrink-0">
+              {!user && lastAttemptedViewRef.current && (
+                <button
+                  type="button"
+                  disabled={signingIn}
+                  onClick={() => {
+                    const target = lastAttemptedViewRef.current;
+                    if (
+                      target === 'admin_dashboard' ||
+                      target === 'staff_dashboard' ||
+                      target === 'customer_dashboard'
+                    ) {
+                      startRoleSignIn(target);
+                    } else {
+                      void handleSignIn();
+                    }
+                  }}
+                  className="border border-[#F3BF48]/60 text-[#F3BF48] hover:bg-[#F3BF48]/10 px-3 py-1 text-xs font-medium cursor-pointer disabled:opacity-60"
+                >
+                  {signingIn ? 'Opening…' : 'Try Again'}
+                </button>
+              )}
+              {user && isDeactivated && (
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  className="border border-[#FAF5EE]/30 text-[#FAF5EE] hover:border-[#F3BF48] px-3 py-1 text-xs cursor-pointer"
+                >
+                  Sign Out
+                </button>
+              )}
+              <button type="button" onClick={() => setSignInError('')} className="text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer">
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {roleMismatch && (
+        <div role="alert" className="bg-[#2C1024] border-b border-[#D93860]/55 text-[#F6F1F8]">
+          <div className="max-w-[1440px] mx-auto px-5 md:px-10 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+            <p className="text-[#FAF5EE] leading-relaxed">
+              <strong>{roleMismatch.email}</strong> ek{' '}
+              <strong className="text-[#E9B95C]">
+                {roleMismatch.actual === 'admin' ? 'Admin' : roleMismatch.actual === 'staff' ? 'Staff' : 'Customer / Party'}
+              </strong>{' '}
+              account hai. Yeh portal sirf{' '}
+              <strong className="text-[#FF6B8B]">
+                {roleMismatch.expected === 'admin' ? 'Admin' : roleMismatch.expected === 'staff' ? 'Staff' : 'Customer / Party'}
+              </strong>{' '}
+              accounts ke liye hai.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const target: AppView =
+                    roleMismatch.actual === 'admin'
+                      ? 'admin_dashboard'
+                      : roleMismatch.actual === 'staff'
+                        ? 'staff_dashboard'
+                        : 'customer_dashboard';
+                  setRoleMismatch(null);
+                  handleNavigate(target);
+                }}
+                className="bg-[#E9B95C] text-[#0B0A09] font-semibold px-3 py-1 text-xs cursor-pointer"
+              >
+                {roleMismatch.actual === 'admin'
+                  ? 'Open Admin Panel'
+                  : roleMismatch.actual === 'staff'
+                    ? 'Open Staff Desk'
+                    : 'Open My Passes'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void handleSignOut().then(() => {
+                    setSignInMenuOpen(true);
+                  });
+                }}
+                className="border border-[#FAF5EE]/30 text-[#FAF5EE] hover:border-[#F3BF48] px-3 py-1 text-xs cursor-pointer"
+              >
+                Switch Account
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoleMismatch(null)}
+                className="text-[#B8A9C7] hover:text-[#F6F1F8] text-xs px-1 cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -977,15 +1140,35 @@ function JashnikaApp() {
               filters={filters}
               onFiltersChange={setFilters}
               onSelectEvent={handleSelectEvent}
-              onOpenOrganizer={() => handleNavigate(isAdmin ? 'admin_dashboard' : isStaff ? 'staff_dashboard' : 'admin_login')}
+              onOpenOrganizer={() => {
+                if (isAdmin) handleNavigate('admin_dashboard');
+                else if (isStaff) handleNavigate('staff_dashboard');
+                else if (user) {
+                  setRoleMismatch({ expected: 'admin', actual: role, email: user.email || 'This account' });
+                } else {
+                  startRoleSignIn('admin_dashboard');
+                }
+              }}
               onOpenPartners={() => handleNavigate('partners')}
               onOpenScanner={() => {
                 setOpenScannerOnLoad(true);
-                handleNavigate(
-                  isAdmin ? 'admin_dashboard' : isStaff ? 'staff_dashboard' : 'staff_login'
-                );
+                if (isAdmin) handleNavigate('admin_dashboard');
+                else if (isStaff) handleNavigate('staff_dashboard');
+                else if (user) {
+                  setRoleMismatch({ expected: 'staff', actual: role, email: user.email || 'This account' });
+                } else {
+                  startRoleSignIn('staff_dashboard');
+                }
               }}
-              onOpenTickets={() => handleNavigate(user ? 'customer_dashboard' : 'customer_login')}
+              onOpenTickets={() => {
+                if (!user) {
+                  startRoleSignIn('customer_dashboard');
+                } else if (role === 'customer') {
+                  handleNavigate('customer_dashboard');
+                } else {
+                  setRoleMismatch({ expected: 'customer', actual: role, email: user.email || 'This account' });
+                }
+              }}
               onSignIn={() => setSignInMenuOpen(true)}
               onSubmitQuery={handleSubmitQuery}
             />
@@ -1048,73 +1231,12 @@ function JashnikaApp() {
             </Suspense>
           )}
 
-          {activeView === 'customer_login' && (
-            <Suspense fallback={fallbackLoader}>
-              <RoleLoginView
-                portalRole="customer"
-                user={user}
-                authReady={authReady}
-                accessLoading={accessLoading}
-                signingIn={signingIn}
-                isAdmin={isAdmin}
-                isStaff={isStaff}
-                isDeactivated={isDeactivated}
-                staffRecord={staffRecord}
-                signInError={signInError}
-                onSignIn={handleSignIn}
-                onSignOut={handleSignOut}
-                onRefreshAccess={() => void refreshAccess(true)}
-                onProceed={() => handleNavigate('customer_dashboard')}
-                onBackHome={() => handleNavigate('program')}
-                onSwitchPortal={handleSwitchPortal}
-              />
-            </Suspense>
-          )}
-
-          {activeView === 'staff_login' && (
-            <Suspense fallback={fallbackLoader}>
-              <RoleLoginView
-                portalRole="staff"
-                user={user}
-                authReady={authReady}
-                accessLoading={accessLoading}
-                signingIn={signingIn}
-                isAdmin={isAdmin}
-                isStaff={isStaff}
-                isDeactivated={isDeactivated}
-                staffRecord={staffRecord}
-                signInError={signInError}
-                onSignIn={handleSignIn}
-                onSignOut={handleSignOut}
-                onRefreshAccess={() => void refreshAccess(true)}
-                onProceed={() => handleNavigate('staff_dashboard')}
-                onBackHome={() => handleNavigate('program')}
-                onSwitchPortal={handleSwitchPortal}
-              />
-            </Suspense>
-          )}
-
-          {activeView === 'admin_login' && (
-            <Suspense fallback={fallbackLoader}>
-              <RoleLoginView
-                portalRole="admin"
-                user={user}
-                authReady={authReady}
-                accessLoading={accessLoading}
-                signingIn={signingIn}
-                isAdmin={isAdmin}
-                isStaff={isStaff}
-                isDeactivated={isDeactivated}
-                staffRecord={staffRecord}
-                signInError={signInError}
-                onSignIn={handleSignIn}
-                onSignOut={handleSignOut}
-                onRefreshAccess={() => void refreshAccess(true)}
-                onProceed={() => handleNavigate('admin_dashboard')}
-                onBackHome={() => handleNavigate('program')}
-                onSwitchPortal={handleSwitchPortal}
-              />
-            </Suspense>
+          {(activeView === 'customer_login' ||
+            activeView === 'staff_login' ||
+            activeView === 'admin_login') && (
+            <div className="max-w-[680px] mx-auto px-5 py-16 text-center font-mono text-xs text-[#B8A9C7]">
+              Redirecting…
+            </div>
           )}
 
           {activeView === 'customer_dashboard' && (
@@ -1140,27 +1262,9 @@ function JashnikaApp() {
                   onProfileUpdated={() => refreshAccess(false)}
                 />
               ) : (
-                <RoleLoginView
-                  portalRole="customer"
-                  user={user}
-                  authReady={authReady}
-                  accessLoading={accessLoading}
-                  signingIn={signingIn}
-                  isAdmin={isAdmin}
-                  isStaff={isStaff}
-                  isDeactivated={isDeactivated}
-                  staffRecord={staffRecord}
-                  signInError={signInError}
-                  onSignIn={() => {
-                    pendingProtectedViewRef.current = 'customer_dashboard';
-                    void handleSignIn();
-                  }}
-                  onSignOut={handleSignOut}
-                  onRefreshAccess={() => void refreshAccess(true)}
-                  onProceed={() => handleNavigate('customer_dashboard')}
-                  onBackHome={() => handleNavigate('program')}
-                  onSwitchPortal={handleSwitchPortal}
-                />
+                <div className="max-w-[680px] mx-auto px-5 py-16 text-center font-mono text-xs text-[#B8A9C7]">
+                  Redirecting…
+                </div>
               )}
             </Suspense>
           )}
@@ -1182,27 +1286,9 @@ function JashnikaApp() {
                   onRefreshAccess={() => refreshAccess(true)}
                 />
               ) : (
-                <RoleLoginView
-                  portalRole="staff"
-                  user={user}
-                  authReady={authReady}
-                  accessLoading={accessLoading}
-                  signingIn={signingIn}
-                  isAdmin={isAdmin}
-                  isStaff={isStaff}
-                  isDeactivated={isDeactivated}
-                  staffRecord={staffRecord}
-                  signInError={signInError}
-                  onSignIn={() => {
-                    pendingProtectedViewRef.current = 'staff_dashboard';
-                    void handleSignIn();
-                  }}
-                  onSignOut={handleSignOut}
-                  onRefreshAccess={() => void refreshAccess(true)}
-                  onProceed={() => handleNavigate('staff_dashboard')}
-                  onBackHome={() => handleNavigate('program')}
-                  onSwitchPortal={handleSwitchPortal}
-                />
+                <div className="max-w-[680px] mx-auto px-5 py-16 text-center font-mono text-xs text-[#B8A9C7]">
+                  Redirecting…
+                </div>
               )}
             </Suspense>
           )}
@@ -1243,27 +1329,9 @@ function JashnikaApp() {
                   onPoliciesSaved={setPolicyOverrides}
                 />
               ) : (
-                <RoleLoginView
-                  portalRole="admin"
-                  user={user}
-                  authReady={authReady}
-                  accessLoading={accessLoading}
-                  signingIn={signingIn}
-                  isAdmin={isAdmin}
-                  isStaff={isStaff}
-                  isDeactivated={isDeactivated}
-                  staffRecord={staffRecord}
-                  signInError={signInError}
-                  onSignIn={() => {
-                    pendingProtectedViewRef.current = 'admin_dashboard';
-                    void handleSignIn();
-                  }}
-                  onSignOut={handleSignOut}
-                  onRefreshAccess={() => void refreshAccess(true)}
-                  onProceed={() => handleNavigate('admin_dashboard')}
-                  onBackHome={() => handleNavigate('program')}
-                  onSwitchPortal={handleSwitchPortal}
-                />
+                <div className="max-w-[680px] mx-auto px-5 py-16 text-center font-mono text-xs text-[#B8A9C7]">
+                  Redirecting…
+                </div>
               )}
             </Suspense>
           )}
@@ -1352,16 +1420,15 @@ function JashnikaApp() {
         onSelect={(view) => {
           if (signingIn) return;
           setSignInMenuOpen(false);
-          pendingProtectedViewRef.current =
+          const targetDashboard =
             view === 'admin_login'
               ? 'admin_dashboard'
               : view === 'staff_login'
                 ? 'staff_dashboard'
                 : 'customer_dashboard';
-          // Update view for role-verified redirect & clean error/access-denied display,
-          // then immediately invoke Google Sign-In within the user's click gesture.
-          handleNavigate(view);
-          void handleSignIn();
+          // Stay on the current page (never open RoleLoginView / /admin/login) and
+          // invoke Google Sign-In directly within this single click gesture.
+          startRoleSignIn(targetDashboard);
         }}
       />
 
