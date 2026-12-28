@@ -38,6 +38,7 @@ import {
   pickSpotlightEvent,
 } from '../lib/eventSelectors';
 import { buildDynamicMomentsGallery } from '../lib/dynamicGallery';
+import shivaEmblem from '../assets/images/shiva-emblem.webp';
 import type { EventFilters, EventRecord, QueryDraftInput } from '../types';
 
 const JaipurVenueMap = lazy(() =>
@@ -190,7 +191,46 @@ export function ProgramView({
     <div>
       {/* Dynamic Hero — Spotlight Driven by Live Events (or Evergreen Brand Hero if none) */}
       <section className="relative overflow-hidden border-b border-[#FAF5EE]/10 jashnika-hero-glow">
-        <div className="max-w-[1440px] mx-auto px-5 md:px-10 pt-10 md:pt-16 pb-14 md:pb-20">
+        <div className="max-w-[1440px] mx-auto px-5 md:px-10 pt-5 md:pt-8 pb-14 md:pb-20">
+          {/* Minimal Auspicious Invocation — Centered above hero */}
+          <div
+            className="flex items-center justify-center gap-3 sm:gap-4 mb-6 md:mb-8 jashnika-shiva-invocation"
+            aria-label="ॐ नमः शिवाय"
+          >
+            <span
+              className="h-px w-10 sm:w-20 bg-gradient-to-r from-transparent to-[#E9B95C]/55 shrink-0"
+              aria-hidden="true"
+            />
+            <div className="inline-flex items-center gap-2.5 sm:gap-3 pl-1.5 pr-4 sm:pr-5 py-1.5 rounded-full bg-[#0B0A09]/70 border border-[#E9B95C]/25 backdrop-blur-sm shadow-[0_8px_28px_rgba(0,0,0,0.38)]">
+              <div className="relative w-10 h-10 sm:w-11 sm:h-11 shrink-0">
+                <span
+                  className="absolute -inset-1.5 rounded-full bg-[radial-gradient(circle,rgba(233,185,92,0.44)_0%,rgba(233,185,92,0)_72%)] pointer-events-none jashnika-shiva-halo"
+                  aria-hidden="true"
+                />
+                <div className="relative w-full h-full rounded-full overflow-hidden ring-1 ring-[#E9B95C]/65 bg-[#0B0A09] shadow-[0_0_16px_rgba(233,185,92,0.26)] jashnika-shiva-medallion">
+                  <img
+                    src={shivaEmblem}
+                    alt="Lord Shiva icon"
+                    width={44}
+                    height={44}
+                    decoding="async"
+                    className="w-full h-full object-cover object-center scale-[1.04] brightness-110"
+                  />
+                </div>
+              </div>
+              <span
+                lang="hi"
+                className="font-devanagari text-[15px] sm:text-[17px] font-medium tracking-[0.06em] leading-[1.65] py-1 -my-1 jashnika-mantra-shimmer whitespace-nowrap"
+              >
+                ॐ नमः शिवाय
+              </span>
+            </div>
+            <span
+              className="h-px w-10 sm:w-20 bg-gradient-to-l from-transparent to-[#E9B95C]/55 shrink-0"
+              aria-hidden="true"
+            />
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
             <div className="lg:col-span-5 flex flex-col justify-between py-2 lg:py-4 jashnika-reveal">
               <div>

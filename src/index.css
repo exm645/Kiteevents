@@ -432,6 +432,84 @@ select {
   contain-intrinsic-size: auto 560px;
 }
 
+/* ---------- Auspicious Shiva Invocation Emblem ---------- */
+.font-devanagari {
+  font-family: 'Noto Serif Devanagari', 'Fraunces', Georgia, serif;
+}
+
+@keyframes jashnika-shiva-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0);
+  }
+}
+
+@keyframes jashnika-shiva-halo {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.1);
+  }
+}
+
+@keyframes jashnika-mantra-shimmer {
+  0%, 100% {
+    background-position: 120% 0;
+  }
+  50% {
+    background-position: -20% 0;
+  }
+}
+
+@keyframes jashnika-shiva-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.jashnika-shiva-invocation {
+  animation: jashnika-shiva-enter 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.jashnika-shiva-medallion {
+  animation: jashnika-shiva-float 5.5s ease-in-out infinite;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease;
+}
+
+.jashnika-shiva-invocation:hover .jashnika-shiva-medallion {
+  box-shadow: 0 0 22px rgba(233, 185, 92, 0.42);
+}
+
+.jashnika-shiva-halo {
+  animation: jashnika-shiva-halo 4.2s ease-in-out infinite;
+}
+
+.jashnika-mantra-shimmer {
+  background-image: linear-gradient(
+    100deg,
+    #E9B95C 0%,
+    #E9B95C 34%,
+    #FFF0BC 50%,
+    #E9B95C 66%,
+    #E9B95C 100%
+  );
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: jashnika-mantra-shimmer 6.5s ease-in-out infinite;
+}
+
 /* ---------- Reduced Motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -444,6 +522,10 @@ select {
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;
+  }
+  .jashnika-mantra-shimmer {
+    background: none;
+    color: #E9B95C;
   }
 }
 
