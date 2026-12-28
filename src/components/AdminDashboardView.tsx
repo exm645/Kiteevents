@@ -618,6 +618,12 @@ export function AdminDashboardView({
           `Marked ${booking.bookingCode} refunded${cleanNote ? ` (note: ${cleanNote})` : ''}`
         );
       } else {
+        const previousNote = (booking.refundNote || '').trim();
+        if (cleanNote === previousNote) {
+          notify('No changes to save.', 'info');
+          setBookingNoteModal(null);
+          return;
+        }
         await updateBookingNote(booking.id, cleanNote);
         await audit(
           'booking.note',

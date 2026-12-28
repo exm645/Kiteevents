@@ -122,7 +122,8 @@ test('regression guards: no CEO label, no PWA install button, no AI Studio attri
   assert.equal(fs.existsSync('src/components/LoginPanelModal.tsx'), false);
 
   const rules = fs.readFileSync('firestore.rules', 'utf8');
-  assert.ok(rules.includes('// Action 8: Admin / owner / refunds.process staff posts refund or reschedule note'));
+  assert.ok(rules.includes('function isActiveOrganizer(orgId)'));
+  assert.ok(rules.includes('// Action 8: Admin / active organizer / refunds.process staff posts refund or reschedule note'));
 
   const header = fs.readFileSync('src/components/Header.tsx', 'utf8');
   assert.equal(header.includes('PWAInstallButton'), false);

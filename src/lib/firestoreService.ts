@@ -1474,8 +1474,10 @@ export async function upsertStaffRecord(params: {
       title: params.title.trim().slice(0, 80) || 'Event Staff',
       active: params.active,
       permissions: params.permissions,
-      assignedBy: params.assignedBy,
-      assignedByEmail: params.assignedByEmail.trim().slice(0, 160),
+      assignedBy: snap.exists() ? (snap.data().assignedBy ?? params.assignedBy) : params.assignedBy,
+      assignedByEmail: snap.exists()
+        ? (snap.data().assignedByEmail ?? params.assignedByEmail.trim().slice(0, 160))
+        : params.assignedByEmail.trim().slice(0, 160),
       createdAt: snap.exists() ? (snap.data().createdAt ?? serverTimestamp()) : serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1726,7 +1728,7 @@ export async function updateAccountRequestStatus(params: {
     await updateDoc(doc(db, 'accountRequests', params.id), {
       status: params.status,
       resolutionNote: params.resolutionNote.trim().slice(0, 400),
-      handledBy: params.handledBy.trim().slice(0, 120),
+      handledBy: params.handledBy.trim().slice(0, 160),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

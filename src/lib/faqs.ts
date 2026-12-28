@@ -265,5 +265,5 @@ export function serializeFaqsToPolicySections(items: FaqItem[]): PolicySection[]
       },
     ];
   }
-  return sections.slice(0, 20);
+  return sections.slice(0, 8);
 }
