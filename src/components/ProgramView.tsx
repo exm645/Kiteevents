@@ -14,6 +14,7 @@ import {
 import { ArtworkFrame } from './ArtworkFrame';
 import { Reveal } from './Reveal';
 import { QuerySection } from './QuerySection';
+import { FaqSection } from './FaqSection';
 import { HorizontalMomentsStrip } from './HorizontalMomentsStrip';
 import { AtelierButton, EmptyState, EventCard, SectionHeading, StatusBadge } from './ui';
 import {
@@ -29,6 +30,7 @@ import {
   formatEventDisplayVenue,
   isEventTba,
 } from '../lib/domain';
+import { DEFAULT_FAQS, type FaqItem } from '../lib/faqs';
 import {
   deriveCategoryTabs,
   getDynamicSeasonLabel,
@@ -44,10 +46,12 @@ const JaipurVenueMap = lazy(() =>
 
 interface ProgramViewProps {
   events: EventRecord[];
+  faqs?: FaqItem[];
   loading: boolean;
   isPreviewCatalog: boolean;
   isAuthenticated: boolean;
   isStaff: boolean;
+  canScanQr?: boolean;
   signingIn: boolean;
   filters: EventFilters;
   onFiltersChange: (next: EventFilters) => void;
@@ -128,10 +132,12 @@ const HOUSE_STANDARDS = [
 
 export function ProgramView({
   events,
+  faqs = DEFAULT_FAQS,
   loading,
   isPreviewCatalog,
   isAuthenticated,
   isStaff,
+  canScanQr = false,
   filters,
   onFiltersChange,
   onSelectEvent,
@@ -750,12 +756,21 @@ export function ProgramView({
           </div>
         </Reveal>
 
-        <Reveal delayMs={80}>
-          <QuerySection
-            events={events}
-            onSubmitQuery={onSubmitQuery}
-            onOpenPartners={onOpenPartners}
+        <Reveal delayMs={40}>
+          <FaqSection
+            faqs={faqs}
+            onContactSupport={() => scrollToSection('query-form-card')}
           />
+        </Reveal>
+
+        <Reveal delayMs={80}>
+          <div id="query-form-card">
+            <QuerySection
+              events={events}
+              onSubmitQuery={onSubmitQuery}
+              onOpenPartners={onOpenPartners}
+            />
+          </div>
         </Reveal>
       </section>
 
@@ -794,7 +809,7 @@ export function ProgramView({
               </blockquote>
               <p className="text-sm text-[#B8ADA0] leading-[1.75] mb-7 max-w-[46ch]">
                 {isStaff
-                  ? `Manage events, scan guest QR passes live, handle refunds, and reply to incoming enquiries directly inside the ${BRAND_NAME} Admin Dashboard.`
+                  ? `Manage events, handle refunds, reply to enquiries, and scan guest QR passes (when permitted) directly inside your ${BRAND_NAME} dashboard.`
                   : isAuthenticated
                     ? `Access your booked QR passes, check event updates, or reach our ${DEFAULT_CITY} desk anytime.`
                     : `Every celebration is produced with transparent pricing, QR-verified entry, and direct founder support across ${DEFAULT_CITY}.`}
@@ -803,10 +818,10 @@ export function ProgramView({
                 {isStaff && (
                   <>
                     <AtelierButton variant="gold-outline" size="md" onClick={onOpenOrganizer}>
-                      Open Admin Dashboard
+                      Open Dashboard
                       <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </AtelierButton>
-                    {onOpenScanner && (
+                    {canScanQr && onOpenScanner && (
                       <AtelierButton variant="primary" size="md" onClick={onOpenScanner}>
                         <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
                         Scan QR Pass

@@ -1,8 +1,17 @@
-import { useEffect, useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
-import { ARTWORK_OPTIONS } from '../lib/artwork';
+import { useEffect, useMemo, useState } from 'react';
+import { Calendar, FileText, HelpCircle, Plus, Sparkles, Ticket, Trash2, X } from 'lucide-react';
+import { ARTWORK_MAP, ARTWORK_OPTIONS } from '../lib/artwork';
 import { BLUEPRINT_LIMITS, DEFAULT_CITY, toISTDatetimeLocalValue, validateEventDraft } from '../lib/domain';
+import {
+  EVENT_TEMPLATES,
+  parseEventProgramNotes,
+  serializeEventProgramNotes,
+  type EventExtendedDetails,
+  type EventFaqItem,
+  type EventTemplate,
+} from '../lib/eventMeta';
 import { parseFriendlyError } from '../lib/firestoreError';
+import { sanitizeExternalUrl } from '../lib/security';
 import type {
   ArtworkKey,
   EventCategory,
@@ -11,6 +20,8 @@ import type {
   EventStatus,
   TicketTier,
 } from '../types';
+
+type EditorTab = 'basics' | 'venue' | 'details' | 'tiers' | 'policies';
 
 interface EventEditorModalProps {
   existingEvent?: EventRecord | null;
@@ -21,7 +32,13 @@ interface EventEditorModalProps {
   onSave: (draft: EventDraftInput, existingEventId?: string, existingTiers?: TicketTier[]) => Promise<void>;
 }
 
-const toLocalDatetimeValue = toISTDatetimeLocalValue;
+const TIER_PRESETS = [
+  { name: 'Early Bird Pass', description: 'Limited early-bird entry pass.', price: '499', capacity: '100', maxPerOrder: '6' },
+  { name: 'General Entry Pass', description: 'Standard event access and entertainment.', price: '799', capacity: '200', maxPerOrder: '10' },
+  { name: 'Couple Pass (2 Guests)', description: 'Entry for 2 guests together.', price: '1499', capacity: '80', maxPerOrder: '5' },
+  { name: 'Family / Group Pack (4)', description: 'Entry for 4 guests with priority seating.', price: '2499', capacity: '50', maxPerOrder: '4' },
+  { name: 'VIP Lounge Table', description: 'Reserved front-row VIP seating & hospitality.', price: '4999', capacity: '30', maxPerOrder: '4' },
+];
 
 export function EventEditorModal({
   existingEvent,
@@ -31,6 +48,16 @@ export function EventEditorModal({
   onClose,
   onSave,
 }: EventEditorModalProps) {
+  const initialParsed = useMemo(
+    () => parseEventProgramNotes(existingEvent?.programNotes),
+    [existingEvent?.programNotes]
+  );
+
+  const [tab, setTab] = useState<EditorTab>('basics');
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>(existingEvent ? '' : 'custom');
+  const [plainNotes, setPlainNotes] = useState<string>(initialParsed.notes);
+  const [extended, setExtended] = useState<EventExtendedDetails>(initialParsed.details);
+
   const [draft, setDraft] = useState<EventDraftInput>(() => {
     if (existingEvent) {
       return {
@@ -41,7 +68,7 @@ export function EventEditorModal({
         city: existingEvent.city,
         venue: existingEvent.venue,
         dressCode: existingEvent.dressCode,
-        startAt: toLocalDatetimeValue(existingEvent.startAt),
+        startAt: toISTDatetimeLocalValue(existingEvent.startAt),
         doorsAt: existingEvent.doorsAt,
         durationLabel: existingEvent.durationLabel,
         status: existingEvent.status,
@@ -80,7 +107,7 @@ export function EventEditorModal({
       city: DEFAULT_CITY,
       venue: '',
       dressCode: 'Traditional festive or party chic',
-      startAt: toLocalDatetimeValue(),
+      startAt: toISTDatetimeLocalValue(),
       doorsAt: '6:00 PM',
       durationLabel: '4 hours',
       status: 'published',
@@ -118,13 +145,54 @@ export function EventEditorModal({
     };
   }, [onClose]);
 
-  const addTier = () => {
+  const serializedProgramNotes = useMemo(
+    () => serializeEventProgramNotes(plainNotes, extended, BLUEPRINT_LIMITS.PROGRAM_NOTES_MAX),
+    [plainNotes, extended]
+  );
+
+  const previewImageUrl = ARTWORK_MAP[draft.artworkKey]?.url ?? null;
+
+  const applyTemplate = (tpl: EventTemplate) => {
+    setSelectedTemplateId(tpl.id);
+    setDraft((prev) => ({
+      ...prev,
+      category: tpl.category,
+      artworkKey: tpl.artworkKey,
+      dressCode: tpl.defaults.dressCode ?? prev.dressCode,
+      doorsAt: tpl.defaults.doorsAt ?? prev.doorsAt,
+      durationLabel: tpl.defaults.durationLabel ?? prev.durationLabel,
+      highlightsText: prev.highlightsText.trim() ? prev.highlightsText : (tpl.defaults.highlightsText ?? ''),
+      tiers:
+        !existingEvent && tpl.defaults.tiers && tpl.defaults.tiers.length > 0
+          ? tpl.defaults.tiers.map((t) => ({ ...t }))
+          : prev.tiers,
+    }));
+    setExtended((prev) => ({
+      ...prev,
+      customType: tpl.defaults.extended.customType ?? prev.customType,
+      agePolicy: tpl.defaults.extended.agePolicy ?? prev.agePolicy,
+      foodBeverage: tpl.defaults.extended.foodBeverage ?? prev.foodBeverage,
+      inclusions: tpl.defaults.extended.inclusions ?? prev.inclusions,
+      rules: tpl.defaults.extended.rules ?? prev.rules,
+      refundPolicyNote: tpl.defaults.extended.refundPolicyNote ?? prev.refundPolicyNote,
+      reschedulePolicyNote: tpl.defaults.extended.reschedulePolicyNote ?? prev.reschedulePolicyNote,
+      schedule: tpl.defaults.extended.schedule ?? prev.schedule,
+      faqs:
+        prev.faqs.length === 0 && tpl.defaults.extended.faqs
+          ? tpl.defaults.extended.faqs.map((f) => ({ ...f }))
+          : prev.faqs,
+    }));
+  };
+
+  const addTier = (preset?: (typeof TIER_PRESETS)[number]) => {
     if (draft.tiers.length >= BLUEPRINT_LIMITS.MAX_TIERS) return;
     setDraft((prev) => ({
       ...prev,
       tiers: [
         ...prev.tiers,
-        { name: '', description: '', price: '599', capacity: '100', maxPerOrder: '10' },
+        preset
+          ? { ...preset }
+          : { name: '', description: '', price: '599', capacity: '100', maxPerOrder: '10' },
       ],
     }));
   };
@@ -145,15 +213,57 @@ export function EventEditorModal({
     }));
   };
 
+  const addEventFaq = () => {
+    if (extended.faqs.length >= 6) return;
+    setExtended((prev) => ({
+      ...prev,
+      faqs: [...prev.faqs, { question: '', answer: '' }],
+    }));
+  };
+
+  const updateEventFaq = (index: number, field: keyof EventFaqItem, value: string) => {
+    setExtended((prev) => ({
+      ...prev,
+      faqs: prev.faqs.map((f, idx) => (idx === index ? { ...f, [field]: value } : f)),
+    }));
+  };
+
+  const removeEventFaq = (index: number) => {
+    setExtended((prev) => ({
+      ...prev,
+      faqs: prev.faqs.filter((_, idx) => idx !== index),
+    }));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaveError('');
-    const validation = validateEventDraft(draft);
+
+    const trimmedMapUrl = extended.mapUrl.trim();
+    if (trimmedMapUrl && !sanitizeExternalUrl(trimmedMapUrl)) {
+      setErrors({ mapUrl: 'Enter a valid https:// Google Maps link or leave blank.' });
+      setTab('venue');
+      return;
+    }
+
+    const finalDraft: EventDraftInput = {
+      ...draft,
+      programNotes: serializedProgramNotes,
+    };
+
+    const validation = validateEventDraft(finalDraft);
     setErrors(validation);
-    if (Object.keys(validation).length > 0) return;
+    if (Object.keys(validation).length > 0) {
+      if (validation.title || validation.subtitle || validation.organizerName) setTab('basics');
+      else if (validation.city || validation.venue || validation.startAt || validation.doorsAt || validation.durationLabel) setTab('venue');
+      else if (validation.summary || validation.dressCode || validation.highlights || validation.programNotes) setTab('details');
+      else if (Object.keys(validation).some((k) => k.startsWith('tier') || k === 'tiers')) setTab('tiers');
+      return;
+    }
+
     setSaving(true);
     try {
-      await onSave(draft, existingEvent?.id, existingTiers);
+      await onSave(finalDraft, existingEvent?.id, existingTiers);
       onClose();
     } catch (err) {
       setSaveError(parseFriendlyError(err, 'Unable to save event.'));
@@ -162,6 +272,25 @@ export function EventEditorModal({
     }
   };
 
+  const tabHasError = (id: EditorTab): boolean => {
+    const keys = Object.keys(errors);
+    if (id === 'basics') return keys.some((k) => ['title', 'subtitle', 'organizerName'].includes(k));
+    if (id === 'venue') return keys.some((k) => ['city', 'venue', 'startAt', 'doorsAt', 'durationLabel', 'mapUrl'].includes(k));
+    if (id === 'details') return keys.some((k) => ['summary', 'dressCode', 'highlights', 'programNotes'].includes(k));
+    if (id === 'tiers') return keys.some((k) => k === 'tiers' || k.startsWith('tier_'));
+    return false;
+  };
+
+  const tabs: { id: EditorTab; label: string; icon: typeof Sparkles }[] = [
+    { id: 'basics', label: '1. Basics & Template', icon: Sparkles },
+    { id: 'venue', label: '2. Schedule & Venue', icon: Calendar },
+    { id: 'details', label: '3. Experience & Info', icon: FileText },
+    { id: 'tiers', label: '4. Passes & Pricing', icon: Ticket },
+    { id: 'policies', label: '5. Refund & FAQs', icon: HelpCircle },
+  ];
+
+  const notesRemaining = BLUEPRINT_LIMITS.PROGRAM_NOTES_MAX - serializedProgramNotes.length;
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto"
@@ -169,14 +298,15 @@ export function EventEditorModal({
       aria-modal="true"
       aria-labelledby="event-editor-title"
     >
-      <div className="w-full max-w-3xl bg-[#141210] border border-[#FAF5EE]/15 my-6 shadow-2xl">
+      <div className="w-full max-w-4xl bg-[#141210] border border-[#FAF5EE]/15 my-6 shadow-2xl">
+        {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#FAF5EE]/10 sticky top-0 bg-[#141210] z-10">
           <div>
             <p className="font-mono text-xs text-[#E9B95C] tracking-[0.14em]">
-              {existingEvent ? 'Edit Event' : 'New Listing'}
+              {existingEvent ? 'Edit Event' : 'Multi-Purpose Event Builder'}
             </p>
             <h2 id="event-editor-title" className="font-display text-2xl text-[#FAF5EE]">
-              {existingEvent ? existingEvent.title : 'Create Curated Event'}
+              {existingEvent ? existingEvent.title : 'Create Any Event — One Reusable Menu'}
             </h2>
           </div>
           <button
@@ -189,378 +319,738 @@ export function EventEditorModal({
           </button>
         </div>
 
+        {/* Section Tabs */}
+        <div className="flex flex-wrap gap-1.5 px-6 py-3 bg-[#0B0A09]/80 border-b border-[#FAF5EE]/10">
+          {tabs.map((t) => {
+            const active = tab === t.id;
+            const hasErr = tabHasError(t.id);
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium border transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#E9B95C] border-[#E9B95C] text-[#0B0A09] font-semibold'
+                    : hasErr
+                      ? 'border-[#F26D7D]/70 text-[#F26D7D] bg-[#F26D7D]/10'
+                      : 'border-[#FAF5EE]/12 text-[#B8ADA0] hover:text-[#FAF5EE]'
+                }`}
+              >
+                <t.icon className="w-3.5 h-3.5" aria-hidden="true" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
         <form onSubmit={handleSubmit} noValidate className="p-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="md:col-span-2">
-              <label htmlFor="ev-title" className="block text-xs text-[#B8ADA0] mb-1">
-                Event Title
-              </label>
-              <input
-                id="ev-title"
-                type="text"
-                value={draft.title}
-                onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                placeholder="e.g. Jaipur Autumn Cultural Festival"
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              />
-              {errors.title && <p className="text-xs text-[#F26D7D] mt-1">{errors.title}</p>}
-            </div>
-
-            <div className="md:col-span-2">
-              <label htmlFor="ev-subtitle" className="block text-xs text-[#B8ADA0] mb-1">
-                Editorial Subtitle
-              </label>
-              <input
-                id="ev-subtitle"
-                type="text"
-                value={draft.subtitle}
-                onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })}
-                placeholder="One-line curatorial subtitle"
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              />
-              {errors.subtitle && <p className="text-xs text-[#F26D7D] mt-1">{errors.subtitle}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="ev-org" className="block text-xs text-[#B8ADA0] mb-1">
-                Presenting House / Organizer
-              </label>
-              <input
-                id="ev-org"
-                type="text"
-                value={draft.organizerName}
-                onChange={(e) => setDraft({ ...draft, organizerName: e.target.value })}
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              />
-              {errors.organizerName && (
-                <p className="text-xs text-[#F26D7D] mt-1">{errors.organizerName}</p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="ev-cat" className="block text-xs text-[#B8ADA0] mb-1">
-                Category
-              </label>
-              <select
-                id="ev-cat"
-                value={draft.category}
-                onChange={(e) => setDraft({ ...draft, category: e.target.value as EventCategory })}
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              >
-                <option value="festival">Festival</option>
-                <option value="wedding">Wedding</option>
-                <option value="birthday">Birthday</option>
-                <option value="farewell">Farewell Party</option>
-                <option value="friends">Friends Party</option>
-                <option value="concert">Concert</option>
-                <option value="gala">Gala</option>
-                <option value="cultural">Cultural Showcase</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="ev-city" className="block text-xs text-[#B8ADA0] mb-1">
-                City
-              </label>
-              <input
-                id="ev-city"
-                type="text"
-                value={draft.city}
-                onChange={(e) => setDraft({ ...draft, city: e.target.value })}
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              />
-              {errors.city && <p className="text-xs text-[#F26D7D] mt-1">{errors.city}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="ev-venue" className="block text-xs text-[#B8ADA0] mb-1">
-                Venue / Hall
-              </label>
-              <input
-                id="ev-venue"
-                type="text"
-                value={draft.venue}
-                onChange={(e) => setDraft({ ...draft, venue: e.target.value })}
-                placeholder="e.g. Jaipur Palace Lawns (or Venue To Be Announced)"
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              />
-              {errors.venue && <p className="text-xs text-[#F26D7D] mt-1">{errors.venue}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="ev-start" className="block text-xs text-[#B8ADA0] mb-1">
-                Date &amp; Curtain Time (IST)
-              </label>
-              <input
-                id="ev-start"
-                type="datetime-local"
-                value={draft.startAt}
-                onChange={(e) => setDraft({ ...draft, startAt: e.target.value })}
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] font-mono focus:border-[#E9B95C]"
-              />
-              {errors.startAt && <p className="text-xs text-[#F26D7D] mt-1">{errors.startAt}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="ev-doors" className="block text-xs text-[#B8ADA0] mb-1">
-                Doors Open
-              </label>
-              <input
-                id="ev-doors"
-                type="text"
-                value={draft.doorsAt}
-                onChange={(e) => setDraft({ ...draft, doorsAt: e.target.value })}
-                placeholder="e.g. 6:30 PM"
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              />
-              {errors.doorsAt && <p className="text-xs text-[#F26D7D] mt-1">{errors.doorsAt}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="ev-dress" className="block text-xs text-[#B8ADA0] mb-1">
-                Dress Code
-              </label>
-              <input
-                id="ev-dress"
-                type="text"
-                value={draft.dressCode}
-                onChange={(e) => setDraft({ ...draft, dressCode: e.target.value })}
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              />
-              {errors.dressCode && <p className="text-xs text-[#F26D7D] mt-1">{errors.dressCode}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="ev-duration" className="block text-xs text-[#B8ADA0] mb-1">
-                Runtime
-              </label>
-              <input
-                id="ev-duration"
-                type="text"
-                value={draft.durationLabel}
-                onChange={(e) => setDraft({ ...draft, durationLabel: e.target.value })}
-                placeholder="e.g. 2h 15m"
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              />
-              {errors.durationLabel && <p className="text-xs text-[#F26D7D] mt-1">{errors.durationLabel}</p>}
-            </div>
-
-            <div>
-              <label htmlFor="ev-status" className="block text-xs text-[#B8ADA0] mb-1">
-                Publication Status
-              </label>
-              <select
-                id="ev-status"
-                value={draft.status}
-                onChange={(e) => setDraft({ ...draft, status: e.target.value as EventStatus })}
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              >
-                <option value="published">Published (Live for Booking)</option>
-                <option value="draft">Draft (Hidden)</option>
-                <option value="archived">Archived</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="ev-art" className="block text-xs text-[#B8ADA0] mb-1">
-                Event Photo Gallery
-              </label>
-              <select
-                id="ev-art"
-                value={draft.artworkKey}
-                onChange={(e) => setDraft({ ...draft, artworkKey: e.target.value as ArtworkKey })}
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              >
-                {ARTWORK_OPTIONS.map((opt) => (
-                  <option key={opt.key} value={opt.key}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="md:col-span-2 flex items-center gap-2 pt-1">
-              <input
-                id="ev-featured"
-                type="checkbox"
-                checked={draft.featured}
-                disabled={!isStaff}
-                onChange={(e) => setDraft({ ...draft, featured: e.target.checked })}
-                className="accent-[#E9B95C] w-4 h-4 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-              />
-              <label
-                htmlFor="ev-featured"
-                className={`text-xs ${isStaff ? 'text-[#EAE2D8] cursor-pointer' : 'text-[#8B7E70] cursor-not-allowed'}`}
-              >
-                Feature on the main marquee hero
-                {!isStaff ? ' (requires staff role)' : ''}
-              </label>
-            </div>
-
-            <div className="md:col-span-2">
-              <label htmlFor="ev-summary" className="block text-xs text-[#B8ADA0] mb-1">
-                Synopsis
-              </label>
-              <textarea
-                id="ev-summary"
-                rows={3}
-                value={draft.summary}
-                onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
-                placeholder="Describe the celebration, venue ambience, hospitality, and guest experience…"
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              />
-              {errors.summary && <p className="text-xs text-[#F26D7D] mt-1">{errors.summary}</p>}
-            </div>
-
-            <div className="md:col-span-2">
-              <label htmlFor="ev-notes" className="block text-xs text-[#B8ADA0] mb-1">
-                Program Notes (Optional)
-              </label>
-              <textarea
-                id="ev-notes"
-                rows={2}
-                value={draft.programNotes}
-                onChange={(e) => setDraft({ ...draft, programNotes: e.target.value })}
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              />
-              {errors.programNotes && <p className="text-xs text-[#F26D7D] mt-1">{errors.programNotes}</p>}
-            </div>
-
-            <div className="md:col-span-2">
-              <label htmlFor="ev-highlights" className="block text-xs text-[#B8ADA0] mb-1">
-                Highlights (One per line, max 8)
-              </label>
-              <textarea
-                id="ev-highlights"
-                rows={3}
-                value={draft.highlightsText}
-                onChange={(e) => setDraft({ ...draft, highlightsText: e.target.value })}
-                placeholder={'Live DJ & Rajasthani dhol\nCurated welcome drinks & snacks\nDedicated VIP family seating'}
-                className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
-              />
-              {errors.highlights && <p className="text-xs text-[#F26D7D] mt-1">{errors.highlights}</p>}
-            </div>
-          </div>
-
-          {/* Ticket Tiers */}
-          <div className="pt-5 border-t border-[#FAF5EE]/10 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-display text-xl text-[#FAF5EE]">Pass Tiers</h3>
-                <p className="text-xs text-[#8B7E70]">Configure 1 to 4 pass tiers with prices and capacities.</p>
-              </div>
-              {draft.tiers.length < BLUEPRINT_LIMITS.MAX_TIERS && (
-                <button
-                  type="button"
-                  onClick={addTier}
-                  className="inline-flex items-center gap-1.5 border border-[#E9B95C]/60 text-[#E9B95C] px-3 py-1.5 text-xs font-medium hover:bg-[#E9B95C] hover:text-[#0B0A09] transition-colors cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  Add Tier
-                </button>
-              )}
-            </div>
-            {errors.tiers && <p className="text-xs text-[#F26D7D]">{errors.tiers}</p>}
-
-            <div className="space-y-3">
-              {draft.tiers.map((tier, idx) => (
-                <div
-                  key={tier.id || `new-${idx}`}
-                  className="p-4 border border-[#FAF5EE]/10 bg-[#0B0A09]/60 space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs text-[#E9B95C]">
-                      Tier 0{idx + 1}
-                      {typeof tier.soldCount === 'number' && tier.soldCount > 0
-                        ? ` · ${tier.soldCount} sold`
-                        : ''}
-                    </span>
-                    {draft.tiers.length > 1 && (tier.soldCount ?? 0) === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => removeTier(idx)}
-                        aria-label={`Remove tier ${idx + 1}`}
-                        className="text-[#B8ADA0] hover:text-[#F26D7D] transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                    <div className="sm:col-span-5">
-                      <label className="block text-[11px] text-[#8B7E70] mb-1">Name</label>
-                      <input
-                        type="text"
-                        value={tier.name}
-                        onChange={(e) => updateTier(idx, 'name', e.target.value)}
-                        placeholder="General Kite Pass"
-                        className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs text-[#FAF5EE]"
-                      />
-                      {errors[`tier_${idx}_name`] && (
-                        <p className="text-[11px] text-[#F26D7D] mt-1">{errors[`tier_${idx}_name`]}</p>
-                      )}
-                    </div>
-                    <div className="sm:col-span-3">
-                      <label className="block text-[11px] text-[#8B7E70] mb-1">Price (INR)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={1}
-                        value={tier.price}
-                        onChange={(e) => updateTier(idx, 'price', e.target.value)}
-                        className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs font-mono text-[#FAF5EE]"
-                      />
-                      {errors[`tier_${idx}_price`] && (
-                        <p className="text-[11px] text-[#F26D7D] mt-1">{errors[`tier_${idx}_price`]}</p>
-                      )}
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] text-[#8B7E70] mb-1">Capacity</label>
-                      <input
-                        type="number"
-                        min={Math.max(1, tier.soldCount ?? 0)}
-                        step={1}
-                        value={tier.capacity}
-                        onChange={(e) => updateTier(idx, 'capacity', e.target.value)}
-                        className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs font-mono text-[#FAF5EE]"
-                      />
-                      {errors[`tier_${idx}_capacity`] && (
-                        <p className="text-[11px] text-[#F26D7D] mt-1">{errors[`tier_${idx}_capacity`]}</p>
-                      )}
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-[11px] text-[#8B7E70] mb-1">Max/Order</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={10}
-                        step={1}
-                        value={tier.maxPerOrder}
-                        onChange={(e) => updateTier(idx, 'maxPerOrder', e.target.value)}
-                        className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs font-mono text-[#FAF5EE]"
-                      />
-                      {errors[`tier_${idx}_max`] && (
-                        <p className="text-[11px] text-[#F26D7D] mt-1">{errors[`tier_${idx}_max`]}</p>
-                      )}
-                    </div>
-                    <div className="sm:col-span-12">
-                      <label className="block text-[11px] text-[#8B7E70] mb-1">Tier Note</label>
-                      <input
-                        type="text"
-                        value={tier.description}
-                        onChange={(e) => updateTier(idx, 'description', e.target.value)}
-                        placeholder="Seat view and hospitality included"
-                        className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs text-[#FAF5EE]"
-                      />
-                      {errors[`tier_${idx}_description`] && (
-                        <p className="text-[11px] text-[#F26D7D] mt-1">{errors[`tier_${idx}_description`]}</p>
-                      )}
-                    </div>
-                  </div>
+          {/* TAB 1: BASICS & TEMPLATES */}
+          {tab === 'basics' && (
+            <div className="space-y-6">
+              {/* Reusable Template Picker */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#E9B95C]">
+                    Quick-Fill Occasion Template (Optional)
+                  </p>
+                  <p className="text-[11px] text-[#8B7E70]">
+                    Works for weddings, birthdays, festivals, seasonal, friends parties &amp; custom events
+                  </p>
                 </div>
-              ))}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                  {EVENT_TEMPLATES.map((tpl) => {
+                    const selected = selectedTemplateId === tpl.id;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applyTemplate(tpl)}
+                        className={`text-left p-2.5 border transition-colors cursor-pointer ${
+                          selected
+                            ? 'border-[#E9B95C] bg-[#E9B95C]/12'
+                            : 'border-[#FAF5EE]/10 bg-[#0B0A09]/60 hover:border-[#FAF5EE]/30'
+                        }`}
+                      >
+                        <p className="text-xs font-semibold text-[#FAF5EE] flex items-center gap-1.5">
+                          <span aria-hidden="true">{tpl.emoji}</span>
+                          <span className="truncate">{tpl.label}</span>
+                        </p>
+                        <p className="text-[10px] text-[#8B7E70] line-clamp-2 mt-0.5 leading-snug">
+                          {tpl.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-[#FAF5EE]/10">
+                <div className="md:col-span-2">
+                  <label htmlFor="ev-title" className="block text-xs text-[#B8ADA0] mb-1">
+                    Event Title *
+                  </label>
+                  <input
+                    id="ev-title"
+                    type="text"
+                    value={draft.title}
+                    onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+                    placeholder="e.g. Royal Palace Wedding, 25th Birthday Bash, New Year Rooftop Gala, Custom Meet"
+                    className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                  />
+                  {errors.title && <p className="text-xs text-[#F26D7D] mt-1">{errors.title}</p>}
+                </div>
+
+                <div className="md:col-span-2">
+                  <label htmlFor="ev-subtitle" className="block text-xs text-[#B8ADA0] mb-1">
+                    Subtitle / Tagline
+                  </label>
+                  <input
+                    id="ev-subtitle"
+                    type="text"
+                    value={draft.subtitle}
+                    onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })}
+                    placeholder="Short catchy one-liner shown beneath the event title"
+                    className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                  />
+                  {errors.subtitle && <p className="text-xs text-[#F26D7D] mt-1">{errors.subtitle}</p>}
+                </div>
+
+                <div>
+                  <label htmlFor="ev-custom-type" className="block text-xs text-[#B8ADA0] mb-1">
+                    Specific Occasion / Custom Event Label
+                  </label>
+                  <input
+                    id="ev-custom-type"
+                    type="text"
+                    value={extended.customType}
+                    onChange={(e) => setExtended((prev) => ({ ...prev, customType: e.target.value }))}
+                    placeholder="e.g. Haldi Ceremony, Holi Rain Dance, Reunion, Baby Shower"
+                    className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="ev-cat" className="block text-xs text-[#B8ADA0] mb-1">
+                    Directory Filter Category
+                  </label>
+                  <select
+                    id="ev-cat"
+                    value={draft.category}
+                    onChange={(e) => setDraft({ ...draft, category: e.target.value as EventCategory })}
+                    className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                  >
+                    <option value="festival">Festival / Seasonal</option>
+                    <option value="wedding">Wedding / Sangeet / Haldi</option>
+                    <option value="birthday">Birthday / Milestone</option>
+                    <option value="friends">Friends / House / DJ Party</option>
+                    <option value="farewell">Farewell / Reunion</option>
+                    <option value="gala">Gala / New Year / Anniversary</option>
+                    <option value="concert">Concert / Live Show</option>
+                    <option value="cultural">Cultural / Corporate / Custom</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="ev-org" className="block text-xs text-[#B8ADA0] mb-1">
+                    Host / Presenting House *
+                  </label>
+                  <input
+                    id="ev-org"
+                    type="text"
+                    value={draft.organizerName}
+                    onChange={(e) => setDraft({ ...draft, organizerName: e.target.value })}
+                    className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                  />
+                  {errors.organizerName && <p className="text-xs text-[#F26D7D] mt-1">{errors.organizerName}</p>}
+                </div>
+
+                <div>
+                  <label htmlFor="ev-status" className="block text-xs text-[#B8ADA0] mb-1">
+                    Publication Status
+                  </label>
+                  <select
+                    id="ev-status"
+                    value={draft.status}
+                    onChange={(e) => setDraft({ ...draft, status: e.target.value as EventStatus })}
+                    className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                  >
+                    <option value="published">Published (Live for Booking)</option>
+                    <option value="draft">Draft (Hidden)</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </div>
+
+                <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-[1fr_140px] gap-4 items-center">
+                  <div>
+                    <label htmlFor="ev-art" className="block text-xs text-[#B8ADA0] mb-1">
+                      Photo Gallery Theme
+                    </label>
+                    <select
+                      id="ev-art"
+                      value={draft.artworkKey}
+                      onChange={(e) => setDraft({ ...draft, artworkKey: e.target.value as ArtworkKey })}
+                      className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                    >
+                      {ARTWORK_OPTIONS.map((opt) => (
+                        <option key={opt.key} value={opt.key}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {previewImageUrl && (
+                    <img
+                      src={previewImageUrl}
+                      alt="Selected theme preview"
+                      className="w-full h-20 object-cover border border-[#FAF5EE]/15"
+                    />
+                  )}
+                </div>
+
+                <div className="md:col-span-2 flex items-center gap-2 pt-1">
+                  <input
+                    id="ev-featured"
+                    type="checkbox"
+                    checked={draft.featured}
+                    disabled={!isStaff}
+                    onChange={(e) => setDraft({ ...draft, featured: e.target.checked })}
+                    className="accent-[#E9B95C] w-4 h-4 cursor-pointer disabled:opacity-50"
+                  />
+                  <label htmlFor="ev-featured" className="text-xs text-[#EAE2D8] cursor-pointer">
+                    Feature on the main homepage hero spotlight
+                  </label>
+                </div>
+              </div>
             </div>
+          )}
+
+          {/* TAB 2: SCHEDULE & VENUE */}
+          {tab === 'venue' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="ev-start" className="block text-xs text-[#B8ADA0] mb-1">
+                  Start Date &amp; Time (IST) *
+                </label>
+                <input
+                  id="ev-start"
+                  type="datetime-local"
+                  value={draft.startAt}
+                  onChange={(e) => setDraft({ ...draft, startAt: e.target.value })}
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] font-mono focus:border-[#E9B95C]"
+                />
+                {errors.startAt && <p className="text-xs text-[#F26D7D] mt-1">{errors.startAt}</p>}
+              </div>
+
+              <div>
+                <label htmlFor="ev-end-time" className="block text-xs text-[#B8ADA0] mb-1">
+                  End Time (Optional)
+                </label>
+                <input
+                  id="ev-end-time"
+                  type="text"
+                  value={extended.endTime}
+                  onChange={(e) => setExtended((prev) => ({ ...prev, endTime: e.target.value }))}
+                  placeholder="e.g. 11:30 PM"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="ev-doors" className="block text-xs text-[#B8ADA0] mb-1">
+                  Doors / Gate Open
+                </label>
+                <input
+                  id="ev-doors"
+                  type="text"
+                  value={draft.doorsAt}
+                  onChange={(e) => setDraft({ ...draft, doorsAt: e.target.value })}
+                  placeholder="e.g. 6:30 PM"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+                {errors.doorsAt && <p className="text-xs text-[#F26D7D] mt-1">{errors.doorsAt}</p>}
+              </div>
+
+              <div>
+                <label htmlFor="ev-duration" className="block text-xs text-[#B8ADA0] mb-1">
+                  Total Duration / Runtime
+                </label>
+                <input
+                  id="ev-duration"
+                  type="text"
+                  value={draft.durationLabel}
+                  onChange={(e) => setDraft({ ...draft, durationLabel: e.target.value })}
+                  placeholder="e.g. 4 hours or Full Day (10h)"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+                {errors.durationLabel && <p className="text-xs text-[#F26D7D] mt-1">{errors.durationLabel}</p>}
+              </div>
+
+              <div>
+                <label htmlFor="ev-city" className="block text-xs text-[#B8ADA0] mb-1">
+                  City *
+                </label>
+                <input
+                  id="ev-city"
+                  type="text"
+                  value={draft.city}
+                  onChange={(e) => setDraft({ ...draft, city: e.target.value })}
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+                {errors.city && <p className="text-xs text-[#F26D7D] mt-1">{errors.city}</p>}
+              </div>
+
+              <div>
+                <label htmlFor="ev-venue" className="block text-xs text-[#B8ADA0] mb-1">
+                  Venue / Hall Name * (write &ldquo;Venue To Be Announced&rdquo; for TBA mode)
+                </label>
+                <input
+                  id="ev-venue"
+                  type="text"
+                  value={draft.venue}
+                  onChange={(e) => setDraft({ ...draft, venue: e.target.value })}
+                  placeholder="e.g. Rambagh Heritage Lawns"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+                {errors.venue && <p className="text-xs text-[#F26D7D] mt-1">{errors.venue}</p>}
+              </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="ev-address" className="block text-xs text-[#B8ADA0] mb-1">
+                  Full Address / Nearby Landmark
+                </label>
+                <input
+                  id="ev-address"
+                  type="text"
+                  value={extended.fullAddress}
+                  onChange={(e) => setExtended((prev) => ({ ...prev, fullAddress: e.target.value }))}
+                  placeholder="e.g. Bhawani Singh Road, near Central Park Gate 2, Jaipur"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="ev-map-url" className="block text-xs text-[#B8ADA0] mb-1">
+                  Google Maps Directions Link (Optional https://)
+                </label>
+                <input
+                  id="ev-map-url"
+                  type="url"
+                  value={extended.mapUrl}
+                  onChange={(e) => setExtended((prev) => ({ ...prev, mapUrl: e.target.value }))}
+                  placeholder="https://maps.google.com/..."
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+                {errors.mapUrl && <p className="text-xs text-[#F26D7D] mt-1">{errors.mapUrl}</p>}
+              </div>
+
+              <div>
+                <label htmlFor="ev-parking" className="block text-xs text-[#B8ADA0] mb-1">
+                  Entry Gate &amp; Parking Instructions
+                </label>
+                <input
+                  id="ev-parking"
+                  type="text"
+                  value={extended.parkingGate}
+                  onChange={(e) => setExtended((prev) => ({ ...prev, parkingGate: e.target.value }))}
+                  placeholder="e.g. Enter via Gate B; free valet parking available"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: EXPERIENCE & DETAILS */}
+          {tab === 'details' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="md:col-span-2">
+                <label htmlFor="ev-summary" className="block text-xs text-[#B8ADA0] mb-1">
+                  Event Description / Synopsis *
+                </label>
+                <textarea
+                  id="ev-summary"
+                  rows={3}
+                  value={draft.summary}
+                  onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
+                  placeholder="Describe the celebration atmosphere, hospitality, music, decor, and who should attend…"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+                {errors.summary && <p className="text-xs text-[#F26D7D] mt-1">{errors.summary}</p>}
+              </div>
+
+              <div>
+                <label htmlFor="ev-dress" className="block text-xs text-[#B8ADA0] mb-1">
+                  Dress Code / Theme
+                </label>
+                <input
+                  id="ev-dress"
+                  type="text"
+                  value={draft.dressCode}
+                  onChange={(e) => setDraft({ ...draft, dressCode: e.target.value })}
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+                {errors.dressCode && <p className="text-xs text-[#F26D7D] mt-1">{errors.dressCode}</p>}
+              </div>
+
+              <div>
+                <label htmlFor="ev-age" className="block text-xs text-[#B8ADA0] mb-1">
+                  Age Limit / Family-Friendly Note
+                </label>
+                <input
+                  id="ev-age"
+                  type="text"
+                  value={extended.agePolicy}
+                  onChange={(e) => setExtended((prev) => ({ ...prev, agePolicy: e.target.value }))}
+                  placeholder="e.g. All ages welcome · Kids under 5 free"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="ev-food" className="block text-xs text-[#B8ADA0] mb-1">
+                  Food &amp; Beverage Details
+                </label>
+                <input
+                  id="ev-food"
+                  type="text"
+                  value={extended.foodBeverage}
+                  onChange={(e) => setExtended((prev) => ({ ...prev, foodBeverage: e.target.value }))}
+                  placeholder="e.g. Pure veg dinner buffet, welcome mocktails & live chaat"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="ev-contact" className="block text-xs text-[#B8ADA0] mb-1">
+                  Host / Event Desk Contact
+                </label>
+                <input
+                  id="ev-contact"
+                  type="text"
+                  value={extended.hostContact}
+                  onChange={(e) => setExtended((prev) => ({ ...prev, hostContact: e.target.value }))}
+                  placeholder="e.g. Desk +91 96947 06159"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="ev-highlights" className="block text-xs text-[#B8ADA0] mb-1">
+                  Highlights (One per line, max 8)
+                </label>
+                <textarea
+                  id="ev-highlights"
+                  rows={3}
+                  value={draft.highlightsText}
+                  onChange={(e) => setDraft({ ...draft, highlightsText: e.target.value })}
+                  placeholder={'Live DJ & Rajasthani dhol\nCurated welcome drinks & snacks\nDedicated VIP family seating'}
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+                {errors.highlights && <p className="text-xs text-[#F26D7D] mt-1">{errors.highlights}</p>}
+              </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="ev-schedule" className="block text-xs text-[#B8ADA0] mb-1">
+                  Event Schedule / Itinerary (One line per slot, optional)
+                </label>
+                <textarea
+                  id="ev-schedule"
+                  rows={2}
+                  value={extended.schedule}
+                  onChange={(e) => setExtended((prev) => ({ ...prev, schedule: e.target.value }))}
+                  placeholder={'6:00 PM – Gate Opening & Welcome\n8:00 PM – Main Ceremony / Performance\n9:30 PM – Dinner & DJ Finale'}
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="ev-inclusions" className="block text-xs text-[#B8ADA0] mb-1">
+                  What&rsquo;s Included
+                </label>
+                <input
+                  id="ev-inclusions"
+                  type="text"
+                  value={extended.inclusions}
+                  onChange={(e) => setExtended((prev) => ({ ...prev, inclusions: e.target.value }))}
+                  placeholder="e.g. Entry, welcome drink, dinner & live show"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="ev-rules" className="block text-xs text-[#B8ADA0] mb-1">
+                  Guest Rules / Not Allowed
+                </label>
+                <input
+                  id="ev-rules"
+                  type="text"
+                  value={extended.rules}
+                  onChange={(e) => setExtended((prev) => ({ ...prev, rules: e.target.value }))}
+                  placeholder="e.g. Valid photo ID required; no outside food or bottles"
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label htmlFor="ev-notes" className="block text-xs text-[#B8ADA0] mb-1">
+                  Additional Program Notes (Optional)
+                </label>
+                <textarea
+                  id="ev-notes"
+                  rows={2}
+                  value={plainNotes}
+                  onChange={(e) => setPlainNotes(e.target.value)}
+                  className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: PASSES & PRICING */}
+          {tab === 'tiers' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-xl text-[#FAF5EE]">Pass Tiers (1 to 4)</h3>
+                  <p className="text-xs text-[#8B7E70]">Add single, couple, family, group, early bird, or VIP passes.</p>
+                </div>
+                {draft.tiers.length < BLUEPRINT_LIMITS.MAX_TIERS && (
+                  <button
+                    type="button"
+                    onClick={() => addTier()}
+                    className="inline-flex items-center gap-1.5 border border-[#E9B95C]/60 text-[#E9B95C] px-3 py-1.5 text-xs font-medium hover:bg-[#E9B95C] hover:text-[#0B0A09] transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    Add Blank Tier
+                  </button>
+                )}
+              </div>
+
+              {draft.tiers.length < BLUEPRINT_LIMITS.MAX_TIERS && (
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="text-[11px] text-[#8B7E70] py-1 mr-1">Quick add:</span>
+                  {TIER_PRESETS.map((preset) => (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      onClick={() => addTier(preset)}
+                      className="text-[11px] border border-[#FAF5EE]/15 bg-[#0B0A09] px-2.5 py-1 text-[#EAE2D8] hover:border-[#E9B95C] hover:text-[#E9B95C] cursor-pointer"
+                    >
+                      + {preset.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {errors.tiers && <p className="text-xs text-[#F26D7D]">{errors.tiers}</p>}
+
+              <div className="space-y-3">
+                {draft.tiers.map((tier, idx) => (
+                  <div
+                    key={tier.id || `new-${idx}`}
+                    className="p-4 border border-[#FAF5EE]/10 bg-[#0B0A09]/60 space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-xs text-[#E9B95C]">
+                        Tier 0{idx + 1}
+                        {typeof tier.soldCount === 'number' && tier.soldCount > 0
+                          ? ` · ${tier.soldCount} sold`
+                          : ''}
+                      </span>
+                      {draft.tiers.length > 1 && (tier.soldCount ?? 0) === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => removeTier(idx)}
+                          aria-label={`Remove tier ${idx + 1}`}
+                          className="text-[#B8ADA0] hover:text-[#F26D7D] transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                      <div className="sm:col-span-5">
+                        <label className="block text-[11px] text-[#8B7E70] mb-1">Name</label>
+                        <input
+                          type="text"
+                          value={tier.name}
+                          onChange={(e) => updateTier(idx, 'name', e.target.value)}
+                          placeholder="General Entry Pass"
+                          className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs text-[#FAF5EE]"
+                        />
+                        {errors[`tier_${idx}_name`] && (
+                          <p className="text-[11px] text-[#F26D7D] mt-1">{errors[`tier_${idx}_name`]}</p>
+                        )}
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label className="block text-[11px] text-[#8B7E70] mb-1">Price (INR)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={1}
+                          value={tier.price}
+                          onChange={(e) => updateTier(idx, 'price', e.target.value)}
+                          className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs font-mono text-[#FAF5EE]"
+                        />
+                        {errors[`tier_${idx}_price`] && (
+                          <p className="text-[11px] text-[#F26D7D] mt-1">{errors[`tier_${idx}_price`]}</p>
+                        )}
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] text-[#8B7E70] mb-1">Capacity</label>
+                        <input
+                          type="number"
+                          min={Math.max(1, tier.soldCount ?? 0)}
+                          step={1}
+                          value={tier.capacity}
+                          onChange={(e) => updateTier(idx, 'capacity', e.target.value)}
+                          className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs font-mono text-[#FAF5EE]"
+                        />
+                        {errors[`tier_${idx}_capacity`] && (
+                          <p className="text-[11px] text-[#F26D7D] mt-1">{errors[`tier_${idx}_capacity`]}</p>
+                        )}
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] text-[#8B7E70] mb-1">Max/Order</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          step={1}
+                          value={tier.maxPerOrder}
+                          onChange={(e) => updateTier(idx, 'maxPerOrder', e.target.value)}
+                          className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs font-mono text-[#FAF5EE]"
+                        />
+                        {errors[`tier_${idx}_max`] && (
+                          <p className="text-[11px] text-[#F26D7D] mt-1">{errors[`tier_${idx}_max`]}</p>
+                        )}
+                      </div>
+                      <div className="sm:col-span-12">
+                        <label className="block text-[11px] text-[#8B7E70] mb-1">Tier Note / What&rsquo;s Included</label>
+                        <input
+                          type="text"
+                          value={tier.description}
+                          onChange={(e) => updateTier(idx, 'description', e.target.value)}
+                          placeholder="Seat view, dinner, mocktails, parking perks, etc."
+                          className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs text-[#FAF5EE]"
+                        />
+                        {errors[`tier_${idx}_description`] && (
+                          <p className="text-[11px] text-[#F26D7D] mt-1">{errors[`tier_${idx}_description`]}</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 5: REFUND, RESCHEDULE & EVENT FAQS */}
+          {tab === 'policies' && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 gap-4">
+                <div>
+                  <label htmlFor="ev-refund-note" className="block text-xs text-[#B8ADA0] mb-1">
+                    Event Refund &amp; Cancellation Note (shown on event page &amp; to buyers)
+                  </label>
+                  <textarea
+                    id="ev-refund-note"
+                    rows={2}
+                    maxLength={280}
+                    value={extended.refundPolicyNote}
+                    onChange={(e) => setExtended((prev) => ({ ...prev, refundPolicyNote: e.target.value }))}
+                    placeholder="e.g. Cancel up to 48 hours before doors open for full refund review. Checked-in passes are non-refundable."
+                    className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="ev-reschedule-note" className="block text-xs text-[#B8ADA0] mb-1">
+                    Reschedule / Postponement Note
+                  </label>
+                  <textarea
+                    id="ev-reschedule-note"
+                    rows={2}
+                    maxLength={280}
+                    value={extended.reschedulePolicyNote}
+                    onChange={(e) => setExtended((prev) => ({ ...prev, reschedulePolicyNote: e.target.value }))}
+                    placeholder="e.g. If postponed due to rain or official notice, your QR pass automatically transfers to the revised date."
+                    className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 px-3.5 py-2.5 text-sm text-[#FAF5EE] focus:border-[#E9B95C]"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-[#FAF5EE]/10 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-lg text-[#FAF5EE]">Event-Specific FAQs (Max 6)</h3>
+                    <p className="text-[11px] text-[#8B7E70]">
+                      Answer common confusions right on this event page (parking, kids, dress code, refunds, etc.).
+                    </p>
+                  </div>
+                  {extended.faqs.length < 6 && (
+                    <button
+                      type="button"
+                      onClick={addEventFaq}
+                      className="inline-flex items-center gap-1 border border-[#E9B95C]/60 text-[#E9B95C] px-3 py-1.5 text-xs hover:bg-[#E9B95C] hover:text-[#0B0A09] cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      Add FAQ
+                    </button>
+                  )}
+                </div>
+
+                {extended.faqs.length === 0 ? (
+                  <p className="text-xs text-[#8B7E70] bg-[#0B0A09]/60 border border-[#FAF5EE]/10 p-4">
+                    No event-specific FAQs added yet. Global site FAQs still appear automatically on the website.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {extended.faqs.map((faq, idx) => (
+                      <div key={idx} className="bg-[#0B0A09]/70 border border-[#FAF5EE]/12 p-3.5 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-[10px] text-[#E9B95C]">FAQ 0{idx + 1}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeEventFaq(idx)}
+                            aria-label={`Remove FAQ ${idx + 1}`}
+                            className="text-[#B8ADA0] hover:text-[#F26D7D] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={faq.question}
+                          maxLength={120}
+                          onChange={(e) => updateEventFaq(idx, 'question', e.target.value)}
+                          placeholder="Question (e.g. Is parking free? Are kids allowed?)"
+                          className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs text-[#FAF5EE]"
+                        />
+                        <textarea
+                          rows={2}
+                          value={faq.answer}
+                          maxLength={240}
+                          onChange={(e) => updateEventFaq(idx, 'answer', e.target.value)}
+                          placeholder="Clear, helpful answer…"
+                          className="w-full bg-[#141210] border border-[#FAF5EE]/15 px-3 py-2 text-xs text-[#FAF5EE]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Storage meter for serialized programNotes (keeps live Firestore writes 100% safe) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-[#8B7E70] pt-2 border-t border-[#FAF5EE]/10">
+            <span>
+              Structured details packed cleanly for live database ({serializedProgramNotes.length}/{BLUEPRINT_LIMITS.PROGRAM_NOTES_MAX} chars)
+            </span>
+            <span className={notesRemaining < 200 ? 'text-[#E9B95C]' : ''}>
+              {notesRemaining} chars left
+            </span>
           </div>
 
           {saveError && (
@@ -569,21 +1059,50 @@ export function EventEditorModal({
             </p>
           )}
 
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#FAF5EE]/10">
-            <button
-              type="button"
-              onClick={onClose}
-              className="border border-[#FAF5EE]/20 px-5 py-2.5 text-xs font-medium text-[#FAF5EE] hover:border-[#FAF5EE]/40 cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="bg-[#E9B95C] text-[#0B0A09] px-6 py-2.5 text-xs font-semibold hover:bg-[#F4CB78] disabled:opacity-60 transition-colors cursor-pointer"
-            >
-              {saving ? 'Saving…' : existingEvent ? 'Save Changes' : 'Publish Listing'}
-            </button>
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <div className="flex gap-2">
+              {tab !== 'basics' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const idx = tabs.findIndex((t) => t.id === tab);
+                    if (idx > 0) setTab(tabs[idx - 1].id);
+                  }}
+                  className="border border-[#FAF5EE]/15 px-4 py-2 text-xs text-[#B8ADA0] hover:text-[#FAF5EE] cursor-pointer"
+                >
+                  ← Previous
+                </button>
+              )}
+              {tab !== 'policies' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const idx = tabs.findIndex((t) => t.id === tab);
+                    if (idx < tabs.length - 1) setTab(tabs[idx + 1].id);
+                  }}
+                  className="border border-[#E9B95C]/40 px-4 py-2 text-xs text-[#E9B95C] hover:bg-[#E9B95C]/10 cursor-pointer"
+                >
+                  Next Section →
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="border border-[#FAF5EE]/20 px-5 py-2.5 text-xs font-medium text-[#FAF5EE] hover:border-[#FAF5EE]/40 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="bg-[#E9B95C] text-[#0B0A09] px-6 py-2.5 text-xs font-semibold hover:bg-[#F4CB78] disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                {saving ? 'Saving…' : existingEvent ? 'Save Changes' : 'Publish Event'}
+              </button>
+            </div>
           </div>
         </form>
       </div>

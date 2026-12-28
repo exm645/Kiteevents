@@ -2,9 +2,10 @@ import { ArrowLeft, Calendar, Mail, MapPin, Phone, ShieldCheck, Users } from 'lu
 import {
   BRAND_NAME,
   BRAND_TAGLINE,
-  CEO_NAME,
+  CO_FOUNDER_NAME,
   DEFAULT_CITY,
   FOUNDER_NAME,
+  FOUNDERS_NAMES,
   SUPPORT_EMAIL,
   SUPPORT_PHONE_DISPLAY,
   SUPPORT_PHONE_E164,
@@ -53,21 +54,24 @@ export function AboutUsView({
             {BRAND_TAGLINE}
           </h1>
           <p className="text-sm md:text-base text-[#E3D9EC] leading-relaxed max-w-[680px]">
-            {BRAND_NAME} is a Jaipur-based event management and celebration platform curating
-            festivals, weddings, milestone birthdays, farewell nights, rooftop gatherings, and
-            cultural experiences. Every listing, pricing line, and policy on this platform is
-            presented transparently — provisional announcements are clearly marked TBA until
-            confirmed.
+            {BRAND_NAME} is a Jaipur-based event management and celebration platform led by{' '}
+            <strong className="text-[#F6F1F8]">{FOUNDERS_NAMES}</strong> — curating festivals,
+            weddings, milestone birthdays, anniversaries, farewell nights, rooftop parties, and
+            custom experiences. Every listing, pricing line, and policy is presented transparently;
+            provisional announcements are clearly marked TBA until confirmed.
           </p>
         </div>
       </div>
 
-      {/* Leadership */}
+      {/* Founders */}
       <div className="space-y-5">
-        <h2 className="font-display text-2xl md:text-3xl font-bold text-[#F6F1F8] flex items-center gap-2.5">
-          <Users className="w-6 h-6 text-[#F3BF48]" aria-hidden="true" />
-          Leadership
-        </h2>
+        <div className="space-y-1">
+          <h2 className="font-display text-2xl md:text-3xl font-bold text-[#F6F1F8] flex items-center gap-2.5">
+            <Users className="w-6 h-6 text-[#F3BF48]" aria-hidden="true" />
+            Founders
+          </h2>
+          <p className="text-xs font-mono text-[#F3BF48] tracking-[0.06em]">{FOUNDERS_NAMES}</p>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div className="bg-[#281035]/80 border border-[#F6F1F8]/10 p-6 space-y-2">
             <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48]">Founder</p>
@@ -78,10 +82,8 @@ export function AboutUsView({
             </p>
           </div>
           <div className="bg-[#281035]/80 border border-[#F6F1F8]/10 p-6 space-y-2">
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48]">
-              Chief Executive Officer (CEO)
-            </p>
-            <h3 className="font-display text-2xl font-bold text-[#F6F1F8]">{CEO_NAME}</h3>
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48]">Founder</p>
+            <h3 className="font-display text-2xl font-bold text-[#F6F1F8]">{CO_FOUNDER_NAME}</h3>
             <p className="text-xs text-[#E3D9EC] leading-relaxed">
               Oversees platform strategy, partnerships, governance, customer experience, and
               operational compliance for {BRAND_NAME}.
@@ -97,10 +99,10 @@ export function AboutUsView({
           <h3 className="font-display text-xl font-bold text-[#F6F1F8]">Experiences We Curate</h3>
           <ul className="space-y-1.5 text-xs text-[#E3D9EC] list-disc pl-5 leading-relaxed">
             <li>Signature Jaipur Festivals (including Kite Festival 2027 — date &amp; venue TBA)</li>
-            <li>Royal Heritage Weddings, Mehndi &amp; Sangeet Galas</li>
-            <li>Milestone Birthday Soirées &amp; Private Celebrations</li>
-            <li>College &amp; Corporate Farewell Nights &amp; Rooftop DJ Events</li>
-            <li>Sponsor, Exhibitor Stall, Artist &amp; Brand Collaborations</li>
+            <li>Royal Heritage Weddings, Mehndi, Haldi &amp; Sangeet Galas</li>
+            <li>Milestone Birthday Soirées, Anniversaries &amp; Private Celebrations</li>
+            <li>College &amp; Corporate Farewell Nights, Friends Parties &amp; Rooftop DJ Events</li>
+            <li>Seasonal Galas, Concerts, Workshops, Custom Events &amp; Partner Collaborations</li>
           </ul>
         </div>
         <div className="bg-[#281035]/70 border border-[#F6F1F8]/10 p-6 space-y-3">
@@ -109,7 +111,7 @@ export function AboutUsView({
           <ul className="space-y-1.5 text-xs text-[#E3D9EC] list-disc pl-5 leading-relaxed">
             <li>No hidden fees: unit price, 4% service fee, and 18% GST shown before booking</li>
             <li>Preview Mode is clearly disclosed whenever live payment gateway is not connected</li>
-            <li>Mandatory multi-checkbox policy consent stored immutably for bookings</li>
+            <li>Consolidated single-checkbox policy consent with instant in-page policy reader</li>
             <li>16 structured legal policy templates (marked as drafts pending legal review)</li>
             <li>Unified Admin governance — zero fake awards, certifications, or fabricated stats</li>
           </ul>

@@ -37,6 +37,8 @@ import {
   validateBookingForm,
   type CheckoutConsentState,
 } from '../lib/domain';
+import { parseEventProgramNotes, splitLinesOrItems } from '../lib/eventMeta';
+import { sanitizeExternalUrl } from '../lib/security';
 import { LEGAL_POLICIES, mergePolicyWithOverride } from '../lib/legalPolicies';
 import { resolvePaymentGateway } from '../lib/payments';
 import { parseFriendlyError } from '../lib/firestoreError';
@@ -95,6 +97,10 @@ export function EventDetailView({
   const eventTba = useMemo(() => isEventTba(event), [event]);
   const eventBookable = useMemo(() => isEventBookableStatus(event.status), [event.status]);
   const paymentGateway = useMemo(() => resolvePaymentGateway(), []);
+  const parsedProgram = useMemo(() => parseEventProgramNotes(event.programNotes), [event.programNotes]);
+  const ext = parsedProgram.details;
+  const safeMapUrl = useMemo(() => sanitizeExternalUrl(ext.mapUrl), [ext.mapUrl]);
+  const scheduleItems = useMemo(() => splitLinesOrItems(ext.schedule), [ext.schedule]);
 
   const currentPolicyVersions = useMemo(() => {
     const map: Record<string, string> = {};
@@ -294,7 +300,7 @@ export function EventDetailView({
         <div className="lg:col-span-7 space-y-10">
           <div>
             <p className="text-xs text-[#B8A9C7] mb-3">
-              <span className="text-[#F3BF48]">{formatCategoryLabel(event.category)}</span>
+              <span className="text-[#F3BF48]">{ext.customType || formatCategoryLabel(event.category)}</span>
               <span aria-hidden="true"> · </span>
               <span>{event.organizerName}</span>
               {eventTba ? (
@@ -339,7 +345,7 @@ export function EventDetailView({
                 <dd className="font-mono text-xs text-[#B8A9C7] tabular-nums">
                   {eventTba
                     ? 'Timings to be announced'
-                    : `${formatEventTime(event.startAt)}${event.doorsAt ? ` · Doors ${event.doorsAt}` : ''}`}
+                    : `${formatEventTime(event.startAt)}${ext.endTime ? ` – ${ext.endTime}` : ''}${event.doorsAt ? ` · Doors ${event.doorsAt}` : ''}`}
                 </dd>
               </div>
             </div>
@@ -351,7 +357,7 @@ export function EventDetailView({
                   {eventTba ? formatEventDisplayVenue(event) : event.venue}
                 </dd>
                 <dd className="text-xs text-[#B8A9C7]">
-                  {eventTba ? 'Exact location shared upon confirmation' : event.city}
+                  {eventTba ? 'Exact location shared upon confirmation' : ext.fullAddress || event.city}
                 </dd>
               </div>
             </div>
@@ -369,13 +375,54 @@ export function EventDetailView({
 
           <div className="space-y-4 max-w-prose">
             <h2 className="font-display text-2xl text-[#F6F1F8]">
-              {eventTba ? 'About This Edition' : 'About the Evening'}
+              {eventTba ? 'About This Edition' : 'About This Event'}
             </h2>
             <p className="text-[15px] text-[#E3D9EC] leading-[1.75]">{event.summary}</p>
-            {event.programNotes && (
-              <p className="text-[15px] text-[#B8A9C7] leading-[1.75]">{event.programNotes}</p>
+            {parsedProgram.notes && (
+              <p className="text-[15px] text-[#B8A9C7] leading-[1.75]">{parsedProgram.notes}</p>
             )}
           </div>
+
+          {(ext.agePolicy || ext.foodBeverage || ext.parkingGate || ext.hostContact || ext.inclusions || ext.rules) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
+              {ext.agePolicy && (
+                <div className="bg-[#281035]/70 border border-[#F6F1F8]/10 p-4 text-xs space-y-1">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">Age &amp; Entry Policy</p>
+                  <p className="text-[#E3D9EC] leading-relaxed">{ext.agePolicy}</p>
+                </div>
+              )}
+              {ext.foodBeverage && (
+                <div className="bg-[#281035]/70 border border-[#F6F1F8]/10 p-4 text-xs space-y-1">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">Food &amp; Drinks</p>
+                  <p className="text-[#E3D9EC] leading-relaxed">{ext.foodBeverage}</p>
+                </div>
+              )}
+              {ext.inclusions && (
+                <div className="bg-[#281035]/70 border border-[#F6F1F8]/10 p-4 text-xs space-y-1">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">What&rsquo;s Included</p>
+                  <p className="text-[#E3D9EC] leading-relaxed">{ext.inclusions}</p>
+                </div>
+              )}
+              {ext.rules && (
+                <div className="bg-[#281035]/70 border border-[#F6F1F8]/10 p-4 text-xs space-y-1">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">Rules &amp; Guidelines</p>
+                  <p className="text-[#E3D9EC] leading-relaxed">{ext.rules}</p>
+                </div>
+              )}
+              {ext.parkingGate && (
+                <div className="bg-[#281035]/70 border border-[#F6F1F8]/10 p-4 text-xs space-y-1">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">Gate &amp; Parking</p>
+                  <p className="text-[#E3D9EC] leading-relaxed">{ext.parkingGate}</p>
+                </div>
+              )}
+              {ext.hostContact && (
+                <div className="bg-[#281035]/70 border border-[#F6F1F8]/10 p-4 text-xs space-y-1">
+                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">Event Desk Contact</p>
+                  <p className="text-[#E3D9EC] leading-relaxed">{ext.hostContact}</p>
+                </div>
+              )}
+            </div>
+          )}
 
           {Array.isArray(event.highlights) && event.highlights.length > 0 && (
             <div className="pt-4 border-t border-[#F6F1F8]/10 max-w-prose">
@@ -395,8 +442,67 @@ export function EventDetailView({
             </div>
           )}
 
+          {scheduleItems.length > 0 && (
+            <div className="pt-4 border-t border-[#F6F1F8]/10 max-w-prose">
+              <h2 className="font-display text-2xl text-[#F6F1F8] mb-4">Schedule &amp; Itinerary</h2>
+              <ul className="space-y-2.5">
+                {scheduleItems.map((slot, idx) => (
+                  <li key={idx} className="text-sm text-[#E3D9EC] bg-[#281035]/60 border border-[#F6F1F8]/10 px-4 py-2.5">
+                    {slot}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {(ext.refundPolicyNote || ext.reschedulePolicyNote) && (
+            <div className="pt-4 border-t border-[#F6F1F8]/10 space-y-3">
+              <h2 className="font-display text-2xl text-[#F6F1F8]">Refund &amp; Reschedule Notes</h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                {ext.refundPolicyNote && (
+                  <div className="bg-[#14091E] border border-[#F3BF48]/30 p-4 space-y-1">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">Cancellation &amp; Refund</p>
+                    <p className="text-[#E3D9EC] leading-relaxed">{ext.refundPolicyNote}</p>
+                  </div>
+                )}
+                {ext.reschedulePolicyNote && (
+                  <div className="bg-[#14091E] border border-[#F3BF48]/30 p-4 space-y-1">
+                    <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">Postponement &amp; Reschedule</p>
+                    <p className="text-[#E3D9EC] leading-relaxed">{ext.reschedulePolicyNote}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {ext.faqs.length > 0 && (
+            <div className="pt-4 border-t border-[#F6F1F8]/10 space-y-3">
+              <h2 className="font-display text-2xl text-[#F6F1F8]">Event FAQs</h2>
+              <div className="divide-y divide-[#F6F1F8]/10 border border-[#F6F1F8]/12 bg-[#281035]/60">
+                {ext.faqs.map((faq, idx) => (
+                  <div key={idx} className="p-4 space-y-1">
+                    <p className="text-sm font-semibold text-[#F6F1F8]">{faq.question}</p>
+                    <p className="text-xs text-[#E3D9EC] leading-relaxed">{faq.answer}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="pt-6 border-t border-[#F6F1F8]/10">
-            <h2 className="font-display text-2xl text-[#F6F1F8] mb-4">Venue Location Map</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h2 className="font-display text-2xl text-[#F6F1F8]">Venue Location Map</h2>
+              {safeMapUrl && (
+                <a
+                  href={safeMapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-[#F3BF48] underline hover:text-[#F8D477]"
+                >
+                  Open Directions →
+                </a>
+              )}
+            </div>
             {eventTba ? (
               <div className="border border-[#F3BF48]/30 bg-[#281035] p-8 text-center space-y-2">
                 <MapPin className="w-7 h-7 text-[#F3BF48] mx-auto" aria-hidden="true" />

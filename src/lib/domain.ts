@@ -8,6 +8,7 @@ import type {
   QueryDraftInput,
   TicketTier,
 } from '../types';
+import { sanitizeCsvCell } from './security';
 
 export const BLUEPRINT_LIMITS = {
   TITLE_MIN: 3,
@@ -38,9 +39,9 @@ export const BLUEPRINT_LIMITS = {
 } as const;
 
 export const FOUNDER_NAME = 'Narendra Singh Kajla';
-export const CEO_NAME = 'Sourabh Singh Chouhan';
+export const CO_FOUNDER_NAME = 'Sourabh Singh Chouhan';
 export const FOUNDERS_NAMES = 'Narendra Singh Kajla & Sourabh Singh Chouhan';
-export const DEFAULT_ORGANIZER_NAME = FOUNDER_NAME;
+export const DEFAULT_ORGANIZER_NAME = FOUNDERS_NAMES;
 export const DEFAULT_CITY = 'Jaipur, Rajasthan';
 export const BRAND_NAME = 'JASHNIKA EVENTS';
 export const BRAND_TAGLINE = 'Experiences worth celebrating';
@@ -674,16 +675,6 @@ export function slugifyId(text: string): string {
 }
 
 export function buildGuestCsv(bookings: BookingRecord[]): string {
-  const escapeCell = (val: string | number) => {
-    let str = String(val);
-    if (typeof val === 'string' && /^[=+\-@\t\r]/.test(str)) {
-      str = `'${str}`;
-    }
-    if (/[",\n\r]/.test(str)) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
-  };
   const header = [
     'Booking Code',
     'Event',
@@ -699,22 +690,24 @@ export function buildGuestCsv(bookings: BookingRecord[]): string {
     'Status',
     'Refund Status',
     'Refund Amount (INR)',
+    'Refund / Reschedule Note',
   ];
   const rows = bookings.map((b) => [
-    escapeCell(b.bookingCode),
-    escapeCell(b.eventTitle),
-    escapeCell(b.attendeeName),
-    escapeCell(b.attendeeEmail),
-    escapeCell(b.tierName),
+    sanitizeCsvCell(b.bookingCode),
+    sanitizeCsvCell(b.eventTitle),
+    sanitizeCsvCell(b.attendeeName),
+    sanitizeCsvCell(b.attendeeEmail),
+    sanitizeCsvCell(b.tierName),
     b.quantity,
     b.subtotal,
     b.serviceFee,
     b.taxAmount,
     b.totalAmount,
-    escapeCell(b.paymentStatus ?? 'preview'),
-    escapeCell(b.status),
-    escapeCell(b.refundStatus ?? 'none'),
+    sanitizeCsvCell(b.paymentStatus ?? 'preview'),
+    sanitizeCsvCell(b.status),
+    sanitizeCsvCell(b.refundStatus ?? 'none'),
     b.refundAmount ?? 0,
+    sanitizeCsvCell(b.refundNote ?? ''),
   ]);
   return [header.join(','), ...rows.map((r) => r.join(','))].join('\n');
 }
@@ -725,13 +718,17 @@ export const STAFF_PERMISSION_META: {
   description: string;
 }[] = [
   { key: 'events.view', label: 'View Events', description: 'Browse published and draft events inside Staff Dashboard.' },
-  { key: 'events.manage', label: 'Manage Events', description: 'Update event operational status (draft/publish/postpone/archive).' },
+  { key: 'events.manage', label: 'Manage Events', description: 'Create/edit events and update status (draft, publish, postpone, cancel, archive).' },
   { key: 'bookings.view', label: 'View Bookings', description: 'Inspect attendee bookings and guest rosters.' },
-  { key: 'checkin.manage', label: 'QR Check-In', description: 'Scan QR passes and check guests in / undo check-in.' },
+  {
+    key: 'checkin.manage',
+    label: 'QR Code Scanner & Gate Check-In',
+    description: 'Full Admin-equivalent QR scanner access: live camera scan, QR image upload, manual code entry, per-pass check-in & undo.',
+  },
   { key: 'queries.view', label: 'View Queries', description: 'Read assigned customer and partner support queries.' },
   { key: 'queries.reply', label: 'Reply to Queries', description: 'Post threaded replies and update query status.' },
-  { key: 'refunds.view', label: 'View Refunds', description: 'View cancellation and refund request statuses.' },
-  { key: 'refunds.process', label: 'Process Refunds', description: 'Mark approved refund workflow records completed.' },
+  { key: 'refunds.view', label: 'View Refunds', description: 'View cancellation, refund notes, and refund request statuses.' },
+  { key: 'refunds.process', label: 'Process Refunds & Notes', description: 'Approve/complete refunds and record refund or reschedule notes.' },
   { key: 'reports.view', label: 'View Reports', description: 'View summary financial breakdown totals.' },
 ];
 

@@ -7,6 +7,7 @@ import {
   Edit3,
   FileText,
   Globe,
+  HelpCircle,
   MessageSquare,
   Plus,
   QrCode,
@@ -24,6 +25,7 @@ import type { User } from 'firebase/auth';
 import {
   BRAND_TAGLINE,
   DEFAULT_CITY,
+  FOUNDERS_NAMES,
   STAFF_PERMISSION_META,
   SUPPORT_EMAIL,
   SUPPORT_PHONE_DISPLAY,
@@ -34,6 +36,15 @@ import {
   formatTimestampIST,
   normalizeCheckedInSlots,
 } from '../lib/domain';
+import {
+  CUSTOM_FAQ_DOC_SLUG,
+  DEFAULT_FAQS,
+  FAQ_CATEGORIES,
+  parseFaqsFromPolicyDoc,
+  serializeFaqsToPolicySections,
+  type FaqCategory,
+  type FaqItem,
+} from '../lib/faqs';
 import { LEGAL_POLICIES, mergePolicyWithOverride } from '../lib/legalPolicies';
 import {
   addQueryMessage,
@@ -55,6 +66,7 @@ import {
   saveSiteConfig,
   toggleQueryEscalation,
   updateAccountRequestStatus,
+  updateBookingNote,
   updateQueryStatus,
   updateUserAccountStatus,
   upsertStaffRecord,
@@ -91,6 +103,7 @@ type AdminTab =
   | 'customers'
   | 'staff'
   | 'queries'
+  | 'faqs'
   | 'policies'
   | 'content'
   | 'audit'
@@ -116,8 +129,8 @@ interface AdminDashboardViewProps {
   onCheckInSlot?: (bookingId: string, slot: string) => Promise<{ checkedInSlots: string[]; status: BookingRecord['status'] }>;
   onUndoCheckIn: (bookingId: string) => Promise<void>;
   onUndoCheckInSlot?: (bookingId: string, slot: string) => Promise<{ checkedInSlots: string[]; status: BookingRecord['status'] }>;
-  onCancelRefundBooking: (booking: BookingRecord) => Promise<void>;
-  onIssueRefund: (booking: BookingRecord) => Promise<void>;
+  onCancelRefundBooking: (booking: BookingRecord, refundNote?: string) => Promise<void>;
+  onIssueRefund: (booking: BookingRecord, refundNote?: string) => Promise<void>;
   onDeleteBooking: (booking: BookingRecord) => Promise<void>;
   onLookupBookingByCode: (code: string, eventId?: string) => Promise<BookingRecord | null>;
   onDeleteQuery: (queryId: string) => Promise<void>;
@@ -144,6 +157,7 @@ const TABS: { id: AdminTab; label: string; icon: typeof Activity }[] = [
   { id: 'customers', label: 'Customers', icon: Users },
   { id: 'staff', label: 'Staff Permissions', icon: UserCog },
   { id: 'queries', label: 'Queries', icon: MessageSquare },
+  { id: 'faqs', label: 'FAQs', icon: HelpCircle },
   { id: 'policies', label: 'Policies & Consents', icon: FileText },
   { id: 'content', label: 'Site Content', icon: Globe },
   { id: 'audit', label: 'Audit Logs', icon: ShieldCheck },
@@ -188,7 +202,28 @@ export function AdminDashboardView({
   const [scannerOpen, setScannerOpen] = useState(false);
   const [bookingSearch, setBookingSearch] = useState('');
   const [bookingStatusFilter, setBookingStatusFilter] = useState<'all' | BookingRecord['status']>('all');
-  const [statusNoteInput, setStatusNoteInput] = useState('');
+
+  // Guided Event Postpone / Cancel / Archive Note Modal
+  const [statusModal, setStatusModal] = useState<{
+    event: EventRecord;
+    status: EventStatus;
+    note: string;
+  } | null>(null);
+
+  // Guided Booking Refund / Reschedule Note Modal
+  const [bookingNoteModal, setBookingNoteModal] = useState<{
+    booking: BookingRecord;
+    mode: 'cancel_refund' | 'mark_refunded' | 'edit_note';
+    note: string;
+  } | null>(null);
+  const [savingBookingNote, setSavingBookingNote] = useState(false);
+
+  // Global FAQs Editor (saved live to /policies/faqs)
+  const [faqItems, setFaqItems] = useState<FaqItem[]>(DEFAULT_FAQS);
+  const [newFaqCategory, setNewFaqCategory] = useState<FaqCategory>('Booking & Passes');
+  const [newFaqQuestion, setNewFaqQuestion] = useState('');
+  const [newFaqAnswer, setNewFaqAnswer] = useState('');
+  const [savingFaqs, setSavingFaqs] = useState(false);
 
   // Admin-exclusive collections
   const [users, setUsers] = useState<UserProfileRecord[]>([]);
@@ -245,7 +280,7 @@ export function AdminDashboardView({
       fetchAllStaff().catch(() => []),
       fetchAllConsents().catch(() => []),
       fetchAuditLogs().catch(() => []),
-      fetchPoliciesOverrides().catch(() => ({})),
+      fetchPoliciesOverrides().catch(() => ({} as Record<string, Partial<PolicyDocument>>)),
       fetchPolicyVersions().catch(() => []),
       fetchSiteConfig().catch(() => null),
     ]);
@@ -256,6 +291,7 @@ export function AdminDashboardView({
     setAuditLogs(logList);
     setPolicyOverrides(polOv);
     setPolicyVersions(polVer);
+    setFaqItems(parseFaqsFromPolicyDoc(polOv[CUSTOM_FAQ_DOC_SLUG]));
     if (cfg) setSiteConfig({ ...DEFAULT_SITE_CONFIG, ...cfg });
   }, []);
 
@@ -324,26 +360,38 @@ export function AdminDashboardView({
 
   const handleEventStatusAction = async (ev: EventRecord, status: EventStatus) => {
     if (statusBusyId) return;
-    const label = status.toUpperCase();
-    const affectedCount = bookings.filter((b) => b.eventId === ev.id && b.status === 'confirmed').length;
-    const reason = statusNoteInput.trim();
-    if (status === 'cancelled' || status === 'postponed' || status === 'archived') {
-      const promptMsg =
-        affectedCount > 0
-          ? `Mark "${ev.title}" as ${label}? This affects ${affectedCount} confirmed booking(s).`
-          : `Mark "${ev.title}" as ${label}?`;
-      if (!window.confirm(promptMsg)) return;
+    if (status === 'postponed' || status === 'cancelled' || status === 'archived') {
+      setStatusModal({ event: ev, status, note: ev.statusNote || '' });
+      return;
     }
     setStatusBusyId(ev.id);
     try {
-      await onUpdateEventStatus(ev, status, reason || undefined);
+      await onUpdateEventStatus(ev, status, status === 'published' ? '' : undefined);
+      await audit(`event.status.${status}`, 'event', ev.id, `Changed "${ev.title}" to ${status}`);
+      void loadAdminModules();
+    } catch (err) {
+      notify(parseFriendlyError(err, 'Could not update event status.'), 'error');
+    } finally {
+      setStatusBusyId(null);
+    }
+  };
+
+  const handleConfirmStatusModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!statusModal || statusBusyId) return;
+    const { event: ev, status, note } = statusModal;
+    const reason = note.trim().slice(0, 300);
+    const affectedCount = bookings.filter((b) => b.eventId === ev.id && b.status === 'confirmed').length;
+    setStatusBusyId(ev.id);
+    try {
+      await onUpdateEventStatus(ev, status, reason);
       await audit(
         `event.status.${status}`,
         'event',
         ev.id,
-        `Changed "${ev.title}" to ${status} (affected confirmed bookings: ${affectedCount}${reason ? `, reason: ${reason}` : ''})`
+        `Changed "${ev.title}" to ${status} (affected confirmed bookings: ${affectedCount}${reason ? `, note: ${reason}` : ''})`
       );
-      setStatusNoteInput('');
+      setStatusModal(null);
       void loadAdminModules();
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not update event status.'), 'error');
@@ -546,46 +594,88 @@ export function AdminDashboardView({
     }
   };
 
-  const handleToggleQrScanPermission = async (target: {
-    uid: string;
-    email: string;
-    displayName: string;
-  }) => {
-    const existing = staffList.find((s) => s.uid === target.uid);
-    const hasScan = Boolean(existing && existing.active && existing.permissions.includes('checkin.manage'));
-    const nextPerms: StaffPermission[] = hasScan
-      ? (existing?.permissions || []).filter((p) => p !== 'checkin.manage')
-      : Array.from(new Set([...(existing?.permissions || ['bookings.view']), 'checkin.manage']));
-    const nextActive = existing ? (nextPerms.length > 0 ? existing.active : false) : true;
-    await runGuardedAction(
-      `qr-perm-${target.uid}`,
-      async () => {
-        await upsertStaffRecord({
-          uid: target.uid,
-          email: target.email,
-          displayName: target.displayName || target.email.split('@')[0],
-          title: existing?.title || 'Gate Check-In Staff',
-          active: hasScan ? nextActive : true,
-          permissions: nextPerms,
-          assignedBy: existing?.assignedBy || user.uid,
-          assignedByEmail: existing?.assignedByEmail || user.email || '',
-        });
+  const handleConfirmBookingNoteModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bookingNoteModal || savingBookingNote) return;
+    const { booking, mode, note } = bookingNoteModal;
+    const cleanNote = note.trim().slice(0, 300);
+    setSavingBookingNote(true);
+    try {
+      if (mode === 'cancel_refund') {
+        await onCancelRefundBooking(booking, cleanNote);
         await audit(
-          hasScan ? 'staff.qr_revoke' : 'staff.qr_grant',
-          'staff',
-          target.uid,
-          `${hasScan ? 'Revoked' : 'Granted'} QR ticket scanning (checkin.manage) for ${target.email}`
+          'booking.cancel_refund',
+          'booking',
+          booking.id,
+          `Cancelled & refunded ${booking.bookingCode}${cleanNote ? ` (note: ${cleanNote})` : ''}`
         );
-        notify(
-          hasScan
-            ? `Revoked QR Ticket Scanning from ${target.email}.`
-            : `Granted QR Ticket Scanning to ${target.email}.`,
-          hasScan ? 'info' : 'success'
+      } else if (mode === 'mark_refunded') {
+        await onIssueRefund(booking, cleanNote);
+        await audit(
+          'booking.refund_complete',
+          'booking',
+          booking.id,
+          `Marked ${booking.bookingCode} refunded${cleanNote ? ` (note: ${cleanNote})` : ''}`
         );
-        await loadAdminModules();
-      },
-      'Could not update QR scanning permission.'
-    );
+      } else {
+        const previousNote = (booking.refundNote || '').trim();
+        if (cleanNote === previousNote) {
+          notify('No changes to save.', 'info');
+          setBookingNoteModal(null);
+          return;
+        }
+        await updateBookingNote(booking.id, cleanNote);
+        await audit(
+          'booking.note',
+          'booking',
+          booking.id,
+          `Updated refund/reschedule note on ${booking.bookingCode}`
+        );
+        notify(`Saved note on ${booking.bookingCode}.`, 'success');
+        await onRefresh();
+      }
+      setBookingNoteModal(null);
+      void loadAdminModules();
+    } catch (err) {
+      notify(parseFriendlyError(err, 'Could not update booking note.'), 'error');
+    } finally {
+      setSavingBookingNote(false);
+    }
+  };
+
+  const handleSaveFaqs = async (itemsToSave: FaqItem[]) => {
+    if (savingFaqs) return;
+    setSavingFaqs(true);
+    try {
+      const sections = serializeFaqsToPolicySections(itemsToSave);
+      const faqPolicy: PolicyDocument = {
+        slug: CUSTOM_FAQ_DOC_SLUG,
+        title: 'Frequently Asked Questions',
+        shortTitle: 'FAQs',
+        category: 'Core Legal',
+        version: `${new Date().getFullYear()}.${Date.now().toString().slice(-4)}`,
+        effectiveDate: new Date().toISOString().slice(0, 10),
+        summary: 'Public FAQs covering bookings, QR passes, postponements, rescheduling, refunds, pricing, and events.',
+        statutoryReferences: [],
+        isDraftPendingLegalReview: false,
+        sections,
+      };
+      await savePolicyWithVersion({
+        policy: faqPolicy,
+        updatedByUid: user.uid,
+        updatedByEmail: user.email || '',
+      });
+      await audit('faq.update', 'policy', CUSTOM_FAQ_DOC_SLUG, `Updated public FAQs (${itemsToSave.length} items)`);
+      const fresh = await fetchPoliciesOverrides();
+      setPolicyOverrides(fresh);
+      onPoliciesSaved(fresh);
+      setFaqItems(itemsToSave);
+      notify(`Saved ${itemsToSave.length} FAQs live on the website!`, 'success');
+    } catch (err) {
+      notify(parseFriendlyError(err, 'Could not save FAQs.'), 'error');
+    } finally {
+      setSavingFaqs(false);
+    }
   };
 
   const handleExpandQuery = async (queryId: string) => {
@@ -790,13 +880,11 @@ export function AdminDashboardView({
       {activeTab === 'events' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <input
-              type="text"
-              value={statusNoteInput}
-              onChange={(e) => setStatusNoteInput(e.target.value)}
-              placeholder="Optional public note for Postpone / Cancel action…"
-              className="bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8] w-full md:w-96"
-            />
+            <p className="text-xs text-[#B8A9C7]">
+              Clicking <strong className="text-[#F3BF48]">Postpone</strong>,{' '}
+              <strong className="text-[#FF6B8B]">Cancel</strong>, or <strong>Archive</strong> opens a
+              guided public note dialog visible on the event page and to pass holders.
+            </p>
             {!programAlreadySeeded && (
               <button
                 type="button"
@@ -888,19 +976,30 @@ export function AdminDashboardView({
                   </div>
                   <p className="text-sm text-[#F6F1F8] font-semibold">{b.attendeeName} · {b.attendeeEmail}</p>
                   <p className="text-[#B8A9C7]">{b.eventTitle} — {b.tierName} × {b.quantity} · Total {formatINR(b.totalAmount)}</p>
+                  {b.refundNote && (
+                    <p className="text-[11px] text-[#F3BF48]">Note: {b.refundNote}</p>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    disabled={busyActionKey !== null}
+                    onClick={() => setBookingNoteModal({ booking: b, mode: 'edit_note', note: b.refundNote || '' })}
+                    className="border border-[#F3BF48]/35 text-[#F3BF48] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    {b.refundNote ? 'Edit Note' : 'Add Note'}
+                  </button>
                   {b.status === 'confirmed' && (
                     <>
                       <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`ci-${b.id}`, async () => { await onCheckIn(b.id); await audit('booking.checkin', 'booking', b.id, `Checked in ${b.bookingCode}`); }, 'Could not check in booking.')} className="bg-emerald-500 text-[#14091E] px-2.5 py-1.5 font-semibold disabled:opacity-50 cursor-pointer">Check In</button>
-                      <button type="button" disabled={busyActionKey !== null} onClick={() => { if (window.confirm(`Cancel & refund booking ${b.bookingCode}?`)) void runGuardedAction(`cr-${b.id}`, () => onCancelRefundBooking(b), 'Could not cancel and refund booking.'); }} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Cancel &amp; Refund</button>
+                      <button type="button" disabled={busyActionKey !== null} onClick={() => setBookingNoteModal({ booking: b, mode: 'cancel_refund', note: b.refundNote || '' })} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Cancel &amp; Refund</button>
                     </>
                   )}
                   {b.status === 'checked_in' && (
                     <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`uci-${b.id}`, async () => { await onUndoCheckIn(b.id); await audit('booking.undoCheckin', 'booking', b.id, `Reverted check-in for ${b.bookingCode}`); }, 'Could not revert check-in.')} className="inline-flex items-center gap-1 border border-[#F6F1F8]/20 px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"><Undo2 className="w-3 h-3" aria-hidden="true" />Undo Check-In</button>
                   )}
                   {b.status === 'cancelled' && b.refundStatus !== 'refunded' && (
-                    <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`ref-${b.id}`, () => onIssueRefund(b), 'Could not mark booking refunded.')} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Mark Refunded</button>
+                    <button type="button" disabled={busyActionKey !== null} onClick={() => setBookingNoteModal({ booking: b, mode: 'mark_refunded', note: b.refundNote || '' })} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Mark Refunded</button>
                   )}
                   {b.status !== 'checked_in' && (
                     <button type="button" disabled={busyActionKey !== null} onClick={() => { if (window.confirm(`Permanently delete booking ${b.bookingCode}?`)) void runGuardedAction(`del-b-${b.id}`, () => onDeleteBooking(b), 'Could not delete booking.'); }} className="border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Delete</button>
@@ -951,21 +1050,6 @@ export function AdminDashboardView({
                         </td>
                         <td className="p-3">
                           <div className="flex flex-wrap gap-1.5">
-                            {!isSelf && !isAdminRow && (
-                              <button
-                                type="button"
-                                disabled={busyActionKey !== null}
-                                onClick={() => void handleToggleQrScanPermission({ uid: u.uid, email: u.email, displayName: u.displayName })}
-                                className={`inline-flex items-center gap-1 border px-2 py-1 text-[10px] cursor-pointer disabled:opacity-50 ${
-                                  hasQrScan
-                                    ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                                    : 'border-[#F3BF48]/35 text-[#F3BF48] hover:bg-[#F3BF48]/10'
-                                }`}
-                              >
-                                <QrCode className="w-3 h-3" aria-hidden="true" />
-                                {hasQrScan ? 'Revoke QR Scan' : 'Grant QR Scan'}
-                              </button>
-                            )}
                             <button
                               type="button"
                               disabled={busyActionKey !== null || isSelf || isAdminRow}
@@ -977,14 +1061,20 @@ export function AdminDashboardView({
                             <button
                               type="button"
                               onClick={() => {
+                                const existing = staffList.find((s) => s.uid === u.uid);
                                 setStaffUid(u.uid);
                                 setStaffEmail(u.email);
                                 setStaffName(u.displayName);
+                                if (existing) {
+                                  setStaffTitle(existing.title);
+                                  setStaffActive(existing.active);
+                                  setStaffPerms(existing.permissions);
+                                }
                                 setActiveTab('staff');
                               }}
                               className="border border-[#F3BF48]/35 text-[#F3BF48] px-2 py-1 text-[10px] cursor-pointer"
                             >
-                              Staff Roles
+                              Staff Permissions{hasQrScan ? ' (QR)' : ''}
                             </button>
                             {!isSelf && !isAdminRow && (
                               <button
@@ -1093,21 +1183,6 @@ export function AdminDashboardView({
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
                     type="button"
-                    disabled={busyActionKey !== null}
-                    onClick={() => void handleToggleQrScanPermission({ uid: s.uid, email: s.email, displayName: s.displayName })}
-                    className={`inline-flex items-center gap-1 border px-2.5 py-1 cursor-pointer disabled:opacity-50 ${
-                      s.active && s.permissions.includes('checkin.manage')
-                        ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                        : 'border-[#F3BF48]/45 text-[#F3BF48] hover:bg-[#F3BF48]/10'
-                    }`}
-                  >
-                    <QrCode className="w-3 h-3" aria-hidden="true" />
-                    {s.active && s.permissions.includes('checkin.manage')
-                      ? 'Revoke QR Scanning'
-                      : 'Grant QR Scanning'}
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => {
                       setStaffUid(s.uid);
                       setStaffEmail(s.email);
@@ -1116,9 +1191,9 @@ export function AdminDashboardView({
                       setStaffActive(s.active);
                       setStaffPerms(s.permissions);
                     }}
-                    className="border border-[#F6F1F8]/20 px-2.5 py-1 cursor-pointer"
+                    className="border border-[#F6F1F8]/20 px-2.5 py-1 hover:border-[#F3BF48] cursor-pointer"
                   >
-                    Edit
+                    Edit Permissions
                   </button>
                   <button type="button" onClick={() => void handleRevokeStaff(s)} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1 cursor-pointer">
                     Revoke All
@@ -1256,6 +1331,131 @@ export function AdminDashboardView({
             );
           })}
           {queries.length === 0 && <p className="text-xs text-[#B8A9C7]">No support queries yet.</p>}
+        </div>
+      )}
+
+      {/* TAB: FAQS MANAGER (Live via /policies/faqs) */}
+      {activeTab === 'faqs' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const q = newFaqQuestion.trim();
+              const a = newFaqAnswer.trim();
+              if (q.length < 5 || a.length < 5) {
+                notify('Enter both a question and answer (at least 5 characters each).', 'error');
+                return;
+              }
+              const next: FaqItem[] = [
+                {
+                  id: `faq-${Date.now().toString(36)}`,
+                  category: newFaqCategory,
+                  question: q,
+                  answer: a,
+                },
+                ...faqItems,
+              ];
+              setNewFaqQuestion('');
+              setNewFaqAnswer('');
+              void handleSaveFaqs(next);
+            }}
+            className="lg:col-span-5 bg-[#281035]/80 border border-[#F6F1F8]/12 p-5 space-y-4"
+          >
+            <div>
+              <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">Add FAQ &amp; Answer</h2>
+              <p className="text-xs text-[#B8A9C7] mt-1">
+                Cover common customer confusions (refunds, reschedules, QR entry, parking, custom events). Changes publish live immediately.
+              </p>
+            </div>
+            <div>
+              <label className="block text-[11px] text-[#B8A9C7] mb-1">Category</label>
+              <select
+                value={newFaqCategory}
+                onChange={(e) => setNewFaqCategory(e.target.value as FaqCategory)}
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
+              >
+                {FAQ_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] text-[#B8A9C7] mb-1">Question</label>
+              <input
+                type="text"
+                maxLength={200}
+                value={newFaqQuestion}
+                onChange={(e) => setNewFaqQuestion(e.target.value)}
+                placeholder="e.g. When will my refund arrive after event cancellation?"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-[#B8A9C7] mb-1">Answer</label>
+              <textarea
+                rows={4}
+                maxLength={600}
+                value={newFaqAnswer}
+                onChange={(e) => setNewFaqAnswer(e.target.value)}
+                placeholder="Write a clear, honest answer that resolves the confusion completely…"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={savingFaqs}
+                className="flex-1 bg-[#E00087] hover:bg-[#F51D9E] disabled:opacity-60 text-white py-2.5 text-xs font-semibold cursor-pointer"
+              >
+                {savingFaqs ? 'Publishing…' : 'Add & Publish FAQ'}
+              </button>
+              <button
+                type="button"
+                disabled={savingFaqs}
+                onClick={() => {
+                  if (window.confirm('Reset public FAQs back to the comprehensive default set (22 Q&As)?')) {
+                    void handleSaveFaqs(DEFAULT_FAQS);
+                  }
+                }}
+                className="border border-[#F3BF48]/40 text-[#F3BF48] px-3.5 py-2 text-xs cursor-pointer"
+              >
+                Reset Defaults
+              </button>
+            </div>
+          </form>
+
+          <div className="lg:col-span-7 space-y-3">
+            <h2 className="font-display text-2xl font-bold text-[#F6F1F8]">
+              Published FAQs ({faqItems.length})
+            </h2>
+            <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
+              {faqItems.map((item) => (
+                <div key={item.id} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-4 space-y-1.5 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#F3BF48]">
+                        {item.category}
+                      </span>
+                      <p className="font-semibold text-sm text-[#F6F1F8]">{item.question}</p>
+                      <p className="text-[#B8A9C7] leading-relaxed">{item.answer}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingFaqs}
+                      onClick={() => {
+                        if (window.confirm(`Delete FAQ: "${item.question}"?`)) {
+                          void handleSaveFaqs(faqItems.filter((f) => f.id !== item.id));
+                        }
+                      }}
+                      className="text-[#FF6B8B] hover:underline shrink-0 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
@@ -1408,7 +1608,7 @@ export function AdminDashboardView({
         <EventEditorModal
           existingEvent={editingEvent}
           existingTiers={editingTiers}
-          defaultOrganizerName={user.displayName || 'JASHNIKA EVENTS'}
+          defaultOrganizerName={FOUNDERS_NAMES}
           onClose={() => setEditorOpen(false)}
           onSave={async (draft) => {
             await onSaveEvent(draft, editingEvent?.id, editingTiers);
@@ -1419,6 +1619,191 @@ export function AdminDashboardView({
         />
       )}
 
+      {/* Guided Event Postpone / Cancel / Archive Note Modal */}
+      {statusModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="event-status-modal-title"
+        >
+          <form
+            onSubmit={handleConfirmStatusModal}
+            className="w-full max-w-lg bg-[#281035] border border-[#F3BF48]/50 shadow-2xl p-6 space-y-4"
+          >
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#F3BF48]">
+                Public Event Update · {statusModal.status.toUpperCase()}
+              </p>
+              <h2 id="event-status-modal-title" className="font-display text-2xl font-bold text-[#F6F1F8]">
+                {statusModal.event.title}
+              </h2>
+              <p className="text-xs text-[#B8A9C7] mt-1">
+                Affects{' '}
+                <strong className="text-[#F6F1F8]">
+                  {bookings.filter((b) => b.eventId === statusModal.event.id && b.status === 'confirmed').length}
+                </strong>{' '}
+                confirmed booking(s). Your note appears immediately on the event page, My Passes, and Digital Pass modal.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(statusModal.status === 'postponed'
+                ? [
+                    'Postponed due to weather forecast. Revised date will be announced soon; existing QR passes remain valid.',
+                    'Rescheduled to avoid date conflict. Guests may keep valid passes or request refund per policy.',
+                  ]
+                : statusModal.status === 'cancelled'
+                  ? [
+                      'Cancelled due to unforeseen circumstances. Affected confirmed passes are eligible for full refund review.',
+                      'Cancelled by venue/weather advisory. Contact support desk with booking code for refund updates.',
+                    ]
+                  : ['Event completed and archived for historical records.']
+              ).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setStatusModal((prev) => (prev ? { ...prev, note: preset } : prev))}
+                  className="text-left text-[11px] border border-[#F3BF48]/30 bg-[#14091E] px-2.5 py-1.5 text-[#E3D9EC] hover:border-[#F3BF48] cursor-pointer"
+                >
+                  Use template: “{preset.slice(0, 52)}…”
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <label htmlFor="ev-status-note-input" className="block text-xs text-[#B8A9C7] mb-1">
+                Public Note (Reason, revised date / refund guidance — max 300 chars)
+              </label>
+              <textarea
+                id="ev-status-note-input"
+                rows={4}
+                maxLength={300}
+                value={statusModal.note}
+                onChange={(e) => setStatusModal((prev) => (prev ? { ...prev, note: e.target.value } : prev))}
+                placeholder="Write a clear explanation for guests & pass holders…"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2.5 text-xs text-[#F6F1F8]"
+              />
+              <p className="text-[10px] font-mono text-[#9582AA] text-right mt-1">
+                {statusModal.note.length}/300
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#F6F1F8]/10">
+              <button
+                type="button"
+                onClick={() => setStatusModal(null)}
+                className="border border-[#F6F1F8]/20 px-4 py-2 text-xs text-[#E3D9EC] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={statusBusyId !== null}
+                className="bg-[#F3BF48] text-[#14091E] px-5 py-2 text-xs font-semibold disabled:opacity-60 cursor-pointer"
+              >
+                {statusBusyId ? 'Updating…' : `Confirm ${statusModal.status.toUpperCase()}`}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Guided Booking Payment Refund / Reschedule Note Modal */}
+      {bookingNoteModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="booking-note-modal-title"
+        >
+          <form
+            onSubmit={handleConfirmBookingNoteModal}
+            className="w-full max-w-lg bg-[#281035] border border-[#F3BF48]/50 shadow-2xl p-6 space-y-4"
+          >
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#F3BF48]">
+                {bookingNoteModal.mode === 'cancel_refund'
+                  ? 'Cancel Booking & Refund Note'
+                  : bookingNoteModal.mode === 'mark_refunded'
+                    ? 'Complete Refund & Note'
+                    : 'Refund / Reschedule Note'}
+              </p>
+              <h2 id="booking-note-modal-title" className="font-display text-2xl font-bold text-[#F6F1F8]">
+                {bookingNoteModal.booking.bookingCode} · {bookingNoteModal.booking.attendeeName}
+              </h2>
+              <p className="text-xs text-[#B8A9C7] mt-1">
+                {bookingNoteModal.booking.eventTitle} ({formatINR(bookingNoteModal.booking.totalAmount)}) — note is shown directly to the customer in My Passes &amp; PDF pass.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'Refund approved in Preview Mode (no bank charge was collected).',
+                'Refund initiated to original payment method; allow 5–7 business days.',
+                'Pass rescheduled to revised event date. Same QR pass remains valid.',
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setBookingNoteModal((prev) => (prev ? { ...prev, note: preset } : prev))}
+                  className="text-left text-[11px] border border-[#F3BF48]/30 bg-[#14091E] px-2.5 py-1.5 text-[#E3D9EC] hover:border-[#F3BF48] cursor-pointer"
+                >
+                  “{preset.slice(0, 48)}…”
+                </button>
+              ))}
+            </div>
+
+            <div>
+              <label htmlFor="bkg-note-input" className="block text-xs text-[#B8A9C7] mb-1">
+                Note for Customer (max 300 chars)
+              </label>
+              <textarea
+                id="bkg-note-input"
+                rows={4}
+                maxLength={300}
+                value={bookingNoteModal.note}
+                onChange={(e) => setBookingNoteModal((prev) => (prev ? { ...prev, note: e.target.value } : prev))}
+                placeholder="Add payment refund reference, timeline, or reschedule details…"
+                className="w-full bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2.5 text-xs text-[#F6F1F8]"
+              />
+              <p className="text-[10px] font-mono text-[#9582AA] text-right mt-1">
+                {bookingNoteModal.note.length}/300
+              </p>
+            </div>
+
+            {bookingNoteModal.mode === 'edit_note' && (
+              <p className="text-[11px] text-[#F3BF48] bg-[#14091E] border border-[#F3BF48]/25 p-2.5 leading-relaxed">
+                Standalone note edits on already-saved bookings require the updated <code className="font-mono">firestore.rules</code> to be deployed. Cancel &amp; Refund / Mark Refunded notes work immediately.
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#F6F1F8]/10">
+              <button
+                type="button"
+                onClick={() => setBookingNoteModal(null)}
+                className="border border-[#F6F1F8]/20 px-4 py-2 text-xs text-[#E3D9EC] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingBookingNote}
+                className="bg-[#E00087] hover:bg-[#F51D9E] text-white px-5 py-2 text-xs font-semibold disabled:opacity-60 cursor-pointer"
+              >
+                {savingBookingNote
+                  ? 'Saving…'
+                  : bookingNoteModal.mode === 'cancel_refund'
+                    ? 'Cancel & Refund'
+                    : bookingNoteModal.mode === 'mark_refunded'
+                      ? 'Mark Refunded'
+                      : 'Save Note'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* QR Scanner Modal */}
       {scannerOpen && (
         <QrScannerModal
@@ -1426,7 +1811,10 @@ export function AdminDashboardView({
           events={events}
           onClose={() => setScannerOpen(false)}
           onLookupBookingByCode={onLookupBookingByCode}
-          onAdminCancelRefund={onCancelRefundBooking}
+          onAdminCancelRefund={async (b) => {
+            setScannerOpen(false);
+            setBookingNoteModal({ booking: b, mode: 'cancel_refund', note: b.refundNote || '' });
+          }}
           onUndoCheckIn={onUndoCheckIn}
           onDeleteBooking={onDeleteBooking}
           onCheckIn={async (id) => {

@@ -16,11 +16,19 @@ import type { BookingRecord } from '../types';
 
 interface DigitalPassModalProps {
   booking: BookingRecord;
+  eventStatus?: string;
+  eventStatusNote?: string;
   onClose: () => void;
   onCancel?: (booking: BookingRecord) => Promise<void>;
 }
 
-export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModalProps) {
+export function DigitalPassModal({
+  booking,
+  eventStatus,
+  eventStatusNote,
+  onClose,
+  onCancel,
+}: DigitalPassModalProps) {
   const [copied, setCopied] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -228,6 +236,26 @@ export function DigitalPassModal({ booking, onClose, onCancel }: DigitalPassModa
               </button>
             </div>
           </div>
+
+          {(eventStatusNote || booking.refundNote || eventStatus === 'postponed' || eventStatus === 'cancelled') && (
+            <div className="mt-5 rounded border border-[#F3BF48]/45 bg-[#14091E] p-3.5 text-xs space-y-1.5">
+              {(eventStatus === 'postponed' || eventStatus === 'cancelled') && (
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F3BF48]">
+                  Event Notice: {eventStatus}
+                </p>
+              )}
+              {eventStatusNote && (
+                <p className="text-[#FAF5EE] leading-relaxed">
+                  <strong>Event Update:</strong> {eventStatusNote}
+                </p>
+              )}
+              {booking.refundNote && (
+                <p className="text-[#E3D9EC] leading-relaxed">
+                  <strong className="text-[#F3BF48]">Refund / Reschedule Note:</strong> {booking.refundNote}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="mt-6 pt-5 border-t border-[#F6F1F8]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#B8A9C7]">
             <span>Present this QR pass at the venue entry gate for quick check-in.</span>

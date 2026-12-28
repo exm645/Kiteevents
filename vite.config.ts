@@ -19,7 +19,7 @@ export default defineConfig(({ command }) => {
         : '/';
 
   // Always use relative './' in the manifest so start_url, scope, and id resolve
-  // relative to manifest.webmanifest on every host (GitHub Pages subpath, custom domain, AI Studio, localhost).
+  // relative to manifest.webmanifest on every host (GitHub Pages subpath, custom domain, localhost).
   // Even a plain `npm run build` without GITHUB_PAGES_BASE can never jump to root 404.
   const manifestStartUrl = './';
   const manifestScope = './';
@@ -148,6 +148,7 @@ export default defineConfig(({ command }) => {
     },
     build: {
       target: 'es2020',
+      sourcemap: false,
       cssCodeSplit: true,
       chunkSizeWarningLimit: 700,
       modulePreload: {
@@ -183,10 +184,8 @@ export default defineConfig(({ command }) => {
       },
     },
     server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
+      // Allow disabling HMR via DISABLE_HMR env var during automated/headless edits.
       hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
   };

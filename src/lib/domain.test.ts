@@ -14,7 +14,7 @@ import {
   calculatePricing,
   canAdminProcessRefund,
   canCustomerCancelBooking,
-  CEO_NAME,
+  CO_FOUNDER_NAME,
   computeFinancialSummary,
   computeOrganizerMetrics,
   computePolicyVersionSignature,
@@ -27,6 +27,7 @@ import {
   formatEventDisplayVenue,
   formatWhatsAppPhone,
   FOUNDER_NAME,
+  FOUNDERS_NAMES,
   generateBookingCode,
   generateQueryRefCode,
   getPassSlotStatus,
@@ -565,9 +566,10 @@ test('parseHashRoute and buildHashUrl handle all public, partner, and legal rout
   assert.equal(buildHashUrl('/', 'venue-query'), '#/#venue-query');
 });
 
-test('official leadership names and all 16 legal policy starter drafts are complete', () => {
+test('official founders names (with &) and all 16 legal policy starter drafts are complete', () => {
   assert.equal(FOUNDER_NAME, 'Narendra Singh Kajla');
-  assert.equal(CEO_NAME, 'Sourabh Singh Chouhan');
+  assert.equal(CO_FOUNDER_NAME, 'Sourabh Singh Chouhan');
+  assert.equal(FOUNDERS_NAMES, 'Narendra Singh Kajla & Sourabh Singh Chouhan');
   assert.equal(LEGAL_POLICIES.length, 16);
   const slugs = new Set(LEGAL_POLICIES.map((p) => p.slug));
   assert.equal(slugs.size, 16);

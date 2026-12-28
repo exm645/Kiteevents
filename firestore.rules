@@ -31,6 +31,10 @@ service cloud.firestore {
         || get(userPath(request.auth.uid)).data.get('accountStatus', 'active') != 'deactivated';
     }
 
+    function isActiveOrganizer(orgId) {
+      return isVerified() && isNotDeactivated() && orgId == request.auth.uid;
+    }
+
     function staffPath(uid) {
       return /databases/$(database)/documents/staff/$(uid);
     }
@@ -142,12 +146,15 @@ service cloud.firestore {
     function isValidPolicySections(sections) {
       return sections is list
         && sections.size() >= 1
-        && sections.size() <= 20
+        && sections.size() <= 8
         && isValidPolicySectionAt(sections, 0)
         && isValidPolicySectionAt(sections, 1)
         && isValidPolicySectionAt(sections, 2)
         && isValidPolicySectionAt(sections, 3)
-        && isValidPolicySectionAt(sections, 4);
+        && isValidPolicySectionAt(sections, 4)
+        && isValidPolicySectionAt(sections, 5)
+        && isValidPolicySectionAt(sections, 6)
+        && isValidPolicySectionAt(sections, 7);
     }
 
     // ---------- Entity Validation Blueprints ----------
@@ -259,11 +266,9 @@ service cloud.firestore {
         && isOptionalId(data.lastBookingId);
     }
 
-    function isValidCheckedInSlots(slots, qty) {
+    function isValidCheckedInSlotSet(slots, qty) {
       let s = slots.toSet();
-      return slots is list
-        && slots.size() <= qty
-        && s.size() == slots.size()
+      return s.size() == slots.size()
         && s.hasOnly(['P01', 'P02', 'P03', 'P04', 'P05', 'P06', 'P07', 'P08', 'P09', 'P10'])
         && (qty >= 10 || !('P10' in s))
         && (qty >= 9 || !('P09' in s))
@@ -274,6 +279,12 @@ service cloud.firestore {
         && (qty >= 4 || !('P04' in s))
         && (qty >= 3 || !('P03' in s))
         && (qty >= 2 || !('P02' in s));
+    }
+
+    function isValidCheckedInSlots(slots, qty) {
+      return slots is list
+        && slots.size() <= qty
+        && isValidCheckedInSlotSet(slots, qty);
     }
 
     function isValidBooking(data) {
@@ -493,7 +504,7 @@ service cloud.firestore {
         && isNonBlankString(data.reason, 8, 600)
         && data.status in ['open', 'in_review', 'completed', 'rejected']
         && (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 400))
-        && (!('handledBy' in data) || (data.handledBy is string && data.handledBy.size() <= 120))
+        && (!('handledBy' in data) || (data.handledBy is string && data.handledBy.size() <= 160))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -550,16 +561,21 @@ service cloud.firestore {
         && tierAfter.soldCount == tierBefore.soldCount + data.quantity;
     }
 
-    function isBookingConsentLinkValid(consentId, bookingId, eventId) {
-      let cP = consentPath(consentId);
+    function isBookingConsentAfterValid(cP, bookingId, eventId) {
       let cA = getAfter(cP).data;
-      return isValidId(consentId)
-        && !exists(cP)
-        && cA.uid == request.auth.uid
+      return cA.uid == request.auth.uid
         && cA.bookingId == bookingId
         && cA.eventId == eventId
         && cA.consentStatus == 'accepted'
         && cA.acceptedAllPolicies == true;
+    }
+
+    function isBookingConsentLinkValid(consentId, bookingId, eventId) {
+      let cP = consentPath(consentId);
+      return isValidId(consentId)
+        && !exists(cP)
+        && existsAfter(cP)
+        && isBookingConsentAfterValid(cP, bookingId, eventId);
     }
 
     function isValidBookingCreate(data, bookingId) {
@@ -582,6 +598,10 @@ service cloud.firestore {
         && data.createdAt == request.time
         && data.updatedAt == request.time
         && isBookingMathValid(data)
+        && exists(evP)
+        && exists(tP)
+        && existsAfter(evP)
+        && existsAfter(tP)
         && isBookingCreateRefsValid(
           data,
           bookingId,
@@ -600,7 +620,11 @@ service cloud.firestore {
     }
 
     function canCheckInBooking(ex) {
-      return isAdmin() || ex.organizerId == request.auth.uid || isStaffWithPerm('checkin.manage');
+      return isAdmin() || isActiveOrganizer(ex.organizerId) || isStaffWithPerm('checkin.manage');
+    }
+
+    function canProcessRefundForBooking(ex) {
+      return isAdmin() || isActiveOrganizer(ex.organizerId) || isStaffWithPerm('refunds.process');
     }
 
     function isBookingCancelRestoreValid(bookingId, ex) {
@@ -608,6 +632,8 @@ service cloud.firestore {
       let tP = tierPath(ex.eventId, ex.tierId);
       return exists(evP)
         && exists(tP)
+        && existsAfter(evP)
+        && existsAfter(tP)
         && isBookingRestoreRefsValid(
           bookingId,
           ex.quantity,
@@ -620,8 +646,9 @@ service cloud.firestore {
 
     function isValidSlotCheckIn(ex, inc, changed) {
       let prev = ex.get('checkedInSlots', []);
-      let next = inc.checkedInSlots;
+      let next = inc.get('checkedInSlots', []);
       return ex.status == 'confirmed'
+        && 'checkedInSlots' in inc
         && 'checkedInSlots' in changed
         && changed.hasOnly(['checkedInSlots', 'status', 'checkedInAt', 'updatedAt'])
         && canCheckInBooking(ex)
@@ -636,9 +663,10 @@ service cloud.firestore {
 
     function isValidSlotUndo(ex, inc, changed) {
       let prev = ex.get('checkedInSlots', []);
-      let next = inc.checkedInSlots;
+      let next = inc.get('checkedInSlots', []);
       return ex.status in ['confirmed', 'checked_in']
         && prev.size() > 0
+        && 'checkedInSlots' in inc
         && 'checkedInSlots' in changed
         && changed.hasOnly(['checkedInSlots', 'status', 'checkedInAt', 'updatedAt'])
         && canCheckInBooking(ex)
@@ -652,10 +680,10 @@ service cloud.firestore {
     function isValidBookingUpdate(bookingId, ex, inc) {
       let changed = inc.diff(ex).affectedKeys();
       return inc.updatedAt == request.time
-        && (!('refundNote' in changed) || (inc.refundNote is string && inc.refundNote.size() <= 300))
-        && (!('paymentStatus' in changed) || inc.paymentStatus == 'refunded')
+        && (!('refundNote' in changed) || ('refundNote' in inc && inc.refundNote is string && inc.refundNote.size() <= 300))
+        && (!('paymentStatus' in changed) || ('paymentStatus' in inc && inc.paymentStatus == 'refunded'))
         && (
-          // Action 2: Admin / owner / check-in staff checks in confirmed attendee (whole booking)
+          // Action 2: Admin / active organizer / check-in staff checks in confirmed attendee (whole booking)
           (
             ex.status == 'confirmed'
             && inc.status == 'checked_in'
@@ -667,7 +695,7 @@ service cloud.firestore {
           || isValidSlotCheckIn(ex, inc, changed)
           // Action 7: Atomic per-ticket slot undo (removes checked-in slot(s) and ensures status returns to confirmed)
           || isValidSlotUndo(ex, inc, changed)
-          // Action 5: Admin / owner / check-in staff undoes whole-booking check-in
+          // Action 5: Admin / active organizer / check-in staff undoes whole-booking check-in
           || (
             ex.status == 'checked_in'
             && inc.status == 'confirmed'
@@ -689,7 +717,7 @@ service cloud.firestore {
             && changed.hasOnly(['status', 'refundStatus', 'refundAmount', 'cancelledBy', 'updatedAt'])
             && isBookingCancelRestoreValid(bookingId, ex)
           )
-          // Action 3: Admin / owner / refunds.process staff cancels confirmed reservation & refunds
+          // Action 3: Admin / active organizer / refunds.process staff cancels confirmed reservation & refunds
           || (
             ex.status == 'confirmed'
             && inc.status == 'cancelled'
@@ -698,10 +726,10 @@ service cloud.firestore {
             && inc.refundedAt == request.time
             && inc.cancelledBy in ['organizer', 'admin']
             && changed.hasOnly(['status', 'refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'cancelledBy', 'updatedAt'])
-            && (isAdmin() || ex.organizerId == request.auth.uid || isStaffWithPerm('refunds.process'))
+            && canProcessRefundForBooking(ex)
             && isBookingCancelRestoreValid(bookingId, ex)
           )
-          // Action 4: Admin / owner / refunds.process staff marks refund completed
+          // Action 4: Admin / active organizer / refunds.process staff marks refund completed
           || (
             ex.status == 'cancelled'
             && (!('refundStatus' in ex) || ex.refundStatus in ['none', 'requested'])
@@ -710,7 +738,13 @@ service cloud.firestore {
             && inc.refundAmount == ex.totalAmount
             && inc.refundedAt == request.time
             && changed.hasOnly(['refundStatus', 'refundAmount', 'refundNote', 'paymentStatus', 'refundedAt', 'updatedAt'])
-            && (isAdmin() || ex.organizerId == request.auth.uid || isStaffWithPerm('refunds.process'))
+            && canProcessRefundForBooking(ex)
+          )
+          // Action 8: Admin / active organizer / refunds.process staff posts refund or reschedule note on any booking
+          || (
+            'refundNote' in changed
+            && changed.hasOnly(['refundNote', 'updatedAt'])
+            && canProcessRefundForBooking(ex)
           )
         );
     }
@@ -724,7 +758,7 @@ service cloud.firestore {
 
     function isEventCancelUpdateValid(eventId, evBefore, evAfter, bkgBefore, bkgAfter) {
       return bkgBefore.eventId == eventId
-        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid || isAdmin() || isStaffWithPerm('refunds.process'))
+        && (bkgBefore.attendeeUid == request.auth.uid || isActiveOrganizer(evBefore.organizerId) || isAdmin() || isStaffWithPerm('refunds.process'))
         && bkgBefore.status == 'confirmed'
         && bkgAfter.status == 'cancelled'
         && (evBefore.totalSold - evAfter.totalSold) == bkgBefore.quantity;
@@ -747,7 +781,7 @@ service cloud.firestore {
     function isTierCancelUpdateValid(eventId, tierId, evBefore, tierBefore, tierAfter, bkgBefore, bkgAfter) {
       return bkgBefore.eventId == eventId
         && bkgBefore.tierId == tierId
-        && (bkgBefore.attendeeUid == request.auth.uid || evBefore.organizerId == request.auth.uid || isAdmin() || isStaffWithPerm('refunds.process'))
+        && (bkgBefore.attendeeUid == request.auth.uid || isActiveOrganizer(evBefore.organizerId) || isAdmin() || isStaffWithPerm('refunds.process'))
         && bkgBefore.status == 'confirmed'
         && bkgAfter.status == 'cancelled'
         && (tierBefore.soldCount - tierAfter.soldCount) == bkgBefore.quantity;
@@ -769,13 +803,13 @@ service cloud.firestore {
 
     // ---------- /users/{uid} ----------
     match /users/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(uid) && resource != null && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       allow create: if isVerified()
         && isValidId(uid)
         && request.auth.uid == uid
         && isValidUser(incoming(), uid)
-        && incoming().email == request.auth.token.email
+        && incoming().email.lower() == request.auth.token.email.lower()
         && (!('accountStatus' in incoming()) || incoming().accountStatus == 'active')
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -803,13 +837,13 @@ service cloud.firestore {
 
     // ---------- /staff/{uid} (Admin-Managed Granular Permissions) ----------
     match /staff/{uid} {
-      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(uid) && resource != null && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
       allow create: if isAdmin()
         && isValidId(uid)
         && isValidStaffRecord(incoming(), uid)
         && incoming().assignedBy == request.auth.uid
-        && incoming().assignedByEmail == request.auth.token.email
+        && incoming().assignedByEmail.lower() == request.auth.token.email.lower()
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isAdmin()
@@ -829,12 +863,12 @@ service cloud.firestore {
       allow get: if isValidId(eventId) && resource != null && (
         existing().status in ['published', 'postponed', 'cancelled']
         || isAdmin()
-        || (isSignedIn() && existing().organizerId == request.auth.uid)
+        || isActiveOrganizer(existing().organizerId)
         || isStaffWithAnyPerm('events.view', 'events.manage')
       );
       allow list: if resource.data.status in ['published', 'postponed', 'cancelled']
         || isAdmin()
-        || (isSignedIn() && resource.data.organizerId == request.auth.uid)
+        || isActiveOrganizer(resource.data.organizerId)
         || isStaffWithAnyPerm('events.view', 'events.manage');
       allow create: if (isAdmin() || isStaffWithPerm('events.manage'))
         && isValidId(eventId)
@@ -909,13 +943,13 @@ service cloud.firestore {
         allow get: if isValidId(eventId) && isValidId(tierId) && exists(eventPath(eventId)) && (
           get(eventPath(eventId)).data.status in ['published', 'postponed', 'cancelled']
           || isAdmin()
-          || (isSignedIn() && get(eventPath(eventId)).data.organizerId == request.auth.uid)
+          || isActiveOrganizer(get(eventPath(eventId)).data.organizerId)
           || isStaffWithAnyPerm('events.view', 'events.manage')
         );
         allow list: if exists(eventPath(eventId)) && (
           get(eventPath(eventId)).data.status in ['published', 'postponed', 'cancelled']
           || isAdmin()
-          || (isSignedIn() && get(eventPath(eventId)).data.organizerId == request.auth.uid)
+          || isActiveOrganizer(get(eventPath(eventId)).data.organizerId)
           || isStaffWithAnyPerm('events.view', 'events.manage')
         );
         allow create: if (isAdmin() || isStaffWithPerm('events.manage'))
@@ -983,17 +1017,17 @@ service cloud.firestore {
 
     // ---------- /bookings/{bookingId} ----------
     match /bookings/{bookingId} {
-      allow get: if isSignedIn() && isValidId(bookingId) && (
+      allow get: if isSignedIn() && isValidId(bookingId) && resource != null && (
         existing().attendeeUid == request.auth.uid
-        || existing().organizerId == request.auth.uid
+        || isActiveOrganizer(existing().organizerId)
         || isAdmin()
-        || (isVerified() && isNotDeactivated() && exists(staffPath(request.auth.uid)) && get(staffPath(request.auth.uid)).data.get('active', false) == true && get(staffPath(request.auth.uid)).data.get('permissions', []).hasAny(['bookings.view', 'checkin.manage', 'refunds.view', 'reports.view']))
+        || (isVerified() && isNotDeactivated() && exists(staffPath(request.auth.uid)) && get(staffPath(request.auth.uid)).data.get('active', false) == true && get(staffPath(request.auth.uid)).data.get('permissions', []).hasAny(['bookings.view', 'checkin.manage', 'refunds.view', 'refunds.process', 'reports.view']))
       );
       allow list: if isSignedIn() && (
         resource.data.attendeeUid == request.auth.uid
-        || resource.data.organizerId == request.auth.uid
+        || isActiveOrganizer(resource.data.organizerId)
         || isAdmin()
-        || (isVerified() && isNotDeactivated() && exists(staffPath(request.auth.uid)) && get(staffPath(request.auth.uid)).data.get('active', false) == true && get(staffPath(request.auth.uid)).data.get('permissions', []).hasAny(['bookings.view', 'checkin.manage', 'refunds.view', 'reports.view']))
+        || (isVerified() && isNotDeactivated() && exists(staffPath(request.auth.uid)) && get(staffPath(request.auth.uid)).data.get('active', false) == true && get(staffPath(request.auth.uid)).data.get('permissions', []).hasAny(['bookings.view', 'checkin.manage', 'refunds.view', 'refunds.process', 'reports.view']))
       );
       allow create: if isVerified()
         && isNotDeactivated()
@@ -1010,6 +1044,8 @@ service cloud.firestore {
             existing().status == 'confirmed'
             && exists(eventPath(existing().eventId))
             && exists(tierPath(existing().eventId, existing().tierId))
+            && existsAfter(eventPath(existing().eventId))
+            && existsAfter(tierPath(existing().eventId, existing().tierId))
             && isBookingRestoreRefsValid(
               bookingId,
               existing().quantity,
@@ -1022,9 +1058,9 @@ service cloud.firestore {
         );
     }
 
-    // ---------- /consents/{consentId} (Immutable Evidence Tied to Booking) ----------
+    // ---------- /consents/{consentId} (Immutable Evidence Tied 1:1 to New Booking) ----------
     match /consents/{consentId} {
-      allow get: if isValidId(consentId) && (
+      allow get: if isValidId(consentId) && resource != null && (
         isAdmin()
         || (isSignedIn() && existing().uid == request.auth.uid)
       );
@@ -1036,7 +1072,9 @@ service cloud.firestore {
         && incoming().uid == request.auth.uid
         && incoming().email.lower() == request.auth.token.email.lower()
         && incoming().acceptedAt == request.time
+        && !exists(bookingPath(incoming().bookingId))
         && existsAfter(bookingPath(incoming().bookingId))
+        && getAfter(bookingPath(incoming().bookingId)).data.get('consentId', '') == consentId
         && isConsentMatchesBooking(incoming(), getAfter(bookingPath(incoming().bookingId)).data);
       allow update, delete: if false;
     }
@@ -1048,7 +1086,7 @@ service cloud.firestore {
         && isValidId(logId)
         && isValidAuditLog(incoming())
         && incoming().actorUid == request.auth.uid
-        && incoming().actorEmail == request.auth.token.email
+        && incoming().actorEmail.lower() == request.auth.token.email.lower()
         && incoming().createdAt == request.time
         && (
           (isAdmin() && incoming().actorRole == 'admin')
@@ -1070,7 +1108,7 @@ service cloud.firestore {
       allow create: if isValidId(queryId)
         && isValidQuery(incoming())
         && incoming().status == 'open'
-        && (!('submitterUid' in incoming()) || (isVerified() && incoming().submitterUid == request.auth.uid && incoming().email == request.auth.token.email))
+        && (!('submitterUid' in incoming()) || (isVerified() && incoming().submitterUid == request.auth.uid && incoming().email.lower() == request.auth.token.email.lower()))
         && (!('escalated' in incoming()) || incoming().escalated == false)
         && !('assignedToUid' in incoming())
         && !('assignedToName' in incoming())
@@ -1092,7 +1130,7 @@ service cloud.firestore {
         && (
           (
             (isAdmin() || isStaffWithPerm('queries.reply'))
-            && (!('repliedAt' in incoming().diff(existing()).affectedKeys()) || incoming().repliedAt == null || incoming().repliedAt == request.time)
+            && (!('repliedAt' in incoming().diff(existing()).affectedKeys()) || ('repliedAt' in incoming() && (incoming().repliedAt == null || incoming().repliedAt == request.time)))
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'assignedToUid', 'assignedToName', 'escalated',
               'replyMessage', 'repliedBy', 'repliedAt', 'updatedAt'
@@ -1140,7 +1178,7 @@ service cloud.firestore {
       allow create, update: if isAdmin()
         && isValidId(slug)
         && isValidPolicy(incoming(), slug)
-        && incoming().updatedBy == request.auth.token.email
+        && incoming().updatedBy.lower() == request.auth.token.email.lower()
         && incoming().updatedAt == request.time;
       allow delete: if false;
     }
@@ -1151,7 +1189,7 @@ service cloud.firestore {
         && isValidId(versionId)
         && isValidPolicyVersion(incoming())
         && incoming().updatedBy == request.auth.uid
-        && incoming().updatedByEmail == request.auth.token.email
+        && incoming().updatedByEmail.lower() == request.auth.token.email.lower()
         && incoming().createdAt == request.time
         && existsAfter(/databases/$(database)/documents/policies/$(incoming().slug));
       allow update, delete: if false;
@@ -1164,14 +1202,14 @@ service cloud.firestore {
       allow create, update: if isAdmin()
         && docId == 'main'
         && isValidSiteConfig(incoming())
-        && incoming().updatedBy == request.auth.token.email
+        && incoming().updatedBy.lower() == request.auth.token.email.lower()
         && incoming().updatedAt == request.time;
       allow delete: if false;
     }
 
     // ---------- /accountRequests/{reqId} ----------
     match /accountRequests/{reqId} {
-      allow get: if isValidId(reqId) && (
+      allow get: if isValidId(reqId) && resource != null && (
         isAdmin()
         || (isSignedIn() && existing().uid == request.auth.uid)
       );
@@ -1180,7 +1218,7 @@ service cloud.firestore {
         && isValidId(reqId)
         && isValidAccountRequest(incoming())
         && incoming().uid == request.auth.uid
-        && incoming().email == request.auth.token.email
+        && incoming().email.lower() == request.auth.token.email.lower()
         && !('resolutionNote' in incoming())
         && !('handledBy' in incoming())
         && incoming().status == 'open'
@@ -1197,7 +1235,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'handledBy', 'updatedAt'])
-        && incoming().get('handledBy', '') == request.auth.token.email;
+        && incoming().get('handledBy', '').lower() == request.auth.token.email.lower();
       allow delete: if false;
     }
 

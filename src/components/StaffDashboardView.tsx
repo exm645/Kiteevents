@@ -9,6 +9,7 @@ import {
   normalizeCheckedInSlots,
 } from '../lib/domain';
 import {
+  cancelBookingTransaction,
   checkInBooking,
   checkInBookingSlot,
   fetchAllBookingsForAdmin,
@@ -50,6 +51,7 @@ export function StaffDashboardView({
   const canEvents = hasPermission('events.view') || hasPermission('events.manage');
   const canBookings = hasPermission('bookings.view') || hasPermission('checkin.manage') || hasPermission('refunds.view');
   const canCheckIn = hasPermission('checkin.manage');
+  const canRefunds = hasPermission('refunds.process');
   const canQueries = hasPermission('queries.view') || hasPermission('queries.reply');
   const canReplyQueries = hasPermission('queries.reply');
   const canReports = hasPermission('reports.view');
@@ -69,7 +71,7 @@ export function StaffDashboardView({
     if (canCheckIn) {
       setScannerOpen(true);
     } else {
-      notify('You do not have QR Ticket Scanning permission. Ask Admin to grant checkin.manage.', 'error');
+      notify('QR Code Scanner is not enabled for your account. Ask Admin to enable it in Staff Permissions.', 'error');
     }
     onScannerOpened?.();
   }, [openScannerOnLoad, canCheckIn, onScannerOpened, notify]);
@@ -342,6 +344,9 @@ export function StaffDashboardView({
                 <p className="text-xs font-mono text-[#E3D9EC]">
                   Sold: {ev.totalSold} / {ev.totalCapacity}
                 </p>
+                {ev.statusNote && (
+                  <p className="text-[11px] text-[#F3BF48]">Note: {ev.statusNote}</p>
+                )}
               </div>
             ))}
           </div>
@@ -386,6 +391,9 @@ export function StaffDashboardView({
                     {b.attendeeName} ({b.tierName} × {b.quantity})
                   </p>
                   <p className="text-[#B8A9C7]">{b.eventTitle}</p>
+                  {b.refundNote && (
+                    <p className="text-[11px] text-[#F3BF48]">Note: {b.refundNote}</p>
+                  )}
                 </div>
                 {canCheckIn && (
                   <div className="flex gap-2">
@@ -479,6 +487,29 @@ export function StaffDashboardView({
             await handleUndoById(id, `booking ${id}`);
           }}
           onUndoCheckInSlot={handleUndoSlotById}
+          onAdminCancelRefund={
+            canRefunds
+              ? async (b) => {
+                  const reason = window.prompt(
+                    `Optional refund / reschedule note for ${b.bookingCode} (visible to guest):`,
+                    ''
+                  );
+                  if (reason === null) return;
+                  await cancelBookingTransaction(b, 'organizer', reason);
+                  await writeAuditLog({
+                    actorUid: user.uid,
+                    actorEmail: user.email || '',
+                    actorRole: isAdmin ? 'admin' : 'staff',
+                    action: 'booking.cancel_refund',
+                    entityType: 'booking',
+                    entityId: b.id,
+                    summary: `Cancelled & refunded ${b.bookingCode} via QR scanner${reason.trim() ? ` (${reason.trim()})` : ''}`,
+                  });
+                  notify(`Cancelled & refunded ${b.bookingCode}.`, 'info');
+                  await loadData();
+                }
+              : undefined
+          }
         />
       )}
     </section>

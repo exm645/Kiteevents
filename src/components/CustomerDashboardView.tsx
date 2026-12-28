@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   CreditCard,
   Download,
+  HelpCircle,
   MessageSquare,
   Send,
   ShieldCheck,
@@ -19,6 +20,8 @@ import {
   formatTimestampIST,
   normalizeCheckedInSlots,
 } from '../lib/domain';
+import { parseEventProgramNotes } from '../lib/eventMeta';
+import { DEFAULT_FAQS, type FaqItem } from '../lib/faqs';
 import { downloadBookingPassPdf } from '../lib/passPdf';
 import {
   addQueryMessage,
@@ -31,15 +34,17 @@ import {
 } from '../lib/firestoreService';
 import { parseFriendlyError } from '../lib/firestoreError';
 import { useToast } from '../contexts/ToastContext';
+import { FaqSection } from './FaqSection';
 import type {
   AccountRequestRecord,
   BookingRecord,
+  EventRecord,
   QueryMessageRecord,
   QueryRecord,
   UserProfileRecord,
 } from '../types';
 
-type MainTab = 'history' | 'queries' | 'profile';
+type MainTab = 'history' | 'queries' | 'faqs' | 'profile';
 type HistoryFilter =
   | 'upcoming'
   | 'purchased'
@@ -56,6 +61,8 @@ interface CustomerDashboardViewProps {
   user: User;
   userProfile: UserProfileRecord | null;
   bookings: BookingRecord[];
+  events?: EventRecord[];
+  faqs?: FaqItem[];
   loading: boolean;
   highlightedBooking?: BookingRecord | null;
   onDismissHighlight?: () => void;
@@ -83,6 +90,8 @@ export function CustomerDashboardView({
   user,
   userProfile,
   bookings,
+  events = [],
+  faqs = DEFAULT_FAQS,
   loading,
   highlightedBooking,
   onDismissHighlight,
@@ -94,6 +103,12 @@ export function CustomerDashboardView({
 }: CustomerDashboardViewProps) {
   const { notify } = useToast();
   const logoSrc = `${import.meta.env.BASE_URL}logo-mark-192.png`;
+
+  const eventById = useMemo(() => {
+    const map = new Map<string, EventRecord>();
+    for (const ev of events) map.set(ev.id, ev);
+    return map;
+  }, [events]);
 
   const [tab, setTab] = useState<MainTab>('history');
   const [filter, setFilter] = useState<HistoryFilter>(highlightedBooking ? 'active' : 'upcoming');
@@ -560,6 +575,48 @@ export function CustomerDashboardView({
                       <p className="text-[11px] text-[#9582AA]">
                         Purchased: {formatTimestampIST(b.createdAt)} · Booking ID: {b.id}
                       </p>
+                      {(() => {
+                        const ev = eventById.get(b.eventId);
+                        const evExt = ev ? parseEventProgramNotes(ev.programNotes).details : null;
+                        const hasNotice = Boolean(
+                          b.refundNote ||
+                            ev?.statusNote ||
+                            ev?.status === 'postponed' ||
+                            ev?.status === 'cancelled' ||
+                            evExt?.refundPolicyNote ||
+                            evExt?.reschedulePolicyNote
+                        );
+                        if (!hasNotice) return null;
+                        return (
+                          <div className="mt-2 rounded bg-[#14091E] border border-[#F3BF48]/30 p-2.5 text-[11px] space-y-1">
+                            {(ev?.status === 'postponed' || ev?.status === 'cancelled') && (
+                              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#F3BF48]">
+                                Event Update: {ev.status}
+                              </p>
+                            )}
+                            {ev?.statusNote && (
+                              <p className="text-[#FAF5EE]">
+                                <strong className="text-[#F3BF48]">Official Event Note:</strong> {ev.statusNote}
+                              </p>
+                            )}
+                            {b.refundNote && (
+                              <p className="text-[#E3D9EC]">
+                                <strong className="text-[#F3BF48]">Refund / Reschedule Note:</strong> {b.refundNote}
+                              </p>
+                            )}
+                            {!ev?.statusNote && !b.refundNote && evExt?.reschedulePolicyNote && (
+                              <p className="text-[#B8A9C7]">
+                                <strong className="text-[#E3D9EC]">Reschedule Info:</strong> {evExt.reschedulePolicyNote}
+                              </p>
+                            )}
+                            {!b.refundNote && evExt?.refundPolicyNote && (
+                              <p className="text-[#B8A9C7]">
+                                <strong className="text-[#E3D9EC]">Refund Info:</strong> {evExt.refundPolicyNote}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
@@ -795,6 +852,19 @@ export function CustomerDashboardView({
               })
             )}
           </div>
+        </div>
+      )}
+
+      {/* Tab: FAQs & Help */}
+      {tab === 'faqs' && (
+        <div className="bg-[#281035]/60 border border-[#F6F1F8]/12 p-5 md:p-7">
+          <FaqSection
+            faqs={faqs}
+            compact
+            title="Customer Help & FAQs"
+            eyebrow="Instant Answers"
+            onContactSupport={() => setTab('queries')}
+          />
         </div>
       )}
 

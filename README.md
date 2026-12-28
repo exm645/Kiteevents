@@ -62,7 +62,7 @@ JASHNIKA EVENTS is a client-side React + TypeScript Single Page Application (SPA
 │   ├── assets/images/                   # 36 WebP images (~4.7 MB total)
 │   ├── components/                      # 21 UI components (views, modals, map, QR, PWA, legal, partners)
 │   ├── contexts/                        # AuthContext (with isStaff claim check), ToastContext
-│   ├── hooks/                           # useOnlineStatus, usePWAInstall
+│   ├── hooks/                           # useOnlineStatus
 │   └── lib/                             # domain, domain.test, router, firebase, firestoreService,
 │                                        # firestoreError, artwork, seedData, payments/
 ├── tsconfig.json                        # TypeScript compiler config (noEmit: true)

@@ -516,11 +516,13 @@ export async function createBookingTransaction(params: {
 
 export async function cancelBookingTransaction(
   booking: BookingRecord,
-  cancelledBy: 'attendee' | 'organizer' = 'attendee'
+  cancelledBy: 'attendee' | 'organizer' = 'attendee',
+  refundNote?: string
 ): Promise<void> {
   const bookingRef = doc(db, 'bookings', booking.id);
   const eventRef = doc(db, 'events', booking.eventId);
   const tierRef = doc(db, 'events', booking.eventId, 'tiers', booking.tierId);
+  const cleanNote = typeof refundNote === 'string' ? refundNote.trim().slice(0, 300) : '';
 
   try {
     await runTransaction(db, async (tx) => {
@@ -543,14 +545,18 @@ export async function cancelBookingTransaction(
       const nextTierSold = Math.max(0, tierData.soldCount - currentBooking.quantity);
 
       if (cancelledBy === 'organizer') {
-        tx.update(bookingRef, {
+        const updateData: Record<string, unknown> = {
           status: 'cancelled',
           refundStatus: 'refunded',
           refundAmount: currentBooking.totalAmount,
           refundedAt: serverTimestamp(),
           cancelledBy: 'organizer',
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (cleanNote) {
+          updateData.refundNote = cleanNote;
+        }
+        tx.update(bookingRef, updateData);
       } else {
         tx.update(bookingRef, {
           status: 'cancelled',
@@ -578,13 +584,31 @@ export async function cancelBookingTransaction(
   }
 }
 
-export async function issueBookingRefund(booking: BookingRecord): Promise<void> {
+export async function issueBookingRefund(booking: BookingRecord, refundNote?: string): Promise<void> {
   const path = `bookings/${booking.id}`;
+  const cleanNote = typeof refundNote === 'string' ? refundNote.trim().slice(0, 300) : '';
+  const payload: Record<string, unknown> = {
+    refundStatus: 'refunded',
+    refundAmount: booking.totalAmount,
+    refundedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (cleanNote) {
+    payload.refundNote = cleanNote;
+  }
   try {
-    await updateDoc(doc(db, 'bookings', booking.id), {
-      refundStatus: 'refunded',
-      refundAmount: booking.totalAmount,
-      refundedAt: serverTimestamp(),
+    await updateDoc(doc(db, 'bookings', booking.id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateBookingNote(bookingId: string, note: string): Promise<void> {
+  const path = `bookings/${bookingId}`;
+  const cleanNote = note.trim().slice(0, 300);
+  try {
+    await updateDoc(doc(db, 'bookings', bookingId), {
+      refundNote: cleanNote,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -1450,8 +1474,10 @@ export async function upsertStaffRecord(params: {
       title: params.title.trim().slice(0, 80) || 'Event Staff',
       active: params.active,
       permissions: params.permissions,
-      assignedBy: params.assignedBy,
-      assignedByEmail: params.assignedByEmail.trim().slice(0, 160),
+      assignedBy: snap.exists() ? (snap.data().assignedBy ?? params.assignedBy) : params.assignedBy,
+      assignedByEmail: snap.exists()
+        ? (snap.data().assignedByEmail ?? params.assignedByEmail.trim().slice(0, 160))
+        : params.assignedByEmail.trim().slice(0, 160),
       createdAt: snap.exists() ? (snap.data().createdAt ?? serverTimestamp()) : serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -1702,7 +1728,7 @@ export async function updateAccountRequestStatus(params: {
     await updateDoc(doc(db, 'accountRequests', params.id), {
       status: params.status,
       resolutionNote: params.resolutionNote.trim().slice(0, 400),
-      handledBy: params.handledBy.trim().slice(0, 120),
+      handledBy: params.handledBy.trim().slice(0, 160),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

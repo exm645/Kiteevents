@@ -1,8 +1,7 @@
 import QRCode from 'qrcode';
 import {
   BRAND_NAME,
-  CEO_NAME,
-  FOUNDER_NAME,
+  FOUNDERS_NAMES,
   SUPPORT_EMAIL,
   buildPassTicketId,
   buildQrPassPayload,
@@ -248,7 +247,8 @@ export async function downloadBookingPassPdf(booking: BookingRecord): Promise<vo
       '2. Every pass QR is validated live against our Firestore server records — screenshots or altered codes will be rejected.',
       '3. Multi-pass orders support individual pass check-in (P01, P02, ...) when updated rules are active; duplicate scans of an already used pass are rejected.',
       `4. Payment status shown above (${paymentLabel}) reflects the live backend record. Preview passes incur zero charge.`,
-      `5. For assistance or refund enquiries, contact ${SUPPORT_EMAIL} quoting booking code ${booking.bookingCode}.`,
+      ...(booking.refundNote ? [`5. Refund / Reschedule Note: ${booking.refundNote}`] : []),
+      `${booking.refundNote ? '6' : '5'}. For assistance or refund enquiries, contact ${SUPPORT_EMAIL} quoting booking code ${booking.bookingCode}.`,
     ];
     let ny = instrTop + 7;
     for (const line of notes) {
@@ -263,7 +263,7 @@ export async function downloadBookingPassPdf(booking: BookingRecord): Promise<vo
     doc.setTextColor(120, 108, 96);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
-    doc.text(`${BRAND_NAME} · Founder: ${FOUNDER_NAME} · CEO: ${CEO_NAME}`, margin, pageHeight - 13);
+    doc.text(`${BRAND_NAME} · Founders: ${FOUNDERS_NAMES}`, margin, pageHeight - 13);
     doc.text(`Page ${i} of ${qty}`, pageWidth - margin, pageHeight - 13, { align: 'right' });
   }
 
