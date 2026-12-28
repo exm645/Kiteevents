@@ -232,29 +232,39 @@ export function StaffDashboardView({
       )
     : bookings;
 
+  const confirmedCount = bookings.filter((b) => b.status === 'confirmed').length;
+  const checkedInCount = bookings.filter((b) => b.status === 'checked_in').length;
+  const openQueriesCount = queries.filter((q) => q.status === 'open').length;
+
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
-    <section className="max-w-[1280px] mx-auto px-5 md:px-10 py-10 md:py-14 space-y-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[#F6F1F8]/10">
+    <section className="max-w-[1280px] mx-auto px-5 md:px-10 py-8 md:py-12 space-y-6">
+      {/* Branded Atelier Header */}
+      <div className="rounded-2xl border border-[#FAF5EE]/10 bg-[#141210] p-5 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <img
             src={logoSrc}
             alt="JASHNIKA EVENTS logo"
             width={50}
             height={50}
-            className="w-12 h-12 rounded-lg border border-[#F3BF48]/40 bg-[#14091E] object-cover"
+            className="w-12 h-12 rounded-xl border border-[#E9B95C]/40 bg-[#0B0A09] object-cover shrink-0"
           />
-          <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48] flex items-center gap-1.5">
-              <UserCog className="w-3.5 h-3.5" aria-hidden="true" />
-              Staff Operations Dashboard
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.16em] text-[#E9B95C] flex items-center gap-1.5">
+              <UserCog className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              Staff Operations Desk
             </p>
-            <h1 className="font-display text-3xl font-bold text-[#F6F1F8]">
+            <h1 className="font-display text-2xl sm:text-3xl font-medium text-[#FAF5EE] truncate">
               {staffRecord?.title || (isAdmin ? 'Admin Preview of Staff Desk' : 'Event Staff')}
             </h1>
-            <p className="text-xs text-[#B8A9C7]">{user.email}</p>
+            <p className="text-xs text-[#B8ADA0] truncate">{user.email}</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {canCheckIn && (
             <button
               type="button"
@@ -262,16 +272,16 @@ export function StaffDashboardView({
                 if (onRefreshAccess) await onRefreshAccess();
                 setScannerOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 bg-[#E00087] hover:bg-[#F51D9E] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#D93860] hover:bg-[#EC4A72] text-white px-5 py-2.5 text-xs font-semibold transition-colors cursor-pointer"
             >
-              <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+              <QrCode className="w-4 h-4" aria-hidden="true" />
               Open QR Scanner
             </button>
           )}
           <button
             type="button"
             onClick={() => void handleRefreshAll()}
-            className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/20 text-[#E3D9EC] px-3.5 py-2 text-xs hover:border-[#F3BF48] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#FAF5EE]/18 bg-[#1C1915] hover:border-[#E9B95C]/60 text-[#FAF5EE] px-4 py-2.5 text-xs font-medium transition-colors cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             Refresh
@@ -279,11 +289,73 @@ export function StaffDashboardView({
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      {/* Quick Gate Overview Cards (clickable jump shortcuts) */}
+      {(canEvents || canBookings || canQueries) && !loading && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {canEvents && (
+            <button
+              type="button"
+              onClick={() => scrollToSection('staff-events')}
+              className="text-left rounded-2xl border border-[#FAF5EE]/10 bg-[#141210] hover:border-[#E9B95C]/40 p-4 space-y-1 transition-colors cursor-pointer"
+            >
+              <p className="text-[11px] text-[#B8ADA0] flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[#E9B95C]" aria-hidden="true" />
+                Events
+              </p>
+              <p className="font-mono text-2xl font-semibold text-[#FAF5EE] tabular-nums">{events.length}</p>
+            </button>
+          )}
+          {canBookings && (
+            <>
+              <button
+                type="button"
+                onClick={() => scrollToSection('staff-bookings')}
+                className="text-left rounded-2xl border border-[#FAF5EE]/10 bg-[#141210] hover:border-[#E9B95C]/40 p-4 space-y-1 transition-colors cursor-pointer"
+              >
+                <p className="text-[11px] text-[#B8ADA0] flex items-center gap-1.5">
+                  <Ticket className="w-3.5 h-3.5 text-[#E9B95C]" aria-hidden="true" />
+                  Awaiting Entry
+                </p>
+                <p className="font-mono text-2xl font-semibold text-[#E9B95C] tabular-nums">{confirmedCount}</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollToSection('staff-bookings')}
+                className="text-left rounded-2xl border border-[#FAF5EE]/10 bg-[#141210] hover:border-[#4CC38A]/45 p-4 space-y-1 transition-colors cursor-pointer"
+              >
+                <p className="text-[11px] text-[#B8ADA0] flex items-center gap-1.5">
+                  <QrCode className="w-3.5 h-3.5 text-[#4CC38A]" aria-hidden="true" />
+                  Checked In
+                </p>
+                <p className="font-mono text-2xl font-semibold text-[#4CC38A] tabular-nums">{checkedInCount}</p>
+              </button>
+            </>
+          )}
+          {canQueries && (
+            <button
+              type="button"
+              onClick={() => scrollToSection('staff-queries')}
+              className="text-left rounded-2xl border border-[#FAF5EE]/10 bg-[#141210] hover:border-[#E9B95C]/40 p-4 space-y-1 transition-colors cursor-pointer"
+            >
+              <p className="text-[11px] text-[#B8ADA0] flex items-center gap-1.5">
+                <MessageSquare className="w-3.5 h-3.5 text-[#E9B95C]" aria-hidden="true" />
+                Open Queries
+              </p>
+              <p className="font-mono text-2xl font-semibold text-[#FAF5EE] tabular-nums">{openQueriesCount}</p>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Assigned Permissions Pills */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#8B7E70] mr-1">
+          Access:
+        </span>
         {(staffRecord?.permissions || (isAdmin ? ['All Admin Permissions'] : [])).map((p) => (
           <span
             key={p}
-            className="font-mono text-[10px] border border-[#F3BF48]/35 bg-[#14091E] px-2.5 py-1 text-[#F3BF48]"
+            className="font-mono text-[10px] rounded-full border border-[#E9B95C]/30 bg-[#141210] px-2.5 py-0.5 text-[#E9B95C]"
           >
             {p}
           </span>
@@ -291,61 +363,61 @@ export function StaffDashboardView({
       </div>
 
       {!canEvents && !canBookings && !canQueries && !canReports && (
-        <div className="bg-[#281035] border border-[#F3BF48]/35 p-8 text-center space-y-2">
-          <ShieldCheck className="w-7 h-7 text-[#F3BF48] mx-auto" aria-hidden="true" />
-          <p className="font-display text-xl text-[#F6F1F8]">No Operational Modules Assigned</p>
-          <p className="text-xs text-[#B8A9C7]">
+        <div className="rounded-2xl bg-[#141210] border border-[#E9B95C]/35 p-8 text-center space-y-2">
+          <ShieldCheck className="w-7 h-7 text-[#E9B95C] mx-auto" aria-hidden="true" />
+          <p className="font-display text-xl text-[#FAF5EE]">No Operational Modules Assigned</p>
+          <p className="text-xs text-[#B8ADA0]">
             Ask Admin to grant specific permissions inside the unified Admin Dashboard.
           </p>
         </div>
       )}
 
-      {loading && <p className="text-xs text-[#B8A9C7] font-mono">Loading authorized staff modules…</p>}
+      {loading && <p className="text-xs text-[#B8ADA0] font-mono">Loading authorized staff modules…</p>}
 
       {!loading && canReports && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-          <div className="bg-[#281035]/80 border border-[#F6F1F8]/10 p-4">
-            <p className="text-[11px] text-[#B8A9C7]">Gross Revenue</p>
-            <p className="font-mono text-xl font-bold text-[#F6F1F8]">{formatINR(finance.grossTotal)}</p>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 p-4">
+            <p className="text-[11px] text-[#B8ADA0]">Gross Revenue</p>
+            <p className="font-mono text-xl font-semibold text-[#FAF5EE] tabular-nums">{formatINR(finance.grossTotal)}</p>
           </div>
-          <div className="bg-[#281035]/80 border border-[#F6F1F8]/10 p-4">
-            <p className="text-[11px] text-[#B8A9C7]">Service Fees</p>
-            <p className="font-mono text-xl font-bold text-[#F6F1F8]">{formatINR(finance.serviceFees)}</p>
+          <div className="rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 p-4">
+            <p className="text-[11px] text-[#B8ADA0]">Service Fees</p>
+            <p className="font-mono text-xl font-semibold text-[#FAF5EE] tabular-nums">{formatINR(finance.serviceFees)}</p>
           </div>
-          <div className="bg-[#281035]/80 border border-[#F6F1F8]/10 p-4">
-            <p className="text-[11px] text-[#B8A9C7]">Refunded</p>
-            <p className="font-mono text-xl font-bold text-[#FF6B8B]">{formatINR(finance.totalRefunded)}</p>
+          <div className="rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 p-4">
+            <p className="text-[11px] text-[#B8ADA0]">Refunded</p>
+            <p className="font-mono text-xl font-semibold text-[#F26D7D] tabular-nums">{formatINR(finance.totalRefunded)}</p>
           </div>
-          <div className="bg-[#281035]/80 border border-[#F6F1F8]/10 p-4">
-            <p className="text-[11px] text-[#B8A9C7]">Net Total</p>
-            <p className="font-mono text-xl font-bold text-emerald-300">{formatINR(finance.netTotal)}</p>
+          <div className="rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 p-4">
+            <p className="text-[11px] text-[#B8ADA0]">Net Total</p>
+            <p className="font-mono text-xl font-semibold text-[#4CC38A] tabular-nums">{formatINR(finance.netTotal)}</p>
           </div>
         </div>
       )}
 
       {!loading && canEvents && (
-        <div className="space-y-3">
-          <h2 className="font-display text-2xl font-bold text-[#F6F1F8] flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-[#F3BF48]" aria-hidden="true" />
+        <div id="staff-events" className="space-y-3 scroll-mt-20">
+          <h2 className="font-display text-2xl font-medium text-[#FAF5EE] flex items-center gap-2">
+            <Calendar className="w-5 h-5 text-[#E9B95C]" aria-hidden="true" />
             Authorized Events ({events.length})
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {events.map((ev) => (
-              <div key={ev.id} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-4 space-y-1">
+              <div key={ev.id} className="rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 p-4 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="font-semibold text-sm text-[#F6F1F8]">{ev.title}</p>
-                  <span className="font-mono text-[10px] border border-[#F6F1F8]/15 px-2 py-0.5 uppercase text-[#F3BF48]">
+                  <p className="font-semibold text-sm text-[#FAF5EE] truncate">{ev.title}</p>
+                  <span className="font-mono text-[10px] rounded-full border border-[#E9B95C]/35 bg-[#E9B95C]/10 px-2.5 py-0.5 uppercase text-[#E9B95C] shrink-0">
                     {ev.status}
                   </span>
                 </div>
-                <p className="text-xs text-[#B8A9C7]">
+                <p className="text-xs text-[#B8ADA0]">
                   {formatEventDisplayDate(ev)} · {ev.venue}, {ev.city}
                 </p>
-                <p className="text-xs font-mono text-[#E3D9EC]">
+                <p className="text-xs font-mono text-[#FAF5EE] tabular-nums">
                   Sold: {ev.totalSold} / {ev.totalCapacity}
                 </p>
                 {ev.statusNote && (
-                  <p className="text-[11px] text-[#F3BF48]">Note: {ev.statusNote}</p>
+                  <p className="text-[11px] text-[#E9B95C]">Note: {ev.statusNote}</p>
                 )}
               </div>
             ))}
@@ -354,13 +426,13 @@ export function StaffDashboardView({
       )}
 
       {!loading && canBookings && (
-        <div className="space-y-3">
+        <div id="staff-bookings" className="space-y-3 scroll-mt-20">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-display text-2xl font-bold text-[#F6F1F8] flex items-center gap-2">
+            <h2 className="font-display text-2xl font-medium text-[#FAF5EE] flex items-center gap-2">
               {canCheckIn ? (
-                <QrCode className="w-5 h-5 text-[#F3BF48]" aria-hidden="true" />
+                <QrCode className="w-5 h-5 text-[#E9B95C]" aria-hidden="true" />
               ) : (
-                <Ticket className="w-5 h-5 text-[#F3BF48]" aria-hidden="true" />
+                <Ticket className="w-5 h-5 text-[#E9B95C]" aria-hidden="true" />
               )}
               Bookings &amp; Check-In ({filteredBookings.length})
             </h2>
@@ -369,40 +441,45 @@ export function StaffDashboardView({
               value={lookupCode}
               onChange={(e) => setLookupCode(e.target.value)}
               placeholder="Search code, guest name or email…"
-              className="bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8] w-full sm:w-64"
+              className="rounded-xl bg-[#141210] border border-[#FAF5EE]/15 focus:border-[#E9B95C]/60 focus:outline-none px-4 py-2.5 text-xs text-[#FAF5EE] w-full sm:w-72"
             />
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {filteredBookings.map((b) => (
               <div
                 key={b.id}
-                className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 hover:border-[#E9B95C]/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors"
               >
-                <div className="text-xs space-y-0.5">
-                  <p className="font-mono text-[#F3BF48]">
-                    {b.bookingCode} · <span className="text-[#E3D9EC] uppercase">{b.status}</span>
+                <div className="text-xs space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                    <span className="rounded-full border border-[#E9B95C]/40 bg-[#E9B95C]/10 px-2.5 py-0.5 text-[#E9B95C]">
+                      {b.bookingCode}
+                    </span>
+                    <span className="rounded-full border border-[#FAF5EE]/15 px-2.5 py-0.5 text-[#FAF5EE] uppercase">
+                      {b.status}
+                    </span>
                     {b.quantity > 1 && normalizeCheckedInSlots(b).length > 0 && b.status === 'confirmed' && (
-                      <span className="ml-2 text-emerald-300">
+                      <span className="rounded-full border border-[#4CC38A]/45 bg-[#4CC38A]/12 px-2.5 py-0.5 text-[#4CC38A]">
                         {normalizeCheckedInSlots(b).length}/{b.quantity} Entered
                       </span>
                     )}
+                  </div>
+                  <p className="text-sm text-[#FAF5EE] font-semibold">
+                    {b.attendeeName} <span className="font-normal text-[#B8ADA0]">({b.tierName} × {b.quantity})</span>
                   </p>
-                  <p className="text-[#F6F1F8] font-semibold">
-                    {b.attendeeName} ({b.tierName} × {b.quantity})
-                  </p>
-                  <p className="text-[#B8A9C7]">{b.eventTitle}</p>
+                  <p className="text-[#B8ADA0]">{b.eventTitle}</p>
                   {b.refundNote && (
-                    <p className="text-[11px] text-[#F3BF48]">Note: {b.refundNote}</p>
+                    <p className="text-[11px] text-[#E9B95C]">Note: {b.refundNote}</p>
                   )}
                 </div>
                 {canCheckIn && (
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 shrink-0">
                     {b.status === 'confirmed' && (
                       <button
                         type="button"
                         disabled={busyBookingId === b.id}
                         onClick={() => void handleCheckInById(b.id, `${b.bookingCode} (${b.attendeeName})`)}
-                        className="bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-[#14091E] px-3.5 py-2 text-xs font-semibold cursor-pointer"
+                        className="rounded-xl bg-[#4CC38A] hover:bg-[#5FD29B] disabled:opacity-50 text-[#0B0A09] px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer"
                       >
                         {busyBookingId === b.id ? 'Checking In…' : 'Check In Guest'}
                       </button>
@@ -412,7 +489,7 @@ export function StaffDashboardView({
                         type="button"
                         disabled={busyBookingId === b.id}
                         onClick={() => void handleUndoById(b.id, b.bookingCode)}
-                        className="inline-flex items-center gap-1 border border-[#F6F1F8]/25 text-[#E3D9EC] disabled:opacity-50 px-3 py-2 text-xs cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#FAF5EE]/22 hover:border-[#E9B95C]/50 text-[#FAF5EE] disabled:opacity-50 px-4 py-2.5 text-xs font-medium cursor-pointer"
                       >
                         <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
                         Undo
@@ -423,45 +500,47 @@ export function StaffDashboardView({
               </div>
             ))}
             {filteredBookings.length === 0 && (
-              <p className="text-xs text-[#B8A9C7] py-4">No matching bookings found.</p>
+              <div className="rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 p-6 text-center text-xs text-[#B8ADA0]">
+                No matching bookings found.
+              </div>
             )}
           </div>
         </div>
       )}
 
       {!loading && canQueries && (
-        <div className="space-y-3">
-          <h2 className="font-display text-2xl font-bold text-[#F6F1F8] flex items-center gap-2">
-            <MessageSquare className="w-5 h-5 text-[#F3BF48]" aria-hidden="true" />
+        <div id="staff-queries" className="space-y-3 scroll-mt-20">
+          <h2 className="font-display text-2xl font-medium text-[#FAF5EE] flex items-center gap-2">
+            <MessageSquare className="w-5 h-5 text-[#E9B95C]" aria-hidden="true" />
             Support Queries ({queries.length})
           </h2>
           <div className="space-y-3">
             {queries.map((q) => (
-              <div key={q.id} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-4 space-y-2.5 text-xs">
+              <div key={q.id} className="rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 p-4 space-y-2.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-[#F3BF48]">
+                  <span className="font-mono text-[#E9B95C]">
                     {q.refCode || q.id} · {q.status.toUpperCase()}
                   </span>
-                  <span className="text-[#9582AA]">{formatTimestampIST(q.createdAt)}</span>
+                  <span className="text-[#8B7E70]">{formatTimestampIST(q.createdAt)}</span>
                 </div>
-                <p className="text-[#F6F1F8] font-semibold">
-                  {q.name} ({q.email}) — {q.subject || q.eventType}
+                <p className="text-[#FAF5EE] font-semibold">
+                  {q.name} <span className="font-normal text-[#B8ADA0]">({q.email})</span> — {q.subject || q.eventType}
                 </p>
-                <p className="text-[#B8A9C7]">{q.message}</p>
+                <p className="text-[#B8ADA0] leading-relaxed">{q.message}</p>
                 {canReplyQueries && (
-                  <div className="flex gap-2 pt-1">
+                  <div className="flex flex-col sm:flex-row gap-2 pt-1">
                     <input
                       type="text"
                       value={replyDrafts[q.id] || ''}
                       onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))}
                       placeholder="Post staff reply & resolve…"
-                      className="flex-1 bg-[#14091E] border border-[#F6F1F8]/15 px-3 py-2 text-xs text-[#F6F1F8]"
+                      className="flex-1 rounded-xl bg-[#0B0A09] border border-[#FAF5EE]/15 focus:border-[#E9B95C]/60 focus:outline-none px-3.5 py-2.5 text-xs text-[#FAF5EE]"
                     />
                     <button
                       type="button"
                       disabled={busyQueryId === q.id || !(replyDrafts[q.id] || '').trim()}
                       onClick={() => void handleReply(q)}
-                      className="bg-[#E00087] disabled:opacity-50 text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+                      className="rounded-xl bg-[#D93860] hover:bg-[#EC4A72] disabled:opacity-50 text-white px-5 py-2.5 text-xs font-semibold cursor-pointer"
                     >
                       {busyQueryId === q.id ? 'Sending…' : 'Reply'}
                     </button>
