@@ -103,13 +103,16 @@ export function RoleLoginView({
   const copy = PORTAL_COPY[portalRole];
   const logoSrc = `${import.meta.env.BASE_URL}logo-mark-192.png`;
 
-  const hasAccess =
-    !isDeactivated &&
-    (portalRole === 'customer'
-      ? Boolean(user)
-      : portalRole === 'admin'
-        ? Boolean(user && isAdmin)
-        : Boolean(user && (isStaff || isAdmin)));
+  const actualRole: AccountRole = isAdmin ? 'admin' : isStaff ? 'staff' : 'customer';
+  const hasAccess = !isDeactivated && Boolean(user) && actualRole === portalRole;
+  const roleDisplayName = (r: AccountRole) =>
+    r === 'admin' ? 'Admin' : r === 'staff' ? 'Staff' : 'Customer / Party';
+  const actualDashboardLabel =
+    actualRole === 'admin'
+      ? 'Open Admin Panel'
+      : actualRole === 'staff'
+        ? 'Open Staff Desk'
+        : 'Open My Passes';
 
   return (
     <section className="max-w-[520px] mx-auto px-5 py-10 md:py-16 space-y-5">
@@ -122,7 +125,7 @@ export function RoleLoginView({
         Back to Events
       </button>
 
-      <div className="bg-[#281035]/95 border border-[#F6F1F8]/14 rounded-2xl p-6 sm:p-8 shadow-[0_24px_70px_rgba(0,0,0,0.5)] space-y-6">
+      <div className="bg-[#141210] border border-[#FAF5EE]/12 rounded-2xl p-6 sm:p-8 shadow-[0_24px_70px_rgba(0,0,0,0.5)] space-y-6">
         {/* Brand mark */}
         <div className="flex flex-col items-center text-center gap-2.5">
           <img
@@ -130,13 +133,13 @@ export function RoleLoginView({
             alt={`${BRAND_NAME} logo`}
             width={60}
             height={60}
-            className="w-15 h-15 rounded-xl border border-[#F3BF48]/45 bg-[#14091E] object-cover"
+            className="w-15 h-15 rounded-xl border border-[#E9B95C]/45 bg-[#0B0A09] object-cover"
           />
           <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#F3BF48]">
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#E9B95C]">
               {BRAND_NAME} · {BRAND_TAGLINE}
             </p>
-            <h1 className="font-display text-3xl font-bold text-[#F6F1F8] mt-1">{copy.title}</h1>
+            <h1 className="font-display text-3xl font-medium text-[#FAF5EE] mt-1">{copy.title}</h1>
           </div>
         </div>
 
@@ -144,7 +147,7 @@ export function RoleLoginView({
         <div
           role="tablist"
           aria-label="Choose account type"
-          className="grid grid-cols-3 gap-1 bg-[#14091E] border border-[#F6F1F8]/10 rounded-xl p-1"
+          className="grid grid-cols-3 gap-1 bg-[#0B0A09] border border-[#FAF5EE]/10 rounded-xl p-1"
         >
           {(['customer', 'staff', 'admin'] as AccountRole[]).map((r) => {
             const Icon = r === 'admin' ? ShieldCheck : r === 'staff' ? UserCog : Ticket;
@@ -156,10 +159,10 @@ export function RoleLoginView({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSwitchPortal(r)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-all cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#E00087] text-white font-semibold shadow-sm'
-                    : 'text-[#B8A9C7] hover:text-[#F6F1F8]'
+                    ? 'bg-[#D93860] text-white font-semibold'
+                    : 'text-[#B8ADA0] hover:text-[#FAF5EE]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -174,16 +177,16 @@ export function RoleLoginView({
         {signInError && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-xl bg-[#E00087]/12 border border-[#E00087]/40 px-4 py-3 text-xs text-[#F6F1F8] leading-relaxed"
+            className="flex items-start gap-2.5 rounded-xl bg-[#D93860]/12 border border-[#D93860]/40 px-4 py-3 text-xs text-[#FAF5EE] leading-relaxed"
           >
-            <AlertTriangle className="w-4 h-4 text-[#F51D9E] shrink-0 mt-0.5" aria-hidden="true" />
+            <AlertTriangle className="w-4 h-4 text-[#F26D7D] shrink-0 mt-0.5" aria-hidden="true" />
             <span>{signInError}</span>
           </div>
         )}
 
         {!authReady || accessLoading ? (
-          <div className="py-8 text-center text-xs text-[#B8A9C7] font-mono">
-            Checking your session…
+          <div className="py-8 text-center text-xs text-[#B8ADA0] font-mono">
+            Checking your session &amp; role…
           </div>
         ) : !user ? (
           <div className="space-y-4">
@@ -199,25 +202,25 @@ export function RoleLoginView({
 
             <ul className="space-y-2 pt-2">
               {copy.perks.map((perk) => (
-                <li key={perk} className="flex items-start gap-2 text-xs text-[#B8A9C7]">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <li key={perk} className="flex items-start gap-2 text-xs text-[#B8ADA0]">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#4CC38A] shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{perk}</span>
                 </li>
               ))}
             </ul>
           </div>
         ) : isDeactivated ? (
-          <div className="space-y-4 rounded-xl bg-[#14091E] border border-[#FF6B8B]/50 p-5">
+          <div className="space-y-4 rounded-xl bg-[#0B0A09] border border-[#F26D7D]/50 p-5">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-5 h-5 text-[#FF6B8B] shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertTriangle className="w-5 h-5 text-[#F26D7D] shrink-0 mt-0.5" aria-hidden="true" />
               <div className="space-y-1.5">
-                <p className="font-display text-lg font-bold text-[#F6F1F8]">Account Deactivated</p>
+                <p className="font-display text-lg font-medium text-[#FAF5EE]">Account Deactivated</p>
                 <p className="text-xs text-[#E3D9EC] leading-relaxed">
                   <strong>{user.email}</strong> has been deactivated by an administrator.
                 </p>
-                <p className="text-[11px] text-[#B8A9C7]">
+                <p className="text-[11px] text-[#B8ADA0]">
                   Need help? Email{' '}
-                  <a href={`mailto:${SUPPORT_EMAIL}`} className="text-[#F3BF48] underline">
+                  <a href={`mailto:${SUPPORT_EMAIL}`} className="text-[#E9B95C] underline">
                     {SUPPORT_EMAIL}
                   </a>
                   .
@@ -227,21 +230,21 @@ export function RoleLoginView({
             <button
               type="button"
               onClick={onSignOut}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#F6F1F8]/20 text-[#E3D9EC] px-3.5 py-2 text-xs hover:border-[#F3BF48] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#FAF5EE]/20 text-[#FAF5EE] px-3.5 py-2 text-xs hover:border-[#E9B95C] cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
               Sign Out
             </button>
           </div>
         ) : hasAccess ? (
-          <div className="space-y-3 rounded-xl bg-[#14091E] border border-emerald-400/35 p-5 text-center">
-            <p className="text-xs font-mono uppercase tracking-[0.14em] text-emerald-300">
-              Signed in · Opening Dashboard…
+          <div className="space-y-3 rounded-xl bg-[#0B0A09] border border-[#4CC38A]/35 p-5 text-center">
+            <p className="text-xs font-mono uppercase tracking-[0.14em] text-[#4CC38A]">
+              Verified {roleDisplayName(actualRole)} · Opening Dashboard…
             </p>
-            <p className="text-sm text-[#F6F1F8]">
+            <p className="text-sm text-[#FAF5EE]">
               Welcome, <strong>{user.displayName || user.email}</strong>
             </p>
-            <p className="text-[11px] text-[#B8A9C7]">
+            <p className="text-[11px] text-[#B8ADA0]">
               {user.email}
               {portalRole === 'staff' && staffRecord ? ` · ${staffRecord.permissions.length} permissions active` : ''}
             </p>
@@ -249,14 +252,14 @@ export function RoleLoginView({
               <button
                 type="button"
                 onClick={onProceed}
-                className="text-[#F3BF48] underline hover:text-[#F8D477] cursor-pointer"
+                className="text-[#E9B95C] underline hover:text-[#F4CB78] cursor-pointer"
               >
                 Open dashboard now
               </button>
               <button
                 type="button"
                 onClick={onSignOut}
-                className="inline-flex items-center gap-1.5 text-[#B8A9C7] hover:text-[#F6F1F8] cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-[#B8ADA0] hover:text-[#FAF5EE] cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                 Sign Out
@@ -264,49 +267,60 @@ export function RoleLoginView({
             </div>
           </div>
         ) : (
-          <div className="space-y-4 rounded-xl bg-[#14091E] border border-[#E00087]/45 p-5">
+          <div className="space-y-4 rounded-xl bg-[#0B0A09] border border-[#D93860]/50 p-5">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-5 h-5 text-[#F51D9E] shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertTriangle className="w-5 h-5 text-[#F26D7D] shrink-0 mt-0.5" aria-hidden="true" />
               <div className="space-y-1.5">
-                <p className="font-display text-lg font-bold text-[#F6F1F8]">
-                  {portalRole === 'admin' ? 'Admin' : 'Staff'} access not enabled
+                <p className="font-display text-lg font-medium text-[#FAF5EE]">
+                  Wrong Portal — Role Blocked
                 </p>
                 <p className="text-xs text-[#E3D9EC] leading-relaxed">
-                  <strong>{user.email}</strong> doesn’t have{' '}
-                  {portalRole === 'admin' ? 'administrator rights' : 'staff permissions'} yet.
+                  <strong>{user.email}</strong> ek{' '}
+                  <strong className="text-[#E9B95C]">{roleDisplayName(actualRole)}</strong> account
+                  hai. Yeh portal sirf{' '}
+                  <strong className="text-[#F26D7D]">{roleDisplayName(portalRole)}</strong> accounts
+                  ke liye hai.
                 </p>
-                <p className="text-[11px] text-[#B8A9C7] leading-relaxed">
-                  Ask {BRAND_NAME} ({FOUNDERS_NAMES}) at{' '}
-                  <a href={`mailto:${SUPPORT_EMAIL}`} className="text-[#F3BF48] underline">
-                    {SUPPORT_EMAIL}
-                  </a>
-                  .
+                <p className="text-[11px] text-[#B8ADA0] leading-relaxed">
+                  Strict security ke liye har Google account sirf apne hi role dashboard mein login
+                  kar sakta hai. Galat role chuna ho to neeche apna sahi dashboard kholein ya doosra
+                  Google account chunein.
+                  {portalRole !== 'customer' && actualRole === 'customer' && (
+                    <>
+                      {' '}
+                      Access chahiye to{' '}
+                      <a href={`mailto:${SUPPORT_EMAIL}`} className="text-[#E9B95C] underline">
+                        {SUPPORT_EMAIL}
+                      </a>{' '}
+                      ({FOUNDERS_NAMES}) se contact karein.
+                    </>
+                  )}
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
+                onClick={() => onSwitchPortal(actualRole)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#E9B95C] hover:bg-[#F4CB78] text-[#0B0A09] font-semibold px-3.5 py-2 text-xs cursor-pointer"
+              >
+                {actualDashboardLabel}
+              </button>
+              <button
+                type="button"
                 onClick={onRefreshAccess}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#F3BF48]/40 text-[#F3BF48] px-3 py-2 text-xs hover:bg-[#F3BF48]/10 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E9B95C]/40 text-[#E9B95C] px-3 py-2 text-xs hover:bg-[#E9B95C]/10 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 Refresh Access
               </button>
               <button
                 type="button"
-                onClick={() => onSwitchPortal('customer')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#F6F1F8]/20 text-[#E3D9EC] px-3 py-2 text-xs hover:border-[#F3BF48] cursor-pointer"
-              >
-                Open My Passes
-              </button>
-              <button
-                type="button"
                 onClick={onSignOut}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#F6F1F8]/20 text-[#E3D9EC] px-3 py-2 text-xs hover:border-[#F6F1F8]/40 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#FAF5EE]/22 text-[#FAF5EE] px-3 py-2 text-xs hover:border-[#FAF5EE]/45 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                Switch Account
+                Switch Google Account
               </button>
             </div>
           </div>
