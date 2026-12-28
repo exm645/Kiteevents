@@ -1330,8 +1330,22 @@ function JashnikaApp() {
 
       <SignInMenuModal
         open={signInMenuOpen}
+        signingIn={signingIn}
         onClose={() => setSignInMenuOpen(false)}
-        onSelect={(view) => handleNavigate(view)}
+        onSelect={(view) => {
+          if (signingIn) return;
+          setSignInMenuOpen(false);
+          pendingProtectedViewRef.current =
+            view === 'admin_login'
+              ? 'admin_dashboard'
+              : view === 'staff_login'
+                ? 'staff_dashboard'
+                : 'customer_dashboard';
+          // Update view for role-verified redirect & clean error/access-denied display,
+          // then immediately invoke Google Sign-In within the user's click gesture.
+          handleNavigate(view);
+          void handleSignIn();
+        }}
       />
 
       {activePass && (
