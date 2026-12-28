@@ -274,6 +274,7 @@ export function ProgramView({
                     title={spotlight.title}
                     subtitle={spotlight.subtitle}
                     priority
+                    hideFallbackText
                     className="w-full h-full min-h-[340px] sm:min-h-[430px] lg:min-h-[540px]"
                     imgClassName="jashnika-ken-burns group-hover:scale-[1.06] duration-700"
                   />

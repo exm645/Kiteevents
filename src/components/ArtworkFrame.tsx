@@ -9,6 +9,7 @@ interface ArtworkFrameProps {
   className?: string;
   imgClassName?: string;
   priority?: boolean;
+  hideFallbackText?: boolean;
 }
 
 export function ArtworkFrame({
@@ -18,6 +19,7 @@ export function ArtworkFrame({
   className = '',
   imgClassName = '',
   priority = false,
+  hideFallbackText = false,
 }: ArtworkFrameProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const asset = ARTWORK_MAP[artworkKey] ?? ARTWORK_MAP.poster;
@@ -26,27 +28,31 @@ export function ArtworkFrame({
   if (showFallback) {
     return (
       <div
+        role="img"
+        aria-label={`${title} — ${asset.label}`}
         className={`relative overflow-hidden bg-gradient-to-br from-[#1F1A15] via-[#141210] to-[#0B0A09] flex flex-col justify-end p-6 border border-[#FAF5EE]/10 ${className}`}
       >
         <div
           aria-hidden="true"
-          className="absolute inset-0 opacity-25"
+          className="absolute inset-0 opacity-30"
           style={{
             backgroundImage:
-              'radial-gradient(circle at 80% 20%, rgba(233,185,92,0.32), transparent 55%), linear-gradient(135deg, transparent 48%, rgba(250,245,238,0.05) 49%, transparent 50%)',
+              'radial-gradient(circle at 80% 20%, rgba(233,185,92,0.34), transparent 55%), linear-gradient(135deg, transparent 48%, rgba(250,245,238,0.05) 49%, transparent 50%)',
           }}
         />
-        <div className="relative z-10">
-          <p className="font-mono text-xs text-[#E9B95C] tracking-[0.18em] mb-2">
-            Jashnika Edition
-          </p>
-          <p className="font-display text-2xl md:text-3xl text-[#FAF5EE] leading-tight">
-            {title}
-          </p>
-          {subtitle && (
-            <p className="text-xs text-[#B8ADA0] mt-2 line-clamp-2">{subtitle}</p>
-          )}
-        </div>
+        {!hideFallbackText && (
+          <div className="relative z-10">
+            <p className="font-mono text-xs text-[#E9B95C] tracking-[0.18em] mb-2">
+              Jashnika Edition
+            </p>
+            <p className="font-display text-2xl md:text-3xl text-[#FAF5EE] leading-tight">
+              {title}
+            </p>
+            {subtitle && (
+              <p className="text-xs text-[#B8ADA0] mt-2 line-clamp-2">{subtitle}</p>
+            )}
+          </div>
+        )}
       </div>
     );
   }
