@@ -836,6 +836,7 @@ service cloud.firestore {
           )
           || (
             isAdmin()
+            && request.auth.uid != uid
             && incoming().diff(existing()).affectedKeys().hasOnly(['accountStatus', 'updatedAt'])
           )
         );
@@ -1054,16 +1055,17 @@ service cloud.firestore {
         && isValidBookingCreate(incoming(), bookingId);
       allow update: if isVerified()
         && isValidId(bookingId)
-        && isValidBookingCancelRefund(bookingId, existing(), incoming());
-      allow update: if isVerified()
-        && isValidId(bookingId)
-        && isValidBookingUpdate(bookingId, existing(), incoming());
+        && (
+          isValidBookingUpdate(bookingId, existing(), incoming())
+          || isValidBookingCancelRefund(bookingId, existing(), incoming())
+        );
       allow delete: if isAdmin()
         && isValidId(bookingId)
         && (
           existing().status == 'cancelled'
           || (
             existing().status == 'confirmed'
+            && existing().get('checkedInSlots', []).size() == 0
             && exists(eventPath(existing().eventId))
             && exists(tierPath(existing().eventId, existing().tierId))
             && existsAfter(eventPath(existing().eventId))
@@ -1130,7 +1132,7 @@ service cloud.firestore {
       allow create: if isValidId(queryId)
         && isValidQuery(incoming())
         && incoming().status == 'open'
-        && (!('submitterUid' in incoming()) || (isVerified() && incoming().submitterUid == request.auth.uid && incoming().email.lower() == request.auth.token.email.lower()))
+        && (!('submitterUid' in incoming()) || (isVerified() && isNotDeactivated() && incoming().submitterUid == request.auth.uid && incoming().email.lower() == request.auth.token.email.lower()))
         && (!('escalated' in incoming()) || incoming().escalated == false)
         && !('assignedToUid' in incoming())
         && !('assignedToName' in incoming())
@@ -1159,7 +1161,8 @@ service cloud.firestore {
             ])
           )
           || (
-            existing().get('submitterUid', '') == request.auth.uid
+            isNotDeactivated()
+            && existing().get('submitterUid', '') == request.auth.uid
             && existing().status in ['open', 'in_progress', 'awaiting_customer', 'resolved']
             && incoming().status == 'open'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
