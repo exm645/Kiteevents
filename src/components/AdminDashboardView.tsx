@@ -780,36 +780,63 @@ export function AdminDashboardView({
     );
   };
 
+  const pendingRefundsCount = bookings.filter(
+    (b) => b.status === 'cancelled' && b.refundStatus === 'requested'
+  ).length;
+  const activeStaffCount = staffList.filter((s) => s.active).length;
+  const openAccountRequestsCount = accountRequests.filter((r) => r.status === 'open').length;
+
+  const getTabBadge = (id: AdminTab): { value: number; highlight?: boolean } | null => {
+    switch (id) {
+      case 'events':
+        return { value: events.length };
+      case 'bookings':
+        return pendingRefundsCount > 0
+          ? { value: pendingRefundsCount, highlight: true }
+          : { value: bookings.length };
+      case 'customers':
+        return { value: users.length };
+      case 'staff':
+        return { value: activeStaffCount };
+      case 'queries':
+        return openQueriesCount > 0 ? { value: openQueriesCount, highlight: true } : null;
+      case 'faqs':
+        return { value: faqItems.length };
+      default:
+        return null;
+    }
+  };
+
   return (
     <section className="max-w-[1380px] mx-auto px-5 md:px-10 py-8 md:py-12 space-y-6">
-      {/* Unified Admin Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-[#F6F1F8]/10">
+      {/* Unified Atelier Admin Header */}
+      <div className="rounded-2xl border border-[#FAF5EE]/10 bg-[#141210] p-5 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <img
             src={logoSrc}
             alt="JASHNIKA EVENTS logo"
             width={52}
             height={52}
-            className="w-13 h-13 rounded-lg border border-[#F3BF48]/45 bg-[#14091E] object-cover shrink-0"
+            className="w-12 h-12 md:w-13 md:h-13 rounded-xl border border-[#E9B95C]/45 bg-[#0B0A09] object-cover shrink-0"
           />
-          <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48] flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              Unified Admin Dashboard (All Organiser Controls Included)
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.16em] text-[#E9B95C] flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              Admin Control Center
             </p>
-            <h1 className="font-display text-3xl md:text-4xl font-bold text-[#F6F1F8]">
-              JASHNIKA Control Center
+            <h1 className="font-display text-2xl sm:text-3xl font-medium text-[#FAF5EE] truncate">
+              JASHNIKA Management
             </h1>
-            <p className="text-xs text-[#B8A9C7]">
-              Signed in as <strong>{user.email}</strong> · Zero separate Organiser role
+            <p className="text-xs text-[#B8ADA0] truncate">
+              Signed in as <strong className="text-[#FAF5EE]">{user.email}</strong>
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setScannerOpen(true)}
-            className="inline-flex items-center gap-1.5 border border-[#F3BF48]/40 text-[#F3BF48] px-3.5 py-2 text-xs hover:bg-[#F3BF48]/10 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9B95C]/45 bg-[#1C1915] hover:bg-[#E9B95C]/12 text-[#E9B95C] px-4 py-2.5 text-xs font-medium transition-colors cursor-pointer"
           >
             <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
             QR Scanner
@@ -820,7 +847,7 @@ export function AdminDashboardView({
               void onRefresh();
               void loadAdminModules();
             }}
-            className="inline-flex items-center gap-1.5 border border-[#F6F1F8]/20 text-[#E3D9EC] px-3.5 py-2 text-xs hover:border-[#F3BF48] cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#FAF5EE]/18 bg-[#1C1915] hover:border-[#E9B95C]/50 text-[#FAF5EE] px-4 py-2.5 text-xs font-medium transition-colors cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             Refresh
@@ -828,7 +855,7 @@ export function AdminDashboardView({
           <button
             type="button"
             onClick={handleOpenCreateEvent}
-            className="inline-flex items-center gap-1.5 bg-[#E00087] hover:bg-[#F51D9E] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#D93860] hover:bg-[#EC4A72] text-white px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             New Event
@@ -836,54 +863,125 @@ export function AdminDashboardView({
         </div>
       </div>
 
-      {/* Tabs */}
-      <nav aria-label="Admin sections" className="flex flex-wrap gap-1.5 pb-2 border-b border-[#F6F1F8]/10">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setActiveTab(t.id)}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-[11px] font-semibold border transition-colors cursor-pointer ${
-              activeTab === t.id
-                ? 'bg-[#E00087] border-[#E00087] text-white'
-                : 'bg-[#281035] border-[#F6F1F8]/12 text-[#E3D9EC] hover:border-[#F3BF48]'
-            }`}
-          >
-            <t.icon className="w-3.5 h-3.5" aria-hidden="true" />
-            {t.label}
-          </button>
-        ))}
+      {/* Single-line Horizontal Scrollable Tabs with Live Count Badges */}
+      <nav
+        aria-label="Admin sections"
+        className="flex items-center gap-1.5 overflow-x-auto jashnika-hide-scrollbar pb-1 border-b border-[#FAF5EE]/10"
+      >
+        {TABS.map((t) => {
+          const badge = getTabBadge(t.id);
+          const isActive = activeTab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`inline-flex items-center gap-1.5 rounded-t-xl px-3.5 py-2.5 text-[11px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isActive
+                  ? 'border-[#E9B95C] text-[#FAF5EE] bg-[#1C1915]/80'
+                  : 'border-transparent text-[#B8ADA0] hover:text-[#FAF5EE]'
+              }`}
+            >
+              <t.icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#E9B95C]' : ''}`} aria-hidden="true" />
+              <span>{t.label}</span>
+              {badge && (
+                <span
+                  className={`font-mono text-[10px] rounded-full px-1.5 py-0.5 leading-none tabular-nums ${
+                    badge.highlight
+                      ? 'bg-[#D93860]/25 text-[#F7B2BC] border border-[#D93860]/45'
+                      : 'bg-[#0B0A09]/60 text-[#B8ADA0]'
+                  }`}
+                >
+                  {badge.value}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </nav>
 
-      {loading && <p className="font-mono text-xs text-[#B8A9C7]">Syncing live Firestore data…</p>}
+      {loading && <p className="font-mono text-xs text-[#B8ADA0]">Syncing live Firestore data…</p>}
 
       {/* TAB: OVERVIEW */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-            {[
-              { label: 'Total Events', value: events.length },
-              { label: 'Published Events', value: events.filter((e) => e.status === 'published').length },
-              { label: 'Total Bookings', value: bookings.length },
-              { label: 'Tickets Sold', value: events.reduce((s, e) => s + e.totalSold, 0) },
-              { label: 'Gross Revenue (incl. fee/GST)', value: formatINR(finance.grossTotal) },
-              { label: 'Total Refunded', value: formatINR(finance.totalRefunded) },
-              { label: 'Net Collected', value: formatINR(finance.netTotal) },
-              { label: 'Open Queries', value: openQueriesCount },
-              { label: 'Registered Customers', value: users.length },
-              { label: 'Active Staff', value: staffList.filter((s) => s.active).length },
-              { label: 'Published FAQs', value: faqItems.length },
-              { label: 'Open Account Requests', value: accountRequests.filter((r) => r.status === 'open').length },
-            ].map((m) => (
-              <div key={m.label} className="bg-[#281035]/80 border border-[#F6F1F8]/10 p-4 space-y-1">
-                <p className="text-[11px] text-[#B8A9C7]">{m.label}</p>
-                <p className="font-mono text-xl font-bold text-[#F6F1F8] tabular-nums">{m.value}</p>
-              </div>
+          {/* 1-Click Quick Actions */}
+          <div className="rounded-2xl border border-[#FAF5EE]/10 bg-[#141210] p-4 sm:p-5 space-y-3">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#E9B95C]">
+              Quick Actions
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <button
+                type="button"
+                onClick={handleOpenCreateEvent}
+                className="flex items-center gap-2 rounded-xl border border-[#D93860]/40 bg-[#D93860]/12 hover:bg-[#D93860]/22 text-[#FAF5EE] px-3.5 py-3 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4 text-[#F26D7D] shrink-0" aria-hidden="true" />
+                <span className="truncate">Create Event</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setScannerOpen(true)}
+                className="flex items-center gap-2 rounded-xl border border-[#E9B95C]/35 bg-[#E9B95C]/10 hover:bg-[#E9B95C]/18 text-[#FAF5EE] px-3.5 py-3 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <QrCode className="w-4 h-4 text-[#E9B95C] shrink-0" aria-hidden="true" />
+                <span className="truncate">Scan QR Pass</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('bookings')}
+                className="flex items-center gap-2 rounded-xl border border-[#FAF5EE]/14 bg-[#1C1915] hover:border-[#E9B95C]/45 text-[#FAF5EE] px-3.5 py-3 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <Ticket className="w-4 h-4 text-[#E9B95C] shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  Refunds ({pendingRefundsCount})
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('queries')}
+                className="flex items-center gap-2 rounded-xl border border-[#FAF5EE]/14 bg-[#1C1915] hover:border-[#E9B95C]/45 text-[#FAF5EE] px-3.5 py-3 text-xs font-semibold transition-colors cursor-pointer"
+              >
+                <MessageSquare className="w-4 h-4 text-[#E9B95C] shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  Queries ({openQueriesCount})
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Clickable KPIs — Tap any card to jump directly to its section */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {(
+              [
+                { label: 'Published Events', value: events.filter((e) => e.status === 'published').length, target: 'events' as AdminTab, tone: 'text-[#FAF5EE]' },
+                { label: 'Total Events', value: events.length, target: 'events' as AdminTab, tone: 'text-[#FAF5EE]' },
+                { label: 'Total Bookings', value: bookings.length, target: 'bookings' as AdminTab, tone: 'text-[#FAF5EE]' },
+                { label: 'Tickets Sold', value: events.reduce((s, e) => s + e.totalSold, 0), target: 'bookings' as AdminTab, tone: 'text-[#E9B95C]' },
+                { label: 'Gross Revenue (incl. fee/GST)', value: formatINR(finance.grossTotal), target: 'reports' as AdminTab, tone: 'text-[#FAF5EE]' },
+                { label: 'Total Refunded', value: formatINR(finance.totalRefunded), target: 'bookings' as AdminTab, tone: 'text-[#F26D7D]' },
+                { label: 'Net Collected', value: formatINR(finance.netTotal), target: 'reports' as AdminTab, tone: 'text-[#4CC38A]' },
+                { label: 'Pending Refunds', value: pendingRefundsCount, target: 'bookings' as AdminTab, tone: pendingRefundsCount > 0 ? 'text-[#F26D7D]' : 'text-[#FAF5EE]' },
+                { label: 'Open Queries', value: openQueriesCount, target: 'queries' as AdminTab, tone: openQueriesCount > 0 ? 'text-[#E9B95C]' : 'text-[#FAF5EE]' },
+                { label: 'Registered Customers', value: users.length, target: 'customers' as AdminTab, tone: 'text-[#FAF5EE]' },
+                { label: 'Active Staff', value: activeStaffCount, target: 'staff' as AdminTab, tone: 'text-[#FAF5EE]' },
+                { label: 'Open Account Requests', value: openAccountRequestsCount, target: 'customers' as AdminTab, tone: openAccountRequestsCount > 0 ? 'text-[#E9B95C]' : 'text-[#FAF5EE]' },
+              ]
+            ).map((m) => (
+              <button
+                key={m.label}
+                type="button"
+                onClick={() => setActiveTab(m.target)}
+                className="text-left rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 hover:border-[#E9B95C]/40 p-4 space-y-1 transition-colors cursor-pointer"
+              >
+                <p className="text-[11px] text-[#B8ADA0]">{m.label}</p>
+                <p className={`font-mono text-xl font-semibold tabular-nums ${m.tone}`}>{m.value}</p>
+              </button>
             ))}
           </div>
 
-          <div className="flex items-start gap-2.5 bg-[#14091E] border border-[#F3BF48]/30 p-4 text-xs text-[#E3D9EC] leading-relaxed">
-            <ShieldAlert className="w-4 h-4 text-[#F3BF48] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex items-start gap-2.5 rounded-2xl bg-[#141210] border border-[#E9B95C]/30 p-4 text-xs text-[#E3D9EC] leading-relaxed">
+            <ShieldAlert className="w-4 h-4 text-[#E9B95C] shrink-0 mt-0.5" aria-hidden="true" />
             <span>
               <strong>Preview &amp; Honesty Disclosure:</strong> Payment captures, gateway refunds,
               automated email/SMS dispatch, and brand-new Staff Auth email/password creation require
@@ -898,9 +996,9 @@ export function AdminDashboardView({
       {activeTab === 'events' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[#B8A9C7]">
-              Clicking <strong className="text-[#F3BF48]">Postpone</strong>,{' '}
-              <strong className="text-[#FF6B8B]">Cancel</strong>, or <strong>Archive</strong> opens a
+            <p className="text-xs text-[#B8ADA0]">
+              Clicking <strong className="text-[#E9B95C]">Postpone</strong>,{' '}
+              <strong className="text-[#F26D7D]">Cancel</strong>, or <strong>Archive</strong> opens a
               guided public note dialog visible on the event page and to pass holders.
             </p>
             {!programAlreadySeeded && (
@@ -908,7 +1006,7 @@ export function AdminDashboardView({
                 type="button"
                 disabled={seeding}
                 onClick={() => void onSeedSampleProgram()}
-                className="inline-flex items-center gap-1.5 border border-[#F3BF48]/40 text-[#F3BF48] px-3.5 py-2 text-xs cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E9B95C]/40 text-[#E9B95C] hover:bg-[#E9B95C]/10 px-4 py-2 text-xs font-medium cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 {seeding ? 'Seeding…' : 'Seed Curated 6 Events'}
@@ -917,26 +1015,26 @@ export function AdminDashboardView({
           </div>
           <div className="space-y-3">
             {events.map((ev) => (
-              <div key={ev.id} className="bg-[#281035]/80 border border-[#F6F1F8]/12 p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+              <div key={ev.id} className="rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 hover:border-[#E9B95C]/30 p-5 flex flex-col xl:flex-row xl:items-center justify-between gap-4 transition-colors">
                 <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
-                    <span className="border border-[#F3BF48]/40 px-2 py-0.5 text-[#F3BF48] uppercase">{ev.status}</span>
-                    {ev.featured && <span className="bg-[#E00087]/25 border border-[#E00087] px-2 py-0.5 text-white">FEATURED</span>}
-                    <span className="text-[#B8A9C7]">Sold {ev.totalSold}/{ev.totalCapacity}</span>
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                    <span className="rounded-full border border-[#E9B95C]/40 bg-[#E9B95C]/10 px-2.5 py-0.5 text-[#E9B95C] uppercase">{ev.status}</span>
+                    {ev.featured && <span className="rounded-full bg-[#D93860]/20 border border-[#D93860]/50 px-2.5 py-0.5 text-[#F7B2BC]">FEATURED</span>}
+                    <span className="text-[#B8ADA0]">Sold {ev.totalSold}/{ev.totalCapacity}</span>
                   </div>
-                  <p className="font-display text-xl font-bold text-[#F6F1F8]">{ev.title}</p>
-                  <p className="text-xs text-[#B8A9C7]">{formatEventDisplayDate(ev)} · {ev.venue}, {ev.city}</p>
-                  {ev.statusNote && <p className="text-[11px] text-[#F3BF48]">Status Note: {ev.statusNote}</p>}
+                  <p className="font-display text-xl font-medium text-[#FAF5EE]">{ev.title}</p>
+                  <p className="text-xs text-[#B8ADA0]">{formatEventDisplayDate(ev)} · {ev.venue}, {ev.city}</p>
+                  {ev.statusNote && <p className="text-[11px] text-[#E9B95C]">Status Note: {ev.statusNote}</p>}
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[11px]">
-                  <button type="button" onClick={() => void handleOpenEditEvent(ev)} className="border border-[#F6F1F8]/20 px-2.5 py-1.5 text-[#F6F1F8] hover:border-[#F3BF48] cursor-pointer">Edit</button>
-                  <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`ev-dup-${ev.id}`, () => onDuplicateEvent(ev), 'Could not duplicate event.')} className="border border-[#F6F1F8]/20 px-2.5 py-1.5 text-[#E3D9EC] disabled:opacity-50 cursor-pointer">Duplicate</button>
-                  {ev.status !== 'published' && <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'published')} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Publish</button>}
-                  {ev.status === 'published' && <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'draft')} className="border border-[#F6F1F8]/20 text-[#B8A9C7] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Unpublish</button>}
-                  <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'postponed')} className="border border-[#F3BF48]/40 text-[#F3BF48] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Postpone</button>
-                  <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'cancelled')} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Cancel</button>
-                  <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'archived')} className="border border-[#F6F1F8]/15 text-[#9582AA] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Archive</button>
-                  <button type="button" disabled={busyActionKey !== null} onClick={() => { if (window.confirm(`Delete event "${ev.title}"? Only unused events with 0 sold passes can be deleted.`)) void runGuardedAction(`ev-del-${ev.id}`, () => onDeleteEvent(ev), 'Could not delete event.'); }} className="inline-flex items-center gap-1 border border-[#FF6B8B]/30 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"><Trash2 className="w-3 h-3" aria-hidden="true" />Delete</button>
+                  <button type="button" onClick={() => void handleOpenEditEvent(ev)} className="rounded-lg border border-[#FAF5EE]/22 bg-[#1C1915] px-3 py-2 text-[#FAF5EE] font-medium hover:border-[#E9B95C] cursor-pointer">Edit</button>
+                  <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`ev-dup-${ev.id}`, () => onDuplicateEvent(ev), 'Could not duplicate event.')} className="rounded-lg border border-[#FAF5EE]/16 px-3 py-2 text-[#B8ADA0] hover:text-[#FAF5EE] disabled:opacity-50 cursor-pointer">Duplicate</button>
+                  {ev.status !== 'published' && <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'published')} className="rounded-lg border border-[#4CC38A]/45 bg-[#4CC38A]/10 text-[#4CC38A] px-3 py-2 font-medium disabled:opacity-50 cursor-pointer">Publish</button>}
+                  {ev.status === 'published' && <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'draft')} className="rounded-lg border border-[#FAF5EE]/18 text-[#B8ADA0] px-3 py-2 disabled:opacity-50 cursor-pointer">Unpublish</button>}
+                  <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'postponed')} className="rounded-lg border border-[#E9B95C]/40 text-[#E9B95C] px-3 py-2 disabled:opacity-50 cursor-pointer">Postpone</button>
+                  <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'cancelled')} className="rounded-lg border border-[#F26D7D]/40 text-[#F26D7D] px-3 py-2 disabled:opacity-50 cursor-pointer">Cancel</button>
+                  <button type="button" disabled={statusBusyId === ev.id} onClick={() => void handleEventStatusAction(ev, 'archived')} className="rounded-lg border border-[#FAF5EE]/14 text-[#8B7E70] px-3 py-2 disabled:opacity-50 cursor-pointer">Archive</button>
+                  <button type="button" disabled={busyActionKey !== null} onClick={() => { if (window.confirm(`Delete event "${ev.title}"? Only unused events with 0 sold passes can be deleted.`)) void runGuardedAction(`ev-del-${ev.id}`, () => onDeleteEvent(ev), 'Could not delete event.'); }} className="inline-flex items-center gap-1 rounded-lg border border-[#F26D7D]/30 text-[#F26D7D] px-3 py-2 disabled:opacity-50 cursor-pointer"><Trash2 className="w-3 h-3" aria-hidden="true" />Delete</button>
                 </div>
               </div>
             ))}

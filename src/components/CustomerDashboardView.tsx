@@ -75,15 +75,15 @@ interface CustomerDashboardViewProps {
 
 const HISTORY_FILTERS: { id: HistoryFilter; label: string }[] = [
   { id: 'upcoming', label: 'Upcoming' },
-  { id: 'purchased', label: 'Purchased Tickets' },
   { id: 'active', label: 'Active Passes' },
-  { id: 'completed', label: 'Completed Events' },
-  { id: 'past', label: 'Past Events' },
+  { id: 'completed', label: 'Completed' },
   { id: 'cancelled', label: 'Cancelled' },
   { id: 'refund_requests', label: 'Refund Requests' },
   { id: 'refund_history', label: 'Refund History' },
-  { id: 'payments', label: 'Payment History' },
-  { id: 'registrations', label: 'Registration History' },
+  { id: 'purchased', label: 'Purchased' },
+  { id: 'past', label: 'Past Events' },
+  { id: 'payments', label: 'Payments' },
+  { id: 'registrations', label: 'All Bookings' },
 ];
 
 export function CustomerDashboardView({
@@ -358,82 +358,129 @@ export function CustomerDashboardView({
     return { activeCount, completedCount, cancelledCount, openRefunds };
   }, [bookings]);
 
+  const filterCounts = useMemo<Record<HistoryFilter, number>>(() => {
+    const counts: Record<HistoryFilter, number> = {
+      upcoming: 0,
+      purchased: 0,
+      active: 0,
+      completed: 0,
+      past: 0,
+      cancelled: 0,
+      refund_requests: 0,
+      refund_history: 0,
+      payments: bookings.length,
+      registrations: bookings.length,
+    };
+    for (const b of bookings) {
+      const eventTime = new Date(b.eventStartAt).getTime();
+      const isPast = !Number.isNaN(eventTime) && eventTime < nowMs;
+      if (b.status === 'confirmed' && !isPast) counts.upcoming += 1;
+      if (b.status !== 'cancelled') counts.purchased += 1;
+      if (b.status === 'confirmed') counts.active += 1;
+      if (b.status === 'checked_in') counts.completed += 1;
+      if (isPast || b.status === 'checked_in') counts.past += 1;
+      if (b.status === 'cancelled') counts.cancelled += 1;
+      if (b.status === 'cancelled' && b.refundStatus === 'requested') counts.refund_requests += 1;
+      if (b.status === 'cancelled' && (b.refundStatus === 'requested' || b.refundStatus === 'refunded')) {
+        counts.refund_history += 1;
+      }
+    }
+    return counts;
+  }, [bookings, nowMs]);
+
   return (
-    <section className="max-w-[1280px] mx-auto px-5 md:px-10 py-10 md:py-14 space-y-8">
-      {/* Branded Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 pb-6 border-b border-[#F6F1F8]/10">
+    <section className="max-w-[1280px] mx-auto px-5 md:px-10 py-8 md:py-12 space-y-6">
+      {/* Branded Atelier Header */}
+      <div className="rounded-2xl border border-[#FAF5EE]/10 bg-[#141210] p-5 md:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="flex items-center gap-4">
           <img
             src={logoSrc}
             alt="JASHNIKA EVENTS logo"
             width={52}
             height={52}
-            className="w-13 h-13 rounded-lg border border-[#F3BF48]/40 bg-[#14091E] object-cover shrink-0"
+            className="w-12 h-12 md:w-13 md:h-13 rounded-xl border border-[#E9B95C]/40 bg-[#0B0A09] object-cover shrink-0"
           />
-          <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#F3BF48]">
-              Customer Dashboard
+          <div className="min-w-0">
+            <p className="font-mono text-[10px] sm:text-[11px] uppercase tracking-[0.16em] text-[#E9B95C]">
+              Customer Portal
             </p>
-            <h1 className="font-display text-3xl md:text-4xl font-bold text-[#F6F1F8]">
+            <h1 className="font-display text-2xl sm:text-3xl font-medium text-[#FAF5EE] truncate">
               Welcome, {displayName.split(' ')[0] || 'Guest'}
             </h1>
-            <p className="text-xs text-[#B8A9C7] mt-0.5">{user.email}</p>
+            <p className="text-xs text-[#B8ADA0] mt-0.5 truncate">{user.email}</p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2.5">
+        <div className="flex flex-wrap gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onRefreshBookings}
-            className="border border-[#F6F1F8]/20 px-4 py-2 text-xs text-[#E3D9EC] hover:border-[#F3BF48] cursor-pointer"
+            className="rounded-xl border border-[#FAF5EE]/18 bg-[#1C1915] hover:border-[#E9B95C]/60 px-4 py-2.5 text-xs font-medium text-[#FAF5EE] transition-colors cursor-pointer"
           >
             Refresh
           </button>
           <button
             type="button"
             onClick={onExploreEvents}
-            className="bg-[#E00087] hover:bg-[#F51D9E] text-white px-4 py-2 text-xs font-semibold cursor-pointer"
+            className="rounded-xl bg-[#D93860] hover:bg-[#EC4A72] text-white px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer"
           >
             Browse Events
           </button>
         </div>
       </div>
 
-      {/* Quick KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-        {[
-          { label: 'Active Passes', value: stats.activeCount, icon: Ticket },
-          { label: 'Completed Events', value: stats.completedCount, icon: CheckCircle2 },
-          { label: 'Cancelled Bookings', value: stats.cancelledCount, icon: AlertTriangle },
-          { label: 'Pending Refunds', value: stats.openRefunds, icon: CreditCard },
-        ].map((kpi) => (
-          <div key={kpi.label} className="bg-[#281035]/80 border border-[#F6F1F8]/10 p-4 space-y-1">
-            <p className="text-[11px] text-[#B8A9C7] flex items-center gap-1.5">
-              <kpi.icon className="w-3.5 h-3.5 text-[#F3BF48]" aria-hidden="true" />
-              {kpi.label}
-            </p>
-            <p className="font-mono text-2xl font-bold text-[#F6F1F8] tabular-nums">{kpi.value}</p>
-          </div>
-        ))}
+      {/* Clickable Quick KPIs — Jump straight to that view */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {(
+          [
+            { label: 'Active Passes', value: stats.activeCount, icon: Ticket, target: 'active' as HistoryFilter, accent: 'text-[#E9B95C]' },
+            { label: 'Completed', value: stats.completedCount, icon: CheckCircle2, target: 'completed' as HistoryFilter, accent: 'text-[#4CC38A]' },
+            { label: 'Cancelled', value: stats.cancelledCount, icon: AlertTriangle, target: 'cancelled' as HistoryFilter, accent: 'text-[#F26D7D]' },
+            { label: 'Pending Refunds', value: stats.openRefunds, icon: CreditCard, target: 'refund_requests' as HistoryFilter, accent: 'text-[#E9B95C]' },
+          ]
+        ).map((kpi) => {
+          const isSelected = tab === 'history' && filter === kpi.target;
+          return (
+            <button
+              key={kpi.label}
+              type="button"
+              onClick={() => {
+                setTab('history');
+                setFilter(kpi.target);
+              }}
+              className={`text-left rounded-2xl border p-4 space-y-1.5 transition-colors cursor-pointer ${
+                isSelected
+                  ? 'bg-[#1C1915] border-[#E9B95C]/60'
+                  : 'bg-[#141210] border-[#FAF5EE]/10 hover:border-[#E9B95C]/35'
+              }`}
+            >
+              <p className="text-[11px] text-[#B8ADA0] flex items-center gap-1.5">
+                <kpi.icon className={`w-3.5 h-3.5 shrink-0 ${kpi.accent}`} aria-hidden="true" />
+                <span className="truncate">{kpi.label}</span>
+              </p>
+              <p className="font-mono text-2xl font-semibold text-[#FAF5EE] tabular-nums">{kpi.value}</p>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Main Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[#F6F1F8]/10 pb-3">
+      {/* Main Tabs — Single-line scrollable on mobile */}
+      <div className="flex items-center gap-2 overflow-x-auto jashnika-hide-scrollbar pb-1 border-b border-[#FAF5EE]/10">
         {[
-          { id: 'history' as MainTab, label: 'Tickets, Payments & History', icon: Ticket },
-          { id: 'queries' as MainTab, label: 'Support Queries & Threads', icon: MessageSquare },
-          { id: 'profile' as MainTab, label: 'Profile & Account Rights', icon: UserIcon },
+          { id: 'history' as MainTab, label: 'My Passes & History', icon: Ticket },
+          { id: 'queries' as MainTab, label: 'Help & Queries', icon: MessageSquare },
+          { id: 'profile' as MainTab, label: 'Profile & Privacy', icon: UserIcon },
         ].map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-t-xl px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               tab === t.id
-                ? 'bg-[#E00087] border-[#E00087] text-white'
-                : 'bg-[#281035] border-[#F6F1F8]/15 text-[#E3D9EC] hover:border-[#F3BF48]'
+                ? 'border-[#E9B95C] text-[#FAF5EE] bg-[#1C1915]/70'
+                : 'border-transparent text-[#B8ADA0] hover:text-[#FAF5EE]'
             }`}
           >
-            <t.icon className="w-3.5 h-3.5" aria-hidden="true" />
+            <t.icon className={`w-3.5 h-3.5 ${tab === t.id ? 'text-[#E9B95C]' : ''}`} aria-hidden="true" />
             {t.label}
           </button>
         ))}
@@ -445,18 +492,18 @@ export function CustomerDashboardView({
           {highlightedBooking && (
             <div
               role="status"
-              className="bg-emerald-950/50 border border-emerald-400/50 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+              className="rounded-2xl bg-[#0D1E16] border border-[#4CC38A]/45 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
             >
               <div className="space-y-1">
-                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-emerald-300 flex items-center gap-1.5">
+                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#4CC38A] flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                   Booking Confirmed · New Pass Ready
                 </p>
-                <p className="text-sm text-[#F6F1F8]">
+                <p className="text-sm text-[#FAF5EE]">
                   <strong>{highlightedBooking.eventTitle}</strong> — {highlightedBooking.tierName} ×{' '}
                   {highlightedBooking.quantity} ({highlightedBooking.bookingCode})
                 </p>
-                <p className="text-[11px] text-[#B8A9C7]">
+                <p className="text-[11px] text-[#B8ADA0]">
                   {highlightedBooking.paymentStatus === 'verified'
                     ? 'Payment verified.'
                     : 'Preview Mode — No charge was made.'}{' '}
@@ -468,7 +515,7 @@ export function CustomerDashboardView({
                   type="button"
                   disabled={downloadingId === highlightedBooking.id}
                   onClick={() => void handleDownloadPdf(highlightedBooking)}
-                  className="inline-flex items-center gap-1.5 bg-[#F3BF48] hover:bg-[#F8D477] disabled:opacity-60 text-[#14091E] px-4 py-2 text-xs font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#E9B95C] hover:bg-[#F4CB78] disabled:opacity-60 text-[#0B0A09] px-4 py-2.5 text-xs font-semibold cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" aria-hidden="true" />
                   {downloadingId === highlightedBooking.id ? 'Generating PDF…' : 'Download PDF Pass'}
@@ -476,7 +523,7 @@ export function CustomerDashboardView({
                 <button
                   type="button"
                   onClick={() => onOpenPass(highlightedBooking)}
-                  className="border border-emerald-300/50 text-emerald-200 hover:bg-emerald-400/10 px-3.5 py-2 text-xs cursor-pointer"
+                  className="rounded-xl border border-[#4CC38A]/50 text-[#4CC38A] hover:bg-[#4CC38A]/10 px-4 py-2.5 text-xs font-medium cursor-pointer"
                 >
                   View QR
                 </button>
@@ -484,7 +531,7 @@ export function CustomerDashboardView({
                   <button
                     type="button"
                     onClick={onDismissHighlight}
-                    className="text-xs text-[#B8A9C7] hover:text-[#F6F1F8] px-2 cursor-pointer"
+                    className="text-xs text-[#B8ADA0] hover:text-[#FAF5EE] px-2 cursor-pointer"
                   >
                     Dismiss
                   </button>
@@ -493,33 +540,40 @@ export function CustomerDashboardView({
             </div>
           )}
 
-          <div className="flex flex-wrap gap-1.5">
-            {HISTORY_FILTERS.map((hf) => (
-              <button
-                key={hf.id}
-                type="button"
-                onClick={() => setFilter(hf.id)}
-                className={`px-3 py-1.5 text-[11px] border transition-colors cursor-pointer ${
-                  filter === hf.id
-                    ? 'border-[#F3BF48] bg-[#F3BF48]/15 text-[#F3BF48] font-semibold'
-                    : 'border-[#F6F1F8]/12 bg-[#14091E] text-[#B8A9C7] hover:text-[#F6F1F8]'
-                }`}
-              >
-                {hf.label}
-              </button>
-            ))}
+          {/* Clean scrollable filter chips with live counts */}
+          <div className="flex items-center gap-2 overflow-x-auto jashnika-hide-scrollbar pb-1">
+            {HISTORY_FILTERS.map((hf) => {
+              const count = filterCounts[hf.id];
+              return (
+                <button
+                  key={hf.id}
+                  type="button"
+                  onClick={() => setFilter(hf.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[11px] border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    filter === hf.id
+                      ? 'border-[#E9B95C] bg-[#E9B95C]/15 text-[#E9B95C] font-semibold'
+                      : 'border-[#FAF5EE]/12 bg-[#141210] text-[#B8ADA0] hover:text-[#FAF5EE] hover:border-[#FAF5EE]/25'
+                  }`}
+                >
+                  <span>{hf.label}</span>
+                  <span className={`font-mono text-[10px] tabular-nums ${filter === hf.id ? 'text-[#E9B95C]' : 'text-[#8B7E70]'}`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           {loading ? (
             <div className="space-y-3">
               {[0, 1].map((i) => (
-                <div key={i} className="h-28 bg-[#281035] animate-pulse border border-[#F6F1F8]/10" />
+                <div key={i} className="h-28 rounded-2xl bg-[#141210] animate-pulse border border-[#FAF5EE]/10" />
               ))}
             </div>
           ) : filteredBookings.length === 0 ? (
-            <div className="bg-[#281035]/60 border border-[#F6F1F8]/10 p-10 text-center space-y-3">
-              <p className="font-display text-xl text-[#F6F1F8]">No records in this view</p>
-              <p className="text-xs text-[#B8A9C7]">
+            <div className="rounded-2xl bg-[#141210] border border-[#FAF5EE]/10 p-10 text-center space-y-3">
+              <p className="font-display text-xl text-[#FAF5EE]">No records in this view</p>
+              <p className="text-xs text-[#B8ADA0]">
                 Bookings matching &ldquo;{HISTORY_FILTERS.find((h) => h.id === filter)?.label}&rdquo; will appear here.
               </p>
             </div>
@@ -531,33 +585,33 @@ export function CustomerDashboardView({
                 return (
                   <article
                     key={b.id}
-                    className={`bg-[#281035]/80 border p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-                      isNew ? 'border-emerald-400/60 ring-1 ring-emerald-400/30' : 'border-[#F6F1F8]/12'
+                    className={`rounded-2xl bg-[#141210] border p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors ${
+                      isNew ? 'border-[#4CC38A]/55 ring-1 ring-[#4CC38A]/25' : 'border-[#FAF5EE]/10 hover:border-[#E9B95C]/30'
                     }`}
                   >
                     <div className="space-y-1.5 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
                         {isNew && (
-                          <span className="bg-emerald-500/20 border border-emerald-400/60 px-2 py-0.5 text-emerald-300 font-semibold">
+                          <span className="rounded-full bg-[#4CC38A]/18 border border-[#4CC38A]/50 px-2.5 py-0.5 text-[#4CC38A] font-semibold">
                             NEW
                           </span>
                         )}
-                        <span className="border border-[#F3BF48]/40 px-2 py-0.5 text-[#F3BF48]">
+                        <span className="rounded-full border border-[#E9B95C]/40 bg-[#E9B95C]/10 px-2.5 py-0.5 text-[#E9B95C]">
                           {b.bookingCode}
                         </span>
-                        <span className="border border-[#F6F1F8]/15 px-2 py-0.5 text-[#E3D9EC] uppercase">
+                        <span className="rounded-full border border-[#FAF5EE]/15 px-2.5 py-0.5 text-[#FAF5EE] uppercase">
                           {b.status}
                         </span>
                         {b.quantity > 1 && normalizeCheckedInSlots(b).length > 0 && b.status === 'confirmed' && (
-                          <span className="border border-emerald-400/50 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                          <span className="rounded-full border border-[#4CC38A]/45 bg-[#4CC38A]/12 px-2.5 py-0.5 text-[#4CC38A]">
                             {normalizeCheckedInSlots(b).length}/{b.quantity} Entered
                           </span>
                         )}
-                        <span className="border border-[#8E24DB]/40 px-2 py-0.5 text-[#E3D9EC]">
+                        <span className="rounded-full border border-[#FAF5EE]/12 px-2.5 py-0.5 text-[#B8ADA0]">
                           {b.paymentStatus === 'verified' ? 'Paid' : 'Preview — No Charge'}
                         </span>
                         {b.status === 'cancelled' && (
-                          <span className="text-[#FF6B8B]">{formatRefundLabel(b)}</span>
+                          <span className="text-[#F26D7D]">{formatRefundLabel(b)}</span>
                         )}
                       </div>
                       <h2 className="font-display text-2xl font-bold text-[#F6F1F8] truncate">
@@ -623,7 +677,7 @@ export function CustomerDashboardView({
                         type="button"
                         disabled={downloadingId === b.id}
                         onClick={() => void handleDownloadPdf(b)}
-                        className="inline-flex items-center gap-1.5 bg-[#F3BF48] hover:bg-[#F8D477] disabled:opacity-60 text-[#14091E] px-3.5 py-2 text-xs font-semibold cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#E9B95C] hover:bg-[#F4CB78] disabled:opacity-60 text-[#0B0A09] px-4 py-2.5 text-xs font-semibold transition-colors cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5" aria-hidden="true" />
                         {downloadingId === b.id ? 'Generating…' : 'Download PDF'}
@@ -631,7 +685,7 @@ export function CustomerDashboardView({
                       <button
                         type="button"
                         onClick={() => onOpenPass(b)}
-                        className="border border-[#F3BF48]/45 text-[#F3BF48] hover:bg-[#F3BF48]/10 px-3.5 py-2 text-xs font-medium cursor-pointer"
+                        className="rounded-xl border border-[#E9B95C]/45 text-[#E9B95C] hover:bg-[#E9B95C]/10 px-4 py-2.5 text-xs font-medium transition-colors cursor-pointer"
                       >
                         View QR Pass
                       </button>
@@ -642,7 +696,7 @@ export function CustomerDashboardView({
                               type="button"
                               disabled={cancellingId === b.id}
                               onClick={() => void handleConfirmedCancel(b)}
-                              className="bg-[#FF6B8B] text-[#14091E] px-3 py-2 text-xs font-semibold disabled:opacity-60 cursor-pointer"
+                              className="rounded-xl bg-[#F26D7D] text-[#0B0A09] px-3.5 py-2.5 text-xs font-semibold disabled:opacity-60 cursor-pointer"
                             >
                               {cancellingId === b.id ? 'Cancelling…' : 'Confirm Cancel'}
                             </button>
