@@ -12,6 +12,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { ArtworkFrame } from './ArtworkFrame';
+import { resolveEventCoverUrl } from '../lib/artwork';
 import { Reveal } from './Reveal';
 import { QuerySection } from './QuerySection';
 import { FaqSection } from './FaqSection';
@@ -327,6 +328,7 @@ export function ProgramView({
                 >
                   <ArtworkFrame
                     artworkKey={spotlight.artworkKey}
+                    srcOverride={resolveEventCoverUrl(spotlight)}
                     title={spotlight.title}
                     subtitle={spotlight.subtitle}
                     priority

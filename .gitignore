@@ -18,3 +18,5 @@ credentials.json
 backups/
 *-export*.json
 *-backup*.json
+.wrangler/
+.dev.vars*

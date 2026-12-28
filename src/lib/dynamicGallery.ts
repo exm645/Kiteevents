@@ -1,4 +1,4 @@
-import { getEventGallery, HOME_SHOWCASE_GALLERY, type GallerySlide } from './artwork';
+import { buildEventGallerySlides, HOME_SHOWCASE_GALLERY, type GallerySlide } from './artwork';
 import { pickSpotlightEvent } from './eventSelectors';
 import type { EventRecord } from '../types';
 
@@ -15,7 +15,7 @@ export function buildDynamicMomentsGallery(events: EventRecord[], maxSlides = 12
     ? [spotlight, ...events.filter((e) => e.id !== spotlight.id)]
     : [...events];
 
-  const buckets = ordered.map((ev) => getEventGallery(ev.artworkKey, ev.category));
+  const buckets = ordered.map((ev) => buildEventGallerySlides(ev));
   const seenUrls = new Set<string>();
   const result: GallerySlide[] = [];
   let round = 0;

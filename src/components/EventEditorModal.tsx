@@ -1,5 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Calendar, FileText, HelpCircle, Plus, Sparkles, Ticket, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  FileText,
+  HelpCircle,
+  ImagePlus,
+  Link2,
+  Loader2,
+  Plus,
+  Sparkles,
+  Star,
+  Ticket,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import { ARTWORK_MAP, ARTWORK_OPTIONS } from '../lib/artwork';
 import { BLUEPRINT_LIMITS, DEFAULT_CITY, toISTDatetimeLocalValue, validateEventDraft } from '../lib/domain';
 import {
@@ -11,23 +27,36 @@ import {
   type EventTemplate,
 } from '../lib/eventMeta';
 import { parseFriendlyError } from '../lib/firestoreError';
+import {
+  EVENT_PHOTO_CAPTION_MAX,
+  EVENT_PHOTO_MAX_COUNT,
+  checkR2Health,
+  deleteEventPhotoFromR2,
+  isValidEventPhotoUrl,
+  normalizeEventPhotos,
+  resolveMediaUrl,
+  uploadEventPhotoToR2,
+  validateRawImageFile,
+} from '../lib/r2Media';
 import { sanitizeExternalUrl } from '../lib/security';
 import type {
   ArtworkKey,
   EventCategory,
   EventDraftInput,
+  EventPhoto,
   EventRecord,
   EventStatus,
   TicketTier,
 } from '../types';
 
-type EditorTab = 'basics' | 'venue' | 'details' | 'tiers' | 'policies';
+type EditorTab = 'basics' | 'photos' | 'venue' | 'details' | 'tiers' | 'policies';
 
 interface EventEditorModalProps {
   existingEvent?: EventRecord | null;
   existingTiers?: TicketTier[];
   defaultOrganizerName: string;
   isStaff?: boolean;
+  getIdToken?: () => Promise<string>;
   onClose: () => void;
   onSave: (draft: EventDraftInput, existingEventId?: string, existingTiers?: TicketTier[]) => Promise<void>;
 }
@@ -45,6 +74,7 @@ export function EventEditorModal({
   existingTiers,
   defaultOrganizerName,
   isStaff = true,
+  getIdToken,
   onClose,
   onSave,
 }: EventEditorModalProps) {
@@ -57,6 +87,27 @@ export function EventEditorModal({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>(existingEvent ? '' : 'custom');
   const [plainNotes, setPlainNotes] = useState<string>(initialParsed.notes);
   const [extended, setExtended] = useState<EventExtendedDetails>(initialParsed.details);
+  const [photos, setPhotos] = useState<EventPhoto[]>(() =>
+    normalizeEventPhotos(
+      existingEvent?.galleryImages && existingEvent.galleryImages.length > 0
+        ? existingEvent.galleryImages
+        : existingEvent?.coverImageUrl
+          ? [{ url: existingEvent.coverImageUrl }]
+          : []
+    )
+  );
+  const [photoUrlInput, setPhotoUrlInput] = useState('');
+  const [photoError, setPhotoError] = useState('');
+  const [uploadingPhotos, setUploadingPhotos] = useState(false);
+  const [uploadStatusText, setUploadStatusText] = useState('');
+  const [dragOver, setDragOver] = useState(false);
+  const [r2Health, setR2Health] = useState<{ checked: boolean; available: boolean; reason?: string }>({
+    checked: false,
+    available: false,
+  });
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const sessionUploadedKeysRef = useRef<Set<string>>(new Set());
+  const removedExistingKeysRef = useRef<Set<string>>(new Set());
 
   const [draft, setDraft] = useState<EventDraftInput>(() => {
     if (existingEvent) {
@@ -136,21 +187,178 @@ export function EventEditorModal({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !saving) onClose();
+      if (e.key === 'Escape' && !saving && !uploadingPhotos) {
+        void handleCancel();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKey);
     };
-  }, [onClose, saving]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onClose, saving, uploadingPhotos]);
+
+  useEffect(() => {
+    let active = true;
+    void checkR2Health().then((status) => {
+      if (active) setR2Health({ checked: true, ...status });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const serializedProgramNotes = useMemo(
     () => serializeEventProgramNotes(plainNotes, extended, BLUEPRINT_LIMITS.PROGRAM_NOTES_MAX),
     [plainNotes, extended]
   );
 
-  const previewImageUrl = ARTWORK_MAP[draft.artworkKey]?.url ?? null;
+  const previewImageUrl = photos[0]?.url
+    ? resolveMediaUrl(photos[0].url)
+    : (ARTWORK_MAP[draft.artworkKey]?.url ?? null);
+
+  const handleCancel = async () => {
+    if (saving || uploadingPhotos) return;
+    // Best-effort cleanup of newly uploaded R2 photos if the user discards changes
+    const orphanKeys = Array.from(sessionUploadedKeysRef.current);
+    if (orphanKeys.length > 0 && getIdToken) {
+      void getIdToken()
+        .then((token) => Promise.allSettled(orphanKeys.map((key) => deleteEventPhotoFromR2({ key, idToken: token }))))
+        .catch(() => undefined);
+    }
+    onClose();
+  };
+
+  const handleUploadFiles = async (fileList: FileList | File[]) => {
+    if (uploadingPhotos) return;
+    setPhotoError('');
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    const remainingSlots = EVENT_PHOTO_MAX_COUNT - photos.length;
+    if (remainingSlots <= 0) {
+      setPhotoError(`Maximum ${EVENT_PHOTO_MAX_COUNT} photos allowed per event. Remove one first to upload another.`);
+      return;
+    }
+
+    if (!getIdToken) {
+      setPhotoError('Sign in with a verified Admin or Staff account to upload photos to Cloudflare R2.');
+      return;
+    }
+
+    const batch = files.slice(0, remainingSlots);
+    const skippedCount = files.length - batch.length;
+    for (const f of batch) {
+      const err = validateRawImageFile(f);
+      if (err) {
+        setPhotoError(`${f.name}: ${err}`);
+        return;
+      }
+    }
+
+    setUploadingPhotos(true);
+    const uploaded: EventPhoto[] = [];
+    const failedMessages: string[] = [];
+
+    try {
+      const token = await getIdToken();
+      const eventKey = existingEvent?.id || draft.title || 'event';
+
+      for (let i = 0; i < batch.length; i += 1) {
+        const file = batch[i];
+        setUploadStatusText(`Compressing & uploading ${i + 1}/${batch.length}: ${file.name}…`);
+        try {
+          const item = await uploadEventPhotoToR2({ file, idToken: token, eventKey });
+          if (item.key) sessionUploadedKeysRef.current.add(item.key);
+          uploaded.push(item);
+        } catch (err) {
+          failedMessages.push(`${file.name}: ${parseFriendlyError(err, 'Upload failed.')}`);
+        }
+      }
+
+      if (uploaded.length > 0) {
+        setPhotos((prev) => normalizeEventPhotos([...prev, ...uploaded]));
+        setErrors((prev) => ({ ...prev, photos: '' }));
+      }
+      if (failedMessages.length > 0) {
+        setPhotoError(failedMessages.join(' · '));
+      } else if (skippedCount > 0) {
+        setPhotoError(`Uploaded ${uploaded.length} photo${uploaded.length === 1 ? '' : 's'}. Skipped ${skippedCount} extra file${skippedCount === 1 ? '' : 's'} (max ${EVENT_PHOTO_MAX_COUNT} per event).`);
+      }
+    } catch (err) {
+      setPhotoError(parseFriendlyError(err, 'Unable to upload photos right now.'));
+    } finally {
+      setUploadingPhotos(false);
+      setUploadStatusText('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleAddPhotoUrl = () => {
+    setPhotoError('');
+    if (photos.length >= EVENT_PHOTO_MAX_COUNT) {
+      setPhotoError(`Maximum ${EVENT_PHOTO_MAX_COUNT} photos allowed per event.`);
+      return;
+    }
+    const raw = photoUrlInput.trim();
+    if (!raw || !isValidEventPhotoUrl(raw)) {
+      setPhotoError('Enter a valid https:// image URL (no spaces or embedded credentials).');
+      return;
+    }
+    if (photos.some((p) => p.url === raw)) {
+      setPhotoError('This photo URL is already added.');
+      return;
+    }
+    setPhotos((prev) => normalizeEventPhotos([...prev, { url: raw }]));
+    setPhotoUrlInput('');
+    setErrors((prev) => ({ ...prev, photos: '' }));
+  };
+
+  const handleRemovePhoto = (index: number) => {
+    const target = photos[index];
+    if (!target) return;
+    setPhotos((prev) => prev.filter((_, idx) => idx !== index));
+    if (target.key) {
+      if (sessionUploadedKeysRef.current.has(target.key)) {
+        sessionUploadedKeysRef.current.delete(target.key);
+        if (getIdToken) {
+          void getIdToken()
+            .then((token) => deleteEventPhotoFromR2({ key: target.key!, idToken: token }))
+            .catch(() => undefined);
+        }
+      } else {
+        removedExistingKeysRef.current.add(target.key);
+      }
+    }
+  };
+
+  const handleSetCoverPhoto = (index: number) => {
+    if (index <= 0 || index >= photos.length) return;
+    setPhotos((prev) => {
+      const next = [...prev];
+      const [picked] = next.splice(index, 1);
+      next.unshift(picked);
+      return next;
+    });
+  };
+
+  const handleMovePhoto = (index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= photos.length) return;
+    setPhotos((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      next.splice(targetIndex, 0, item);
+      return next;
+    });
+  };
+
+  const handleUpdatePhotoCaption = (index: number, caption: string) => {
+    setPhotos((prev) =>
+      prev.map((p, idx) => (idx === index ? { ...p, caption: caption.slice(0, EVENT_PHOTO_CAPTION_MAX) } : p))
+    );
+  };
 
   const applyTemplate = (tpl: EventTemplate) => {
     const prevTpl = EVENT_TEMPLATES.find((t) => t.id === selectedTemplateId);
@@ -256,7 +464,7 @@ export function EventEditorModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || uploadingPhotos) return;
     setSaveError('');
 
     const trimmedMapUrl = extended.mapUrl.trim();
@@ -266,8 +474,11 @@ export function EventEditorModal({
       return;
     }
 
+    const normalizedPhotos = normalizeEventPhotos(photos);
     const finalDraft: EventDraftInput = {
       ...draft,
+      coverImageUrl: normalizedPhotos[0]?.url || '',
+      galleryImages: normalizedPhotos,
       programNotes: serializedProgramNotes,
     };
 
@@ -275,6 +486,7 @@ export function EventEditorModal({
     setErrors(validation);
     if (Object.keys(validation).length > 0) {
       if (validation.title || validation.subtitle || validation.organizerName) setTab('basics');
+      else if (validation.photos) setTab('photos');
       else if (validation.city || validation.venue || validation.startAt || validation.doorsAt || validation.durationLabel) setTab('venue');
       else if (validation.summary || validation.dressCode || validation.highlights || validation.programNotes) setTab('details');
       else if (Object.keys(validation).some((k) => k.startsWith('tier') || k === 'tiers')) setTab('tiers');
@@ -284,6 +496,14 @@ export function EventEditorModal({
     setSaving(true);
     try {
       await onSave(finalDraft, existingEvent?.id, existingTiers);
+      sessionUploadedKeysRef.current.clear();
+      const removedKeys = Array.from(removedExistingKeysRef.current);
+      removedExistingKeysRef.current.clear();
+      if (removedKeys.length > 0 && getIdToken) {
+        void getIdToken()
+          .then((token) => Promise.allSettled(removedKeys.map((key) => deleteEventPhotoFromR2({ key, idToken: token }))))
+          .catch(() => undefined);
+      }
       onClose();
     } catch (err) {
       setSaveError(parseFriendlyError(err, 'Unable to save event.'));
@@ -295,6 +515,7 @@ export function EventEditorModal({
   const tabHasError = (id: EditorTab): boolean => {
     const keys = Object.keys(errors);
     if (id === 'basics') return keys.some((k) => ['title', 'subtitle', 'organizerName'].includes(k));
+    if (id === 'photos') return keys.includes('photos');
     if (id === 'venue') return keys.some((k) => ['city', 'venue', 'startAt', 'doorsAt', 'durationLabel', 'mapUrl'].includes(k));
     if (id === 'details') return keys.some((k) => ['summary', 'dressCode', 'highlights', 'programNotes'].includes(k));
     if (id === 'tiers') return keys.some((k) => k === 'tiers' || k.startsWith('tier_'));
@@ -303,10 +524,11 @@ export function EventEditorModal({
 
   const tabs: { id: EditorTab; label: string; icon: typeof Sparkles }[] = [
     { id: 'basics', label: '1. Basics & Template', icon: Sparkles },
-    { id: 'venue', label: '2. Schedule & Venue', icon: Calendar },
-    { id: 'details', label: '3. Experience & Info', icon: FileText },
-    { id: 'tiers', label: '4. Passes & Pricing', icon: Ticket },
-    { id: 'policies', label: '5. Refund & FAQs', icon: HelpCircle },
+    { id: 'photos', label: `2. Photos (${photos.length}/${EVENT_PHOTO_MAX_COUNT})`, icon: ImagePlus },
+    { id: 'venue', label: '3. Schedule & Venue', icon: Calendar },
+    { id: 'details', label: '4. Experience & Info', icon: FileText },
+    { id: 'tiers', label: '5. Passes & Pricing', icon: Ticket },
+    { id: 'policies', label: '6. Refund & FAQs', icon: HelpCircle },
   ];
 
   const notesRemaining = BLUEPRINT_LIMITS.PROGRAM_NOTES_MAX - serializedProgramNotes.length;
@@ -331,9 +553,10 @@ export function EventEditorModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => void handleCancel()}
+            disabled={saving || uploadingPhotos}
             aria-label="Close event editor"
-            className="p-1.5 text-[#B8ADA0] hover:text-[#FAF5EE] cursor-pointer"
+            className="p-1.5 text-[#B8ADA0] hover:text-[#FAF5EE] disabled:opacity-40 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -520,11 +743,16 @@ export function EventEditorModal({
                     </select>
                   </div>
                   {previewImageUrl && (
-                    <img
-                      src={previewImageUrl}
-                      alt="Selected theme preview"
-                      className="w-full h-20 object-cover border border-[#FAF5EE]/15"
-                    />
+                    <div className="relative">
+                      <img
+                        src={previewImageUrl}
+                        alt={photos[0] ? 'Uploaded cover photo preview' : 'Selected theme preview'}
+                        className="w-full h-20 object-cover border border-[#FAF5EE]/15"
+                      />
+                      <span className="absolute bottom-1 left-1 bg-black/75 text-[9px] font-mono text-[#E9B95C] px-1.5 py-0.5">
+                        {photos[0] ? 'Custom Cover' : 'Theme Fallback'}
+                      </span>
+                    </div>
                   )}
                 </div>
 
@@ -545,7 +773,236 @@ export function EventEditorModal({
             </div>
           )}
 
-          {/* TAB 2: SCHEDULE & VENUE */}
+          {/* TAB 2: EVENT PHOTOS (CLOUDFLARE R2) */}
+          {tab === 'photos' && (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-xl text-[#FAF5EE]">Event Photos (Cloudflare R2)</h3>
+                  <p className="text-xs text-[#8B7E70]">
+                    Upload up to {EVENT_PHOTO_MAX_COUNT} photos. Images are auto-compressed to WebP (EXIF stripped) before uploading to R2. Photo #1 becomes the cover.
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono border ${
+                    !r2Health.checked
+                      ? 'border-[#FAF5EE]/15 text-[#B8ADA0]'
+                      : r2Health.available
+                        ? 'border-emerald-400/40 bg-emerald-500/10 text-emerald-300'
+                        : 'border-[#E9B95C]/40 bg-[#E9B95C]/10 text-[#E9B95C]'
+                  }`}
+                >
+                  {!r2Health.checked
+                    ? 'Checking R2…'
+                    : r2Health.available
+                      ? 'Cloudflare R2 Connected'
+                      : 'R2 Binding Pending'}
+                </span>
+              </div>
+
+              {r2Health.checked && !r2Health.available && r2Health.reason && (
+                <div className="text-xs text-[#E9B95C] bg-[#E9B95C]/10 border border-[#E9B95C]/30 px-3.5 py-2.5 leading-relaxed">
+                  {r2Health.reason}
+                </div>
+              )}
+
+              {/* Upload Dropzone */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (!uploadingPhotos) setDragOver(true);
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOver(false);
+                  if (!uploadingPhotos && e.dataTransfer.files.length > 0) {
+                    void handleUploadFiles(e.dataTransfer.files);
+                  }
+                }}
+                className={`border-2 border-dashed p-6 text-center transition-colors ${
+                  dragOver
+                    ? 'border-[#E9B95C] bg-[#E9B95C]/10'
+                    : 'border-[#FAF5EE]/20 bg-[#0B0A09]/60'
+                }`}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  multiple
+                  disabled={uploadingPhotos || photos.length >= EVENT_PHOTO_MAX_COUNT}
+                  onChange={(e) => {
+                    if (e.target.files) void handleUploadFiles(e.target.files);
+                  }}
+                  className="hidden"
+                  id="ev-photo-upload-input"
+                />
+                <div className="flex flex-col items-center gap-2.5">
+                  {uploadingPhotos ? (
+                    <Loader2 className="w-7 h-7 text-[#E9B95C] animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Upload className="w-7 h-7 text-[#E9B95C]" aria-hidden="true" />
+                  )}
+                  <p className="text-sm text-[#FAF5EE] font-medium">
+                    {uploadingPhotos
+                      ? uploadStatusText || 'Uploading to Cloudflare R2…'
+                      : 'Drag & drop event photos here, or pick from device'}
+                  </p>
+                  <p className="text-[11px] text-[#8B7E70]">
+                    PNG, JPG, WebP, or GIF · Max 8 MB each · Auto-resized to 1440px WebP · {photos.length}/{EVENT_PHOTO_MAX_COUNT} used
+                  </p>
+                  <button
+                    type="button"
+                    disabled={uploadingPhotos || photos.length >= EVENT_PHOTO_MAX_COUNT}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="mt-1 inline-flex items-center gap-1.5 bg-[#E9B95C] text-[#0B0A09] px-4 py-2 text-xs font-semibold hover:bg-[#F4CB78] disabled:opacity-50 cursor-pointer"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                    Choose Photos to Upload
+                  </button>
+                </div>
+              </div>
+
+              {/* Optional Direct HTTPS URL fallback */}
+              <div className="space-y-1.5">
+                <label htmlFor="ev-photo-url" className="block text-xs text-[#B8ADA0]">
+                  Or paste a direct HTTPS image URL (optional)
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="relative flex-1">
+                    <Link2 className="w-3.5 h-3.5 text-[#8B7E70] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                    <input
+                      id="ev-photo-url"
+                      type="url"
+                      value={photoUrlInput}
+                      onChange={(e) => setPhotoUrlInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddPhotoUrl();
+                        }
+                      }}
+                      placeholder="https://your-r2-domain.com/event-photo.webp"
+                      className="w-full bg-[#0B0A09] border border-[#FAF5EE]/15 pl-9 pr-3.5 py-2 text-xs text-[#FAF5EE] focus:border-[#E9B95C]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={uploadingPhotos || photos.length >= EVENT_PHOTO_MAX_COUNT}
+                    onClick={handleAddPhotoUrl}
+                    className="border border-[#E9B95C]/60 text-[#E9B95C] px-4 py-2 text-xs font-medium hover:bg-[#E9B95C] hover:text-[#0B0A09] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    + Add URL
+                  </button>
+                </div>
+              </div>
+
+              {(photoError || errors.photos) && (
+                <p role="alert" className="text-xs text-[#F26D7D] bg-[#F26D7D]/10 border border-[#F26D7D]/30 px-3.5 py-2.5">
+                  {photoError || errors.photos}
+                </p>
+              )}
+
+              {/* Uploaded Gallery Grid */}
+              {photos.length === 0 ? (
+                <div className="border border-[#FAF5EE]/10 bg-[#0B0A09]/50 p-5 text-xs text-[#8B7E70] flex flex-wrap items-center justify-between gap-3">
+                  <span>
+                    No custom photos added yet. The selected theme gallery ({ARTWORK_MAP[draft.artworkKey]?.label}) will be used as fallback.
+                  </span>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {photos.map((photo, idx) => {
+                    const isCover = idx === 0;
+                    const displayUrl = resolveMediaUrl(photo.url);
+                    return (
+                      <div
+                        key={`${photo.url}-${idx}`}
+                        className={`border bg-[#0B0A09]/80 overflow-hidden ${
+                          isCover ? 'border-[#E9B95C]/70' : 'border-[#FAF5EE]/12'
+                        }`}
+                      >
+                        <div className="relative aspect-[16/10] bg-[#1C1915]">
+                          <img
+                            src={displayUrl}
+                            alt={photo.caption || `Event photo ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute top-2 left-2 flex items-center gap-1.5">
+                            {isCover ? (
+                              <span className="inline-flex items-center gap-1 bg-[#E9B95C] text-[#0B0A09] px-2 py-0.5 text-[10px] font-semibold">
+                                <Star className="w-3 h-3" aria-hidden="true" />
+                                Cover Photo
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleSetCoverPhoto(idx)}
+                                className="inline-flex items-center gap-1 bg-black/75 border border-[#FAF5EE]/25 text-[#FAF5EE] hover:border-[#E9B95C] hover:text-[#E9B95C] px-2 py-0.5 text-[10px] cursor-pointer"
+                              >
+                                <Star className="w-3 h-3" aria-hidden="true" />
+                                Set Cover
+                              </button>
+                            )}
+                            {photo.key && (
+                              <span className="bg-black/75 border border-emerald-400/40 text-emerald-300 px-1.5 py-0.5 text-[9px] font-mono">
+                                R2
+                              </span>
+                            )}
+                          </div>
+                          <div className="absolute top-2 right-2 flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => handleMovePhoto(idx, -1)}
+                              aria-label={`Move photo ${idx + 1} earlier`}
+                              className="p-1 bg-black/75 border border-[#FAF5EE]/20 text-[#FAF5EE] disabled:opacity-35 hover:border-[#E9B95C] cursor-pointer"
+                            >
+                              <ArrowLeft className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === photos.length - 1}
+                              onClick={() => handleMovePhoto(idx, 1)}
+                              aria-label={`Move photo ${idx + 1} later`}
+                              className="p-1 bg-black/75 border border-[#FAF5EE]/20 text-[#FAF5EE] disabled:opacity-35 hover:border-[#E9B95C] cursor-pointer"
+                            >
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePhoto(idx)}
+                              aria-label={`Remove photo ${idx + 1}`}
+                              className="p-1 bg-black/75 border border-[#F26D7D]/40 text-[#F26D7D] hover:bg-[#F26D7D] hover:text-white cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="p-2.5">
+                          <label htmlFor={`ev-photo-cap-${idx}`} className="sr-only">
+                            Caption for photo {idx + 1}
+                          </label>
+                          <input
+                            id={`ev-photo-cap-${idx}`}
+                            type="text"
+                            value={photo.caption || ''}
+                            maxLength={EVENT_PHOTO_CAPTION_MAX}
+                            onChange={(e) => handleUpdatePhotoCaption(idx, e.target.value)}
+                            placeholder="Optional caption (e.g. Main Stage, Decor, Crowd)"
+                            className="w-full bg-[#141210] border border-[#FAF5EE]/12 px-2.5 py-1.5 text-[11px] text-[#FAF5EE] focus:border-[#E9B95C]"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: SCHEDULE & VENUE */}
           {tab === 'venue' && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -1110,17 +1567,24 @@ export function EventEditorModal({
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                onClick={onClose}
-                className="border border-[#FAF5EE]/20 px-5 py-2.5 text-xs font-medium text-[#FAF5EE] hover:border-[#FAF5EE]/40 cursor-pointer"
+                disabled={saving || uploadingPhotos}
+                onClick={() => void handleCancel()}
+                className="border border-[#FAF5EE]/20 px-5 py-2.5 text-xs font-medium text-[#FAF5EE] hover:border-[#FAF5EE]/40 disabled:opacity-50 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || uploadingPhotos}
                 className="bg-[#E9B95C] text-[#0B0A09] px-6 py-2.5 text-xs font-semibold hover:bg-[#F4CB78] disabled:opacity-60 transition-colors cursor-pointer"
               >
-                {saving ? 'Saving…' : existingEvent ? 'Save Changes' : 'Publish Event'}
+                {uploadingPhotos
+                  ? 'Uploading Photos…'
+                  : saving
+                    ? 'Saving…'
+                    : existingEvent
+                      ? 'Save Changes'
+                      : 'Publish Event'}
               </button>
             </div>
           </div>

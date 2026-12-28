@@ -63,6 +63,7 @@ import {
   updateEventStatus,
 } from './lib/firestoreService';
 import { parseFriendlyError } from './lib/firestoreError';
+import { deleteEventPhotoFromR2 } from './lib/r2Media';
 import type {
   AccountRole,
   BookingRecord,
@@ -886,6 +887,12 @@ function JashnikaApp() {
         ),
       ]);
       await deleteUnusedEvent(event.id, tiers, relatedBookings);
+      const r2Keys = (event.galleryImages ?? []).map((p) => p.key).filter((k): k is string => Boolean(k));
+      if (r2Keys.length > 0) {
+        void user.getIdToken().then((token) =>
+          Promise.allSettled(r2Keys.map((key) => deleteEventPhotoFromR2({ key, idToken: token })))
+        ).catch(() => undefined);
+      }
       if (selectedEventId === event.id) setSelectedEventId(null);
       notify(`Deleted "${event.title}".`, 'info');
       await Promise.all([loadCatalog(true), loadAdminData(true)]);

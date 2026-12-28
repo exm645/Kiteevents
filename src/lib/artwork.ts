@@ -48,6 +48,7 @@ import eventClassicalSitar from '../assets/images/event_classical_sitar_17983069
 import eventOperaSoprano from '../assets/images/event_opera_soprano_1798306931761.webp';
 import venueGrandAtrium from '../assets/images/venue_grand_atrium_1798306931698.webp';
 
+import { resolveMediaUrl } from './r2Media';
 import type { ArtworkKey, EventCategory } from '../types';
 
 export interface GallerySlide {
@@ -389,6 +390,68 @@ export function getEventGallery(artworkKey: ArtworkKey, category: EventCategory)
     return [SINGLE_LEGACY_SLIDES[artworkKey as keyof typeof SINGLE_LEGACY_SLIDES]];
   }
   return CATEGORY_GROUP_MAP[category] ?? KITE_FESTIVAL_GALLERY;
+}
+
+/**
+ * Resolves an event's active cover photo URL (uploaded R2/HTTPS photo first,
+ * otherwise `null` so ArtworkFrame renders the curated preset artwork).
+ */
+export function resolveEventCoverUrl(event: {
+  coverImageUrl?: string;
+  galleryImages?: Array<{ url: string; caption?: string }>;
+}): string | null {
+  const raw =
+    (typeof event.coverImageUrl === 'string' && event.coverImageUrl.trim()) ||
+    event.galleryImages?.[0]?.url?.trim() ||
+    '';
+  if (!raw) return null;
+  const resolved = resolveMediaUrl(raw);
+  return resolved || null;
+}
+
+/**
+ * Builds the event detail carousel slides: uploaded R2 / HTTPS photos appear first,
+ * falling back to the curated theme gallery when no custom photos are attached.
+ */
+export function buildEventGallerySlides(event: {
+  title: string;
+  artworkKey: ArtworkKey;
+  category: EventCategory;
+  coverImageUrl?: string;
+  galleryImages?: Array<{ url: string; key?: string; caption?: string }>;
+}): GallerySlide[] {
+  const uploaded: GallerySlide[] = [];
+  const seen = new Set<string>();
+
+  if (Array.isArray(event.galleryImages)) {
+    event.galleryImages.forEach((photo, idx) => {
+      const resolved = typeof photo?.url === 'string' ? resolveMediaUrl(photo.url) : '';
+      if (!resolved || seen.has(resolved)) return;
+      seen.add(resolved);
+      uploaded.push({
+        key: photo.key || `uploaded-${idx}`,
+        url: resolved,
+        title: photo.caption?.trim() || `${event.title} · Photo ${idx + 1}`,
+        caption: photo.caption?.trim() || `Event gallery photo ${idx + 1}`,
+      });
+    });
+  }
+
+  const cover = resolveEventCoverUrl(event);
+  if (cover && !seen.has(cover)) {
+    uploaded.unshift({
+      key: 'uploaded-cover',
+      url: cover,
+      title: event.title,
+      caption: 'Featured event photo',
+    });
+  }
+
+  if (uploaded.length > 0) {
+    return uploaded;
+  }
+
+  return getEventGallery(event.artworkKey, event.category);
 }
 
 // Curated Home showcase strip featuring highlights across all 6 Jashnika Jaipur events

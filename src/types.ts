@@ -170,6 +170,12 @@ export interface AccountRequestRecord {
   updatedAt?: unknown;
 }
 
+export interface EventPhoto {
+  url: string;
+  key?: string;
+  caption?: string;
+}
+
 export interface EventRecord {
   id: string;
   organizerId: string;
@@ -186,6 +192,8 @@ export interface EventRecord {
   status: EventStatus;
   statusNote?: string;
   artworkKey: ArtworkKey;
+  coverImageUrl?: string;
+  galleryImages?: EventPhoto[];
   featured: boolean;
   summary: string;
   programNotes: string;
@@ -326,6 +334,8 @@ export interface EventDraftInput {
   durationLabel: string;
   status: EventStatus;
   artworkKey: ArtworkKey;
+  coverImageUrl?: string;
+  galleryImages?: EventPhoto[];
   featured: boolean;
   summary: string;
   programNotes: string;

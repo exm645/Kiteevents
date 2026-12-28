@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { ArtworkFrame } from '../ArtworkFrame';
+import { resolveEventCoverUrl } from '../../lib/artwork';
 import { AtelierButton } from './AtelierButton';
 import { StatusBadge } from './StatusBadge';
 import {
@@ -81,6 +82,7 @@ export function EventCard({
         >
           <ArtworkFrame
             artworkKey={event.artworkKey}
+            srcOverride={resolveEventCoverUrl(event)}
             title={event.title}
             subtitle={event.subtitle}
             className="aspect-[16/10] lg:h-full w-full"
@@ -161,6 +163,7 @@ export function EventCard({
       >
         <ArtworkFrame
           artworkKey={event.artworkKey}
+          srcOverride={resolveEventCoverUrl(event)}
           title={event.title}
           subtitle={event.subtitle}
           className="aspect-[4/3] w-full"

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { EventGalleryCarousel } from './EventGalleryCarousel';
-import { getEventGallery } from '../lib/artwork';
+import { buildEventGallerySlides } from '../lib/artwork';
 
 const JaipurVenueMap = lazy(() =>
   import('./JaipurVenueMap').then((mod) => ({ default: mod.JaipurVenueMap }))
@@ -325,7 +325,7 @@ export function EventDetailView({
 
           <EventGalleryCarousel
             key={event.id}
-            slides={getEventGallery(event.artworkKey, event.category)}
+            slides={buildEventGallerySlides(event)}
             eventTitle={event.title}
             aspectClassName="aspect-[16/10]"
           />

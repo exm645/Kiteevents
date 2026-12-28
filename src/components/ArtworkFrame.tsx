@@ -4,6 +4,7 @@ import type { ArtworkKey } from '../types';
 
 interface ArtworkFrameProps {
   artworkKey: ArtworkKey;
+  srcOverride?: string | null;
   title: string;
   subtitle?: string;
   className?: string;
@@ -14,6 +15,7 @@ interface ArtworkFrameProps {
 
 export function ArtworkFrame({
   artworkKey,
+  srcOverride,
   title,
   subtitle,
   className = '',
@@ -21,9 +23,11 @@ export function ArtworkFrame({
   priority = false,
   hideFallbackText = false,
 }: ArtworkFrameProps) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [failedUrls, setFailedUrls] = useState<string[]>([]);
   const asset = ARTWORK_MAP[artworkKey] ?? ARTWORK_MAP.poster;
-  const showFallback = !asset.url || failedUrl === asset.url;
+  const preferredUrl = srcOverride && !failedUrls.includes(srcOverride) ? srcOverride : null;
+  const activeUrl = preferredUrl ?? (asset.url && !failedUrls.includes(asset.url) ? asset.url : null);
+  const showFallback = !activeUrl;
 
   if (showFallback) {
     return (
@@ -60,13 +64,13 @@ export function ArtworkFrame({
   return (
     <div className={`relative overflow-hidden bg-[#141210] ${className}`}>
       <img
-        src={asset.url!}
-        alt={`${title} — ${asset.label}`}
+        src={activeUrl}
+        alt={`${title} — ${preferredUrl ? 'Event photo' : asset.label}`}
         referrerPolicy="no-referrer"
         loading={priority ? 'eager' : 'lazy'}
         decoding={priority ? 'sync' : 'async'}
         fetchPriority={priority ? 'high' : 'auto'}
-        onError={() => setFailedUrl(asset.url)}
+        onError={() => setFailedUrls((prev) => (prev.includes(activeUrl) ? prev : [...prev, activeUrl]))}
         className={`w-full h-full object-cover transition-transform duration-500 ease-out ${imgClassName}`}
       />
     </div>

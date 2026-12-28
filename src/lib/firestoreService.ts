@@ -31,6 +31,7 @@ import {
   slugifyId,
 } from './domain';
 import { handleFirestoreError, OperationType } from './firestoreError';
+import { isValidEventPhotoUrl, normalizeEventPhotos } from './r2Media';
 import { CURATED_PROGRAM } from './seedData';
 import type {
   AccountRequestRecord,
@@ -1095,6 +1096,12 @@ export async function saveEventWithTiers(params: {
   }
 
   const highlights = parseHighlights(draft.highlightsText);
+  const normalizedGallery = normalizeEventPhotos(draft.galleryImages);
+  const rawCover = (draft.coverImageUrl || '').trim();
+  const coverImageUrl =
+    normalizedGallery[0]?.url ||
+    (rawCover && isValidEventPhotoUrl(rawCover) ? rawCover.slice(0, 500) : '');
+
   const baseCommonFields = {
     organizerName: draft.organizerName.trim().slice(0, 120),
     title: draft.title.trim().slice(0, 120),
@@ -1108,6 +1115,8 @@ export async function saveEventWithTiers(params: {
     durationLabel: draft.durationLabel.trim().slice(0, 40),
     status: draft.status,
     artworkKey: draft.artworkKey,
+    coverImageUrl,
+    galleryImages: normalizedGallery,
     featured: draft.featured,
     summary: draft.summary.trim().slice(0, 1200),
     programNotes: draft.programNotes.trim().slice(0, 2400),
@@ -1330,6 +1339,8 @@ export async function duplicateEvent(
       durationLabel: event.durationLabel,
       status: 'draft',
       artworkKey: event.artworkKey,
+      coverImageUrl: event.coverImageUrl || '',
+      galleryImages: (event.galleryImages ?? []).map((p) => (p.caption ? { url: p.url, caption: p.caption } : { url: p.url })),
       featured: false,
       summary: event.summary,
       programNotes: event.programNotes,

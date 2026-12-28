@@ -135,6 +135,59 @@ test('regression guards: no CEO label, no PWA install button, no AI Studio attri
   assert.equal(adminSrc.includes('Grant QR Scan'), false);
   assert.equal(adminSrc.includes('Revoke QR Scan'), false);
   assert.equal(adminSrc.includes('handleToggleQrScanPermission'), false);
+
+  const workerSrc = fs.readFileSync('worker/index.ts', 'utf8');
+  assert.ok(workerSrc.includes('EVENT_PHOTOS'));
+  assert.ok(workerSrc.includes('verifyFirebaseIdToken'));
+  assert.ok(workerSrc.includes('detectImageFormat'));
+  assert.ok(rules.includes('function isValidGalleryImages(items)'));
+  assert.ok(rules.includes("'coverImageUrl', 'galleryImages'"));
+});
+
+test('r2Media: validates URLs, R2 object keys, raw image files, and normalizes gallery items', async () => {
+  const {
+    isValidEventPhotoUrl,
+    normalizeEventPhotos,
+    sanitizeEventPhotoKey,
+    slugifyEventMediaPrefix,
+    validateRawImageFile,
+    EVENT_PHOTO_MAX_COUNT,
+  } = await import('./r2Media');
+
+  assert.equal(isValidEventPhotoUrl('https://jashnika.workers.dev/api/media/files/events/kite/12345678-abcd.webp'), true);
+  assert.equal(isValidEventPhotoUrl('/api/media/files/events/kite-2027/12345678-abcd.webp'), true);
+  assert.equal(isValidEventPhotoUrl('javascript:alert(1)'), false);
+  assert.equal(isValidEventPhotoUrl('data:image/png;base64,AAAA'), false);
+  assert.equal(isValidEventPhotoUrl('http://insecure.example/a.jpg'), false);
+  assert.equal(isValidEventPhotoUrl('https://user:pass@evil.example/a.jpg'), false);
+  assert.equal(isValidEventPhotoUrl('/api/media/files/events/../secret/12345678.webp'), false);
+
+  assert.equal(sanitizeEventPhotoKey('events/kite-2027/12345678-abcd.webp'), 'events/kite-2027/12345678-abcd.webp');
+  assert.equal(sanitizeEventPhotoKey('events/../hack/12345678.webp'), '');
+  assert.equal(sanitizeEventPhotoKey('events/kite/evil.svg'), '');
+
+  assert.equal(slugifyEventMediaPrefix('Royal Wedding 2027!'), 'royal-wedding-2027');
+
+  assert.equal(validateRawImageFile({ type: 'image/webp', size: 1024, name: 'ok.webp' }), null);
+  assert.equal(validateRawImageFile({ type: 'image/jpeg', size: 2048, name: 'ok.jpg' }), null);
+  assert.ok(validateRawImageFile({ type: 'image/svg+xml', size: 1024, name: 'bad.svg' }));
+  assert.ok(validateRawImageFile({ type: 'image/png', size: 9 * 1024 * 1024, name: 'huge.png' }));
+  assert.ok(validateRawImageFile({ type: 'image/png', size: 0, name: 'empty.png' }));
+
+  const many = Array.from({ length: 12 }, (_, i) => ({
+    url: `https://example.com/photo-${i}.webp`,
+    key: i === 0 ? 'events/kite/12345678-abcd.webp' : 'bad-key.svg',
+    caption: `  Photo ${i}  `,
+  }));
+  const normalized = normalizeEventPhotos([
+    ...many,
+    { url: 'javascript:alert(1)', caption: 'blocked' },
+    { url: 'https://example.com/photo-0.webp', caption: 'duplicate' },
+  ]);
+  assert.equal(normalized.length, EVENT_PHOTO_MAX_COUNT);
+  assert.equal(normalized[0].key, 'events/kite/12345678-abcd.webp');
+  assert.equal(normalized[1].key, undefined);
+  assert.equal(normalized[0].caption, 'Photo 0');
 });
 
 test('regression guards: strict single-role isolation and no silent staff permission failures', () => {

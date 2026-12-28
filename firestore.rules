@@ -205,6 +205,60 @@ service cloud.firestore {
         && isValidHighlightAt(items, 7);
     }
 
+    function isValidEventImageUrl(url) {
+      return url is string && (
+        url == ''
+        || (
+          url.size() <= 500
+          && (
+            url.matches('^https://[^\\s@/?#\\x00-\\x1f\\x7f]+\\.[^\\s@/?#\\x00-\\x1f\\x7f]+(/[^\\s\\x00-\\x1f\\x7f]*)?$')
+            || url.matches('^/api/media/files/events/[a-zA-Z0-9_-]{1,80}/[a-zA-Z0-9_-]{8,64}\\.(webp|jpg|png|gif)$')
+          )
+        )
+      );
+    }
+
+    function isPhotoUrlBoundToKey(url, key) {
+      let suffix = '/api/media/files/' + key;
+      return url.size() >= suffix.size()
+        && url[url.size() - suffix.size() : url.size()] == suffix;
+    }
+
+    function isValidEventPhotoAt(items, idx) {
+      return items.size() <= idx
+        || (
+          items[idx] is map
+          && items[idx].keys().hasAll(['url'])
+          && items[idx].keys().hasOnly(['url', 'key', 'caption'])
+          && items[idx].url is string
+          && items[idx].url != ''
+          && isValidEventImageUrl(items[idx].url)
+          && (
+            !('key' in items[idx])
+            || (
+              items[idx].key is string
+              && items[idx].key.size() <= 160
+              && items[idx].key.matches('^events/[a-zA-Z0-9_-]{1,80}/[a-zA-Z0-9_-]{8,64}\\.(webp|jpg|png|gif)$')
+              && isPhotoUrlBoundToKey(items[idx].url, items[idx].key)
+            )
+          )
+          && (!('caption' in items[idx]) || (items[idx].caption is string && items[idx].caption.size() <= 120))
+        );
+    }
+
+    function isValidGalleryImages(items) {
+      return items is list
+        && items.size() <= 8
+        && isValidEventPhotoAt(items, 0)
+        && isValidEventPhotoAt(items, 1)
+        && isValidEventPhotoAt(items, 2)
+        && isValidEventPhotoAt(items, 3)
+        && isValidEventPhotoAt(items, 4)
+        && isValidEventPhotoAt(items, 5)
+        && isValidEventPhotoAt(items, 6)
+        && isValidEventPhotoAt(items, 7);
+    }
+
     function isValidEvent(data) {
       return data.keys().hasAll([
           'organizerId', 'organizerName', 'title', 'subtitle', 'category',
@@ -216,9 +270,9 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'organizerId', 'organizerName', 'title', 'subtitle', 'category',
           'city', 'venue', 'dressCode', 'startAt', 'doorsAt', 'durationLabel',
-          'status', 'statusNote', 'artworkKey', 'featured', 'summary', 'programNotes',
-          'highlights', 'minPrice', 'totalCapacity', 'totalSold',
-          'lastBookingId', 'createdAt', 'updatedAt'
+          'status', 'statusNote', 'artworkKey', 'coverImageUrl', 'galleryImages',
+          'featured', 'summary', 'programNotes', 'highlights', 'minPrice',
+          'totalCapacity', 'totalSold', 'lastBookingId', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.organizerId)
         && isNonBlankString(data.organizerName, 1, 120)
@@ -234,6 +288,8 @@ service cloud.firestore {
         && data.status is string && data.status in ['draft', 'published', 'postponed', 'cancelled', 'archived']
         && (!('statusNote' in data) || (data.statusNote is string && data.statusNote.size() <= 300))
         && data.artworkKey is string && data.artworkKey in ['symphony', 'candlelight', 'gala', 'sitar', 'opera', 'atrium', 'poster', 'kite', 'kite_terrace', 'kite_artisan', 'wedding', 'royal_mandap', 'luxury_banquet', 'birthday', 'vip_birthday', 'farewell', 'rooftop_stage', 'friends', 'sangeet']
+        && (!('coverImageUrl' in data) || isValidEventImageUrl(data.coverImageUrl))
+        && (!('galleryImages' in data) || isValidGalleryImages(data.galleryImages))
         && data.featured is bool
         && isNonBlankString(data.summary, 10, 1200)
         && data.programNotes is string && data.programNotes.size() <= 2400
@@ -336,6 +392,7 @@ service cloud.firestore {
         && data.get('cancelledBy', '') in ['', 'attendee', 'organizer', 'admin']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
+        && (!('refundedAt' in data) || data.refundedAt == null || data.refundedAt is timestamp)
         && (data.checkedInAt == null || data.checkedInAt is timestamp)
         && (!('checkedInSlots' in data) || isValidCheckedInSlots(data.checkedInSlots, data.quantity));
     }
@@ -902,8 +959,8 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'organizerName', 'title', 'subtitle', 'category', 'city', 'venue',
               'dressCode', 'startAt', 'doorsAt', 'durationLabel', 'status', 'statusNote',
-              'artworkKey', 'featured', 'summary', 'programNotes', 'highlights',
-              'minPrice', 'totalCapacity', 'updatedAt'
+              'artworkKey', 'coverImageUrl', 'galleryImages', 'featured', 'summary',
+              'programNotes', 'highlights', 'minPrice', 'totalCapacity', 'updatedAt'
             ])
             && (isAdmin() || !('featured' in incoming().diff(existing()).affectedKeys()))
             && isValidEvent(incoming())

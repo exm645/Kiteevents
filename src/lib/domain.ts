@@ -25,6 +25,9 @@ export const BLUEPRINT_LIMITS = {
   PROGRAM_NOTES_MAX: 2400,
   HIGHLIGHT_MAX: 140,
   HIGHLIGHTS_COUNT_MAX: 8,
+  EVENT_PHOTOS_MAX: 8,
+  EVENT_PHOTO_URL_MAX: 500,
+  EVENT_PHOTO_CAPTION_MAX: 120,
   TIER_NAME_MIN: 2,
   TIER_NAME_MAX: 60,
   TIER_DESC_MAX: 240,
@@ -574,6 +577,38 @@ export function validateEventDraft(draft: EventDraftInput): Record<string, strin
     errors.highlights = `Provide at most ${BLUEPRINT_LIMITS.HIGHLIGHTS_COUNT_MAX} highlights.`;
   } else if (highlightLines.some((line) => line.length > BLUEPRINT_LIMITS.HIGHLIGHT_MAX)) {
     errors.highlights = `Each highlight must be ${BLUEPRINT_LIMITS.HIGHLIGHT_MAX} characters or fewer.`;
+  }
+
+  if (draft.coverImageUrl && draft.coverImageUrl.trim()) {
+    const cover = draft.coverImageUrl.trim();
+    const validCover =
+      cover.length <= BLUEPRINT_LIMITS.EVENT_PHOTO_URL_MAX &&
+      (cover.startsWith('https://') || cover.startsWith('/api/media/files/events/'));
+    if (!validCover) {
+      errors.photos = 'Cover photo must be a valid https:// URL or Cloudflare R2 upload path.';
+    }
+  }
+  if (Array.isArray(draft.galleryImages)) {
+    if (draft.galleryImages.length > BLUEPRINT_LIMITS.EVENT_PHOTOS_MAX) {
+      errors.photos = `You can attach at most ${BLUEPRINT_LIMITS.EVENT_PHOTOS_MAX} photos per event.`;
+    } else {
+      for (let i = 0; i < draft.galleryImages.length; i += 1) {
+        const photo = draft.galleryImages[i];
+        const url = (photo?.url || '').trim();
+        const validUrl =
+          url.length > 0 &&
+          url.length <= BLUEPRINT_LIMITS.EVENT_PHOTO_URL_MAX &&
+          (url.startsWith('https://') || url.startsWith('/api/media/files/events/'));
+        if (!validUrl) {
+          errors.photos = `Photo ${i + 1} has an invalid URL.`;
+          break;
+        }
+        if ((photo?.caption || '').trim().length > BLUEPRINT_LIMITS.EVENT_PHOTO_CAPTION_MAX) {
+          errors.photos = `Photo ${i + 1} caption cannot exceed ${BLUEPRINT_LIMITS.EVENT_PHOTO_CAPTION_MAX} characters.`;
+          break;
+        }
+      }
+    }
   }
 
   const activeTiers = draft.tiers;

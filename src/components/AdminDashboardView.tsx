@@ -1781,6 +1781,7 @@ export function AdminDashboardView({
           existingEvent={editingEvent}
           existingTiers={editingTiers}
           defaultOrganizerName={FOUNDERS_NAMES}
+          getIdToken={() => user.getIdToken()}
           onClose={() => setEditorOpen(false)}
           onSave={async (draft) => {
             await onSaveEvent(draft, editingEvent?.id, editingTiers);
