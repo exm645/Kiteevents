@@ -16,11 +16,10 @@ export default defineConfig(() => {
       ? `/${rawBase.replace(/^\/+|\/+$/g, '')}/`
       : '/';
 
-  // Match manifest start_url, scope, and SW navigateFallback to the active base
+  // Match manifest start_url and scope to the active base
   // ('/' for Cloudflare Workers/Pages clean URLs, or '/<repo>/' for GitHub Pages subpath).
   const manifestStartUrl = base;
   const manifestScope = base;
-  const navigateFallback = base === './' ? 'index.html' : `${base}index.html`;
 
   return {
     base,
@@ -29,6 +28,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        injectRegister: null,
         includeAssets: [
           'jashnika-logo.png',
           'logo-mark-192.png',
@@ -75,18 +75,49 @@ export default defineConfig(() => {
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          navigationPreload: true,
+          maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
+          // Keep precache featherlight (brand icons come from includeAssets only) — do NOT precache
+          // index.html or heavy lazy chunks so updates activate instantly with zero stale HTML.
+          globPatterns: [],
           globIgnores: ['**/node_modules/**/*', 'src/assets/**/*'],
-          navigateFallback,
-          navigateFallbackDenylist: [
-            /^\/api/,
-            /\/sw\.js$/,
-            /\/robots\.txt$/,
-            /\/sitemap\.xml$/,
-            /\/manifest\.webmanifest$/,
-          ],
+          navigateFallback: null,
           runtimeCaching: [
+            {
+              // Always fetch fresh HTML shell first (tiny ~1.7 KB gzipped); fall back to cache after 2s / offline.
+              urlPattern: ({ request }) => request.mode === 'navigate',
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'jashnika-html-shell',
+                networkTimeoutSeconds: 2,
+                fetchOptions: { cache: 'no-store' },
+                expiration: {
+                  maxEntries: 8,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              // Content-hashed Vite JS/CSS chunks never mutate in place — serve instantly from cache.
+              urlPattern: ({ url, request }) =>
+                url.origin === self.location.origin &&
+                url.pathname.includes('/assets/') &&
+                (request.destination === 'script' || request.destination === 'style'),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'jashnika-immutable-assets',
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
@@ -132,9 +163,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
-          navigateFallback: 'index.html',
+          enabled: false,
         },
       }),
     ],
