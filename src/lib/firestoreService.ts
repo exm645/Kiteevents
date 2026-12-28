@@ -25,6 +25,7 @@ import {
   generateQueryRefCode,
   isEventEnded,
   isEventTba,
+  normalizeCheckedInSlots,
   parseHighlights,
   parseISTDatetimeLocalToIso,
   slugifyId,
@@ -291,16 +292,16 @@ export async function fetchAllBookingsForAdmin(): Promise<BookingRecord[]> {
 
 export async function fetchBookingsForEvent(
   eventId: string,
-  organizerId: string
+  organizerId?: string | null
 ): Promise<BookingRecord[]> {
   const path = 'bookings';
   try {
-    const q = query(
-      collection(db, path),
-      where('organizerId', '==', organizerId),
+    const constraints = [
+      ...(organizerId ? [where('organizerId', '==', organizerId)] : []),
       where('eventId', '==', eventId),
-      limit(500)
-    );
+      limit(500),
+    ];
+    const q = query(collection(db, path), ...constraints);
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ ...(d.data() as Omit<BookingRecord, 'id'>), id: d.id }));
   } catch (error) {
@@ -533,6 +534,9 @@ export async function cancelBookingTransaction(
       if (currentBooking.status !== 'confirmed') {
         throw new Error('Only confirmed upcoming reservations can be cancelled.');
       }
+      if (cancelledBy === 'attendee' && normalizeCheckedInSlots(currentBooking).length > 0) {
+        throw new Error('One or more passes on this booking are already checked in. Please contact support for assistance.');
+      }
 
       const eventSnap = await tx.get(eventRef);
       const tierSnap = await tx.get(tierRef);
@@ -588,7 +592,8 @@ export async function cancelBookingTransaction(
       (error.message.includes('Booking not found') ||
         error.message.includes('Only confirmed') ||
         error.message.includes('Associated event') ||
-        error.message.includes('Cannot cancel automatically'))
+        error.message.includes('Cannot cancel automatically') ||
+        error.message.includes('already checked in'))
     ) {
       throw error;
     }
@@ -786,6 +791,9 @@ export async function deleteBookingRecord(booking: BookingRecord): Promise<void>
       if (current.status === 'checked_in') {
         throw new Error('Checked-in bookings cannot be deleted. Undo check-in first if you need to adjust this record.');
       }
+      if (current.status === 'confirmed' && normalizeCheckedInSlots(current).length > 0) {
+        throw new Error('This booking has checked-in pass(es). Undo individual check-ins first before deleting.');
+      }
       if (current.status === 'confirmed') {
         const eventSnap = await tx.get(eventRef);
         const tierSnap = await tx.get(tierRef);
@@ -813,6 +821,7 @@ export async function deleteBookingRecord(booking: BookingRecord): Promise<void>
     if (
       error instanceof Error &&
       (error.message.includes('Checked-in bookings') ||
+        error.message.includes('checked-in pass(es)') ||
         error.message.includes('cannot safely restore') ||
         error.message.includes('Inventory count mismatch'))
     ) {

@@ -810,7 +810,7 @@ function JashnikaApp() {
       if (!user) return;
       const [tiers, relatedBookings] = await Promise.all([
         fetchEventTiers(event.id),
-        fetchBookingsForEvent(event.id, event.organizerId).catch(() =>
+        fetchBookingsForEvent(event.id, null).catch(() =>
           adminBookings.filter((b) => b.eventId === event.id)
         ),
       ]);

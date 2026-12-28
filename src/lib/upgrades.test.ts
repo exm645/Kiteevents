@@ -162,3 +162,25 @@ test('regression guards: strict single-role isolation and no silent staff permis
   assert.ok(adminSrc.includes("setStaffTitle('Event Staff');"));
   assert.ok(adminSrc.includes('setStaffPerms([]);'));
 });
+
+test('regression guards: cancel, refund, and delete rules stay split, null-safe, and clearly diagnosed', () => {
+  const rules = fs.readFileSync('firestore.rules', 'utf8');
+  const bookingSection = rules.split('// ---------- /bookings/{bookingId} ----------')[1].split('// ---------- /consents/{consentId}')[0];
+  const updateMatches = bookingSection.match(/allow update:/g) || [];
+  assert.equal(updateMatches.length, 2, 'bookings allow update must stay split into 2 blocks to avoid Firestore AST overflow');
+  assert.ok(rules.includes("ex.refundStatus == null || ex.refundStatus == '' || ex.refundStatus in ['none', 'requested']"));
+  assert.ok(rules.includes("(!('checkedInSlots' in ex) || ex.checkedInSlots == null || ex.checkedInSlots.size() == 0)"));
+  assert.ok(rules.includes("(!('checkedInSlots' in existing()) || existing().checkedInSlots == null || existing().checkedInSlots.size() == 0)"));
+  assert.ok(rules.includes('incoming().totalSold is int && incoming().totalSold >= 0'));
+  assert.ok(rules.includes('incoming().soldCount is int && incoming().soldCount >= 0'));
+
+  const appSrc = fs.readFileSync('src/App.tsx', 'utf8');
+  assert.ok(appSrc.includes('fetchBookingsForEvent(event.id, null)'));
+
+  const svcSrc = fs.readFileSync('src/lib/firestoreService.ts', 'utf8');
+  assert.ok(svcSrc.includes('normalizeCheckedInSlots(currentBooking).length > 0'));
+  assert.ok(svcSrc.includes('normalizeCheckedInSlots(current).length > 0'));
+
+  const errSrc = fs.readFileSync('src/lib/firestoreError.ts', 'utf8');
+  assert.ok(errSrc.includes("if (op === 'delete')"));
+});

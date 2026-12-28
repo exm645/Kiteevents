@@ -50,6 +50,9 @@ function buildPermissionDeniedMessage(path?: string | null, operationType?: stri
   const normalizedPath = (path || '').toLowerCase();
   const op = (operationType || '').toLowerCase();
   const detail = path ? ` [${op || 'access'} ${path}]` : '';
+  if (op === 'delete') {
+    return `Delete blocked by Firestore security rules${detail} (permission-denied). Confirm you are signed in with a verified Admin account (claim admin: true), no passes are checked in, and the latest firestore.rules are published on the active database. Try Sign Out → Sign In to refresh your token.`;
+  }
   if (
     normalizedPath.startsWith('bookings') ||
     normalizedPath.startsWith('consents') ||
@@ -58,7 +61,7 @@ function buildPermissionDeniedMessage(path?: string | null, operationType?: stri
     if (op === 'create' || op === 'write' || !op) {
       return `Your booking could not be authorized${detail}. Please confirm the event is currently Published (not postponed, cancelled, or sold out) and try again. If the issue persists, sign out and back in to refresh your session.`;
     }
-    return `This booking update could not be authorized${detail} (permission-denied). Confirm your account has Admin, Staff, or owner access — and for customer cancellations, that no individual passes are already checked in. If your role changed, sign out and back in.`;
+    return `This booking update could not be authorized${detail} (permission-denied). Confirm your account has verified Admin, refunds.process/checkin.manage Staff, or booking-owner access, that no individual passes are already checked in (for customer cancel), and that the latest firestore.rules are published. Try Sign Out → Sign In.`;
   }
   return `Your account does not have permission for this action${detail}. If your role was recently updated, sign out and sign back in to refresh your session.`;
 }
