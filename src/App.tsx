@@ -664,25 +664,29 @@ function JashnikaApp() {
     [signingIn, handleSignIn]
   );
 
-  const handleSignOut = useCallback(async () => {
+  const handleSignOut = useCallback(async (): Promise<boolean> => {
     signingOutRef.current = true;
+    pendingProtectedViewRef.current = null;
+    lastAttemptedViewRef.current = null;
+    setRoleMismatch(null);
+    setSignInError('');
+    setRecentlyBookedPass(null);
+    setActivePass(null);
+    setOpenScannerOnLoad(false);
+    setActiveView('program');
+    syncHash('/', undefined, true);
     try {
       await logout();
-      pendingProtectedViewRef.current = null;
-      lastAttemptedViewRef.current = null;
-      setRoleMismatch(null);
-      setSignInError('');
-      setRecentlyBookedPass(null);
-      setActivePass(null);
-      setOpenScannerOnLoad(false);
       notify(`Signed out of ${BRAND_NAME}.`, 'info');
-      setActiveView('program');
-      syncHash('/', undefined, true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return true;
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not sign out cleanly.'), 'error');
+      return false;
     } finally {
-      signingOutRef.current = false;
+      window.setTimeout(() => {
+        signingOutRef.current = false;
+      }, 0);
     }
   }, [logout, notify, syncHash]);
 
@@ -1100,8 +1104,8 @@ function JashnikaApp() {
               <button
                 type="button"
                 onClick={() => {
-                  void handleSignOut().then(() => {
-                    setSignInMenuOpen(true);
+                  void handleSignOut().then((ok) => {
+                    if (ok) setSignInMenuOpen(true);
                   });
                 }}
                 className="border border-[#FAF5EE]/30 text-[#FAF5EE] hover:border-[#F3BF48] px-3 py-1 text-xs cursor-pointer"
