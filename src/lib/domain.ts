@@ -8,6 +8,7 @@ import type {
   QueryDraftInput,
   TicketTier,
 } from '../types';
+import { isValidEventPhotoUrl } from './r2Media';
 import { sanitizeCsvCell } from './security';
 
 export const BLUEPRINT_LIMITS = {
@@ -581,10 +582,7 @@ export function validateEventDraft(draft: EventDraftInput): Record<string, strin
 
   if (draft.coverImageUrl && draft.coverImageUrl.trim()) {
     const cover = draft.coverImageUrl.trim();
-    const validCover =
-      cover.length <= BLUEPRINT_LIMITS.EVENT_PHOTO_URL_MAX &&
-      (cover.startsWith('https://') || cover.startsWith('/api/media/files/events/'));
-    if (!validCover) {
+    if (!isValidEventPhotoUrl(cover)) {
       errors.photos = 'Cover photo must be a valid https:// URL or Cloudflare R2 upload path.';
     }
   }
@@ -595,11 +593,7 @@ export function validateEventDraft(draft: EventDraftInput): Record<string, strin
       for (let i = 0; i < draft.galleryImages.length; i += 1) {
         const photo = draft.galleryImages[i];
         const url = (photo?.url || '').trim();
-        const validUrl =
-          url.length > 0 &&
-          url.length <= BLUEPRINT_LIMITS.EVENT_PHOTO_URL_MAX &&
-          (url.startsWith('https://') || url.startsWith('/api/media/files/events/'));
-        if (!validUrl) {
+        if (!isValidEventPhotoUrl(url)) {
           errors.photos = `Photo ${i + 1} has an invalid URL.`;
           break;
         }
