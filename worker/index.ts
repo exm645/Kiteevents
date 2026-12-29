@@ -74,7 +74,7 @@ const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MAX_PREFIX_LEN = 64;
 const PHOTO_KEY_RE = /^events\/[a-zA-Z0-9_-]{1,80}\/[a-zA-Z0-9_-]{8,64}\.(webp|jpg|png|gif)$/;
 
-let cachedJwks: { keys: Map<string, CryptoKey>; expiresAt: number } | null = null;
+let cachedJwks: { keys: Map<string, CryptoKey>; expiresAt: number; fetchedAt: number } | null = null;
 
 function base64UrlToBytes(input: string): Uint8Array<ArrayBuffer> {
   const padded = input.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(input.length / 4) * 4, '=');
@@ -96,7 +96,9 @@ function decodeJsonSegment<T>(segment: string): T {
 async function getGooglePublicKey(kid: string): Promise<CryptoKey | null> {
   const now = Date.now();
   if (cachedJwks && cachedJwks.expiresAt > now) {
-    return cachedJwks.keys.get(kid) ?? null;
+    const hit = cachedJwks.keys.get(kid);
+    if (hit) return hit;
+    if (now - cachedJwks.fetchedAt < 10_000) return null;
   }
 
   const res = await fetch(JWKS_URL);
@@ -121,7 +123,7 @@ async function getGooglePublicKey(kid: string): Promise<CryptoKey | null> {
     keyMap.set(jwk.kid, cryptoKey);
   }
 
-  cachedJwks = { keys: keyMap, expiresAt: now + ttlSec * 1000 };
+  cachedJwks = { keys: keyMap, expiresAt: now + ttlSec * 1000, fetchedAt: now };
   return keyMap.get(kid) ?? null;
 }
 

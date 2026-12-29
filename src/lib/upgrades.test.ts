@@ -171,6 +171,8 @@ test('r2Media: validates URLs, R2 object keys, raw image files, and normalizes g
   assert.equal(validateRawImageFile({ type: 'image/webp', size: 1024, name: 'ok.webp' }), null);
   assert.equal(validateRawImageFile({ type: 'image/jpeg', size: 2048, name: 'ok.jpg' }), null);
   assert.ok(validateRawImageFile({ type: 'image/svg+xml', size: 1024, name: 'bad.svg' }));
+  assert.ok(validateRawImageFile({ type: 'image/svg+xml', size: 1024, name: 'spoof.png' }));
+  assert.equal(validateRawImageFile({ type: '', size: 1024, name: 'fallback.webp' }), null);
   assert.ok(validateRawImageFile({ type: 'image/png', size: 9 * 1024 * 1024, name: 'huge.png' }));
   assert.ok(validateRawImageFile({ type: 'image/png', size: 0, name: 'empty.png' }));
 

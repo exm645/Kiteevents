@@ -114,7 +114,8 @@ export function slugifyEventMediaPrefix(title: string, eventId?: string): string
 export function validateRawImageFile(file: { type: string; size: number; name?: string }): string | null {
   const mime = (file.type || '').toLowerCase();
   const extOk = file.name ? /\.(png|jpe?g|webp|gif)$/i.test(file.name) : false;
-  if (!EVENT_PHOTO_ALLOWED_MIMES.has(mime) && !extOk) {
+  const mimeUnknown = !mime || mime === 'application/octet-stream';
+  if (!EVENT_PHOTO_ALLOWED_MIMES.has(mime) && !(mimeUnknown && extOk)) {
     return 'Unsupported file format. Please choose PNG, JPG, WebP, or GIF images.';
   }
   if (file.size <= 0) {
