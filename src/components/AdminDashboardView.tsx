@@ -366,8 +366,7 @@ export function AdminDashboardView({
     setStatusBusyId(ev.id);
     try {
       await onUpdateEventStatus(ev, status, status === 'published' ? '' : undefined);
-      await audit(`event.status.${status}`, 'event', ev.id, `Changed "${ev.title}" to ${status}`);
-      void loadAdminModules();
+      void audit(`event.status.${status}`, 'event', ev.id, `Changed "${ev.title}" to ${status}`);
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not update event status.'), 'error');
     } finally {
@@ -384,14 +383,13 @@ export function AdminDashboardView({
     setStatusBusyId(ev.id);
     try {
       await onUpdateEventStatus(ev, status, reason);
-      await audit(
+      void audit(
         `event.status.${status}`,
         'event',
         ev.id,
         `Changed "${ev.title}" to ${status} (affected confirmed bookings: ${affectedCount}${reason ? `, note: ${reason}` : ''})`
       );
       setStatusModal(null);
-      void loadAdminModules();
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not update event status.'), 'error');
     } finally {
@@ -626,7 +624,7 @@ export function AdminDashboardView({
     try {
       if (mode === 'cancel_refund') {
         await onCancelRefundBooking(booking, cleanNote);
-        await audit(
+        void audit(
           'booking.cancel_refund',
           'booking',
           booking.id,
@@ -634,7 +632,7 @@ export function AdminDashboardView({
         );
       } else if (mode === 'mark_refunded') {
         await onIssueRefund(booking, cleanNote);
-        await audit(
+        void audit(
           'booking.refund_complete',
           'booking',
           booking.id,
@@ -648,17 +646,16 @@ export function AdminDashboardView({
           return;
         }
         await updateBookingNote(booking.id, cleanNote);
-        await audit(
+        void audit(
           'booking.note',
           'booking',
           booking.id,
           `Updated refund/reschedule note on ${booking.bookingCode}`
         );
         notify(`Saved note on ${booking.bookingCode}.`, 'success');
-        await onRefresh();
+        void onRefresh();
       }
       setBookingNoteModal(null);
-      void loadAdminModules();
     } catch (err) {
       notify(parseFriendlyError(err, 'Could not update booking note.'), 'error');
     } finally {
@@ -779,8 +776,8 @@ export function AdminDashboardView({
       'bulk-clear-cancelled',
       async () => {
         const count = await bulkDeleteCancelledBookings(bookings);
-        await audit('booking.bulkDeleteCancelled', 'booking', 'bulk', `Cleared ${count} cancelled bookings`);
-        await onRefresh();
+        void audit('booking.bulkDeleteCancelled', 'booking', 'bulk', `Cleared ${count} cancelled bookings`);
+        void onRefresh();
         notify(`Cleared ${count} cancelled booking(s).`, 'info');
       },
       'Could not clear cancelled bookings.'
@@ -1114,12 +1111,12 @@ export function AdminDashboardView({
                   </button>
                   {b.status === 'confirmed' && (
                     <>
-                      <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`ci-${b.id}`, async () => { await onCheckIn(b.id); await audit('booking.checkin', 'booking', b.id, `Checked in ${b.bookingCode}`); }, 'Could not check in booking.')} className="bg-emerald-500 text-[#14091E] px-2.5 py-1.5 font-semibold disabled:opacity-50 cursor-pointer">Check In</button>
+                      <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`ci-${b.id}`, async () => { await onCheckIn(b.id); void audit('booking.checkin', 'booking', b.id, `Checked in ${b.bookingCode}`); }, 'Could not check in booking.')} className="bg-emerald-500 text-[#14091E] px-2.5 py-1.5 font-semibold disabled:opacity-50 cursor-pointer">Check In</button>
                       <button type="button" disabled={busyActionKey !== null} onClick={() => setBookingNoteModal({ booking: b, mode: 'cancel_refund', note: b.refundNote || '' })} className="border border-[#FF6B8B]/40 text-[#FF6B8B] px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Cancel &amp; Refund</button>
                     </>
                   )}
                   {b.status === 'checked_in' && (
-                    <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`uci-${b.id}`, async () => { await onUndoCheckIn(b.id); await audit('booking.undoCheckin', 'booking', b.id, `Reverted check-in for ${b.bookingCode}`); }, 'Could not revert check-in.')} className="inline-flex items-center gap-1 border border-[#F6F1F8]/20 px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"><Undo2 className="w-3 h-3" aria-hidden="true" />Undo Check-In</button>
+                    <button type="button" disabled={busyActionKey !== null} onClick={() => void runGuardedAction(`uci-${b.id}`, async () => { await onUndoCheckIn(b.id); void audit('booking.undoCheckin', 'booking', b.id, `Reverted check-in for ${b.bookingCode}`); }, 'Could not revert check-in.')} className="inline-flex items-center gap-1 border border-[#F6F1F8]/20 px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"><Undo2 className="w-3 h-3" aria-hidden="true" />Undo Check-In</button>
                   )}
                   {b.status === 'cancelled' && b.refundStatus !== 'refunded' && (
                     <button type="button" disabled={busyActionKey !== null} onClick={() => setBookingNoteModal({ booking: b, mode: 'mark_refunded', note: b.refundNote || '' })} className="border border-emerald-400/40 text-emerald-300 px-2.5 py-1.5 disabled:opacity-50 cursor-pointer">Mark Refunded</button>
@@ -1134,7 +1131,7 @@ export function AdminDashboardView({
                             `del-b-${b.id}`,
                             async () => {
                               await onDeleteBooking(b);
-                              await audit('booking.delete', 'booking', b.id, `Deleted booking ${b.bookingCode}`);
+                              void audit('booking.delete', 'booking', b.id, `Deleted booking ${b.bookingCode}`);
                             },
                             'Could not delete booking.'
                           );
@@ -1785,9 +1782,8 @@ export function AdminDashboardView({
           onClose={() => setEditorOpen(false)}
           onSave={async (draft) => {
             await onSaveEvent(draft, editingEvent?.id, editingTiers);
-            await audit(editingEvent ? 'event.update' : 'event.create', 'event', editingEvent?.id || 'new', `${editingEvent ? 'Updated' : 'Created'} event "${draft.title}"`);
+            void audit(editingEvent ? 'event.update' : 'event.create', 'event', editingEvent?.id || 'new', `${editingEvent ? 'Updated' : 'Created'} event "${draft.title}"`);
             setEditorOpen(false);
-            void loadAdminModules();
           }}
         />
       )}
@@ -1989,13 +1985,13 @@ export function AdminDashboardView({
           onDeleteBooking={onDeleteBooking}
           onCheckIn={async (id) => {
             await onCheckIn(id);
-            await audit('booking.checkin', 'booking', id, `Checked in booking ${id} via QR scanner`);
+            void audit('booking.checkin', 'booking', id, `Checked in booking ${id} via QR scanner`);
           }}
           onCheckInSlot={
             onCheckInSlot
               ? async (id, slot) => {
                   const res = await onCheckInSlot(id, slot);
-                  await audit('booking.checkin_slot', 'booking', id, `Checked in pass ${slot} for booking ${id} via QR scanner`);
+                  void audit('booking.checkin_slot', 'booking', id, `Checked in pass ${slot} for booking ${id} via QR scanner`);
                   return res;
                 }
               : undefined
@@ -2004,7 +2000,7 @@ export function AdminDashboardView({
             onUndoCheckInSlot
               ? async (id, slot) => {
                   const res = await onUndoCheckInSlot(id, slot);
-                  await audit('booking.undo_slot', 'booking', id, `Reverted pass ${slot} for booking ${id} via QR scanner`);
+                  void audit('booking.undo_slot', 'booking', id, `Reverted pass ${slot} for booking ${id} via QR scanner`);
                   return res;
                 }
               : undefined
