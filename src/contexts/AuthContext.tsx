@@ -41,7 +41,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const reqId = ++accessReqIdRef.current;
     setAccessLoading(true);
     try {
-      let tokenResult = await currentUser.getIdTokenResult(forceTokenRefresh);
+      const [initialTokenResult, profile, staff] = await Promise.all([
+        currentUser.getIdTokenResult(forceTokenRefresh),
+        fetchOwnProfile(currentUser.uid).catch(() => null),
+        fetchStaffRecord(currentUser.uid).catch(() => null),
+      ]);
+      let tokenResult = initialTokenResult;
       let claims = tokenResult.claims;
       if (!forceTokenRefresh && currentUser.emailVerified && claims.email_verified !== true) {
         tokenResult = await currentUser.getIdTokenResult(true);
@@ -58,12 +63,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (claimAdmin && !tokenEmailVerified) {
         console.warn('Admin claim present but ID token email_verified is false — Firestore rules will reject writes until verified token is issued.');
       }
-
-      const [profile, staff] = await Promise.all([
-        fetchOwnProfile(currentUser.uid).catch(() => null),
-        fetchStaffRecord(currentUser.uid).catch(() => null),
-      ]);
-      if (reqId !== accessReqIdRef.current) return;
 
       setIsAdmin(verifiedAdmin);
       setUserProfile(profile);
@@ -107,15 +106,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
           setAccessLoading(true);
           setAuthReady(true);
-          void syncUserProfile(currentUser)
-            .catch((err) => {
-              console.warn('Profile sync deferred:', err);
-            })
-            .finally(() => {
-              if (active && !popupInFlightRef.current) {
-                void loadAccessForUser(currentUser, false);
-              }
-            });
+          void syncUserProfile(currentUser).catch((err) => {
+            console.warn('Profile sync deferred:', err);
+          });
+          void loadAccessForUser(currentUser, false);
         } else {
           setIsAdmin(false);
           setStaffRecord(null);
@@ -152,11 +146,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAccessLoading(true);
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      try {
-        await syncUserProfile(result.user);
-      } catch (syncErr) {
+      void syncUserProfile(result.user).catch((syncErr) => {
         console.warn('Signed in, but profile sync failed:', syncErr);
-      }
+      });
       await loadAccessForUser(result.user, true);
       return result.user;
     } catch (err) {

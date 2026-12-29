@@ -806,6 +806,20 @@ function JashnikaApp() {
             ? { ...prev, status: 'cancelled', refundStatus: 'requested', refundAmount: prev.totalAmount, cancelledBy: 'attendee' }
             : prev
         );
+        setMyBookings((prev) =>
+          prev.map((b) =>
+            b.id === booking.id
+              ? { ...b, status: 'cancelled', refundStatus: 'requested', refundAmount: b.totalAmount, cancelledBy: 'attendee' }
+              : b
+          )
+        );
+        setCloudEvents((prev) =>
+          prev.map((ev) =>
+            ev.id === booking.eventId
+              ? { ...ev, totalSold: Math.max(0, ev.totalSold - booking.quantity) }
+              : ev
+          )
+        );
         notify(`Pass ${booking.bookingCode} cancelled. Refund requested.`, 'info');
         void Promise.all([loadMyBookings(user.uid), loadCatalog(true)]);
       } catch (err) {
@@ -820,8 +834,37 @@ function JashnikaApp() {
     async (booking: BookingRecord, refundNote?: string) => {
       if (!user) return;
       await cancelBookingTransaction(booking, 'organizer', refundNote);
+      const cleanNote = typeof refundNote === 'string' ? refundNote.trim().slice(0, 300) : '';
+      setAdminBookings((prev) =>
+        prev.map((b) =>
+          b.id === booking.id
+            ? {
+                ...b,
+                status: 'cancelled',
+                refundStatus: 'refunded',
+                refundAmount: b.totalAmount,
+                cancelledBy: 'organizer',
+                ...(cleanNote ? { refundNote: cleanNote } : {}),
+              }
+            : b
+        )
+      );
+      setAdminEvents((prev) =>
+        prev.map((ev) =>
+          ev.id === booking.eventId
+            ? { ...ev, totalSold: Math.max(0, ev.totalSold - booking.quantity) }
+            : ev
+        )
+      );
+      setCloudEvents((prev) =>
+        prev.map((ev) =>
+          ev.id === booking.eventId
+            ? { ...ev, totalSold: Math.max(0, ev.totalSold - booking.quantity) }
+            : ev
+        )
+      );
       notify(`Pass ${booking.bookingCode} cancelled and refunded.`, 'info');
-      await Promise.all([loadAdminData(true), loadCatalog(true)]);
+      void Promise.all([loadAdminData(true), loadCatalog(true)]);
     },
     [user, notify, loadAdminData, loadCatalog]
   );
@@ -830,8 +873,21 @@ function JashnikaApp() {
     async (booking: BookingRecord, refundNote?: string) => {
       if (!user) return;
       await issueBookingRefund(booking, refundNote);
+      const cleanNote = typeof refundNote === 'string' ? refundNote.trim().slice(0, 300) : '';
+      setAdminBookings((prev) =>
+        prev.map((b) =>
+          b.id === booking.id
+            ? {
+                ...b,
+                refundStatus: 'refunded',
+                refundAmount: b.totalAmount,
+                ...(cleanNote ? { refundNote: cleanNote } : {}),
+              }
+            : b
+        )
+      );
       notify(`Refund marked completed for ${booking.bookingCode}.`, 'success');
-      await loadAdminData(true);
+      void loadAdminData(true);
     },
     [user, notify, loadAdminData]
   );
@@ -876,7 +932,7 @@ function JashnikaApp() {
       if (!user) return;
       await saveEventWithTiers({ organizerId: user.uid, draft, existingEventId, existingTiers });
       notify(existingEventId ? 'Event updated.' : 'New event created.', 'success');
-      await Promise.all([loadCatalog(true), loadAdminData(true)]);
+      void Promise.all([loadCatalog(true), loadAdminData(true)]);
     },
     [user, notify, loadCatalog, loadAdminData]
   );
@@ -897,9 +953,12 @@ function JashnikaApp() {
           Promise.allSettled(r2Keys.map((key) => deleteEventPhotoFromR2({ key, idToken: token })))
         ).catch(() => undefined);
       }
+      setAdminEvents((prev) => prev.filter((e) => e.id !== event.id));
+      setCloudEvents((prev) => prev.filter((e) => e.id !== event.id));
+      setAdminBookings((prev) => prev.filter((b) => b.eventId !== event.id));
       if (selectedEventId === event.id) setSelectedEventId(null);
       notify(`Deleted "${event.title}".`, 'info');
-      await Promise.all([loadCatalog(true), loadAdminData(true)]);
+      void Promise.all([loadCatalog(true), loadAdminData(true)]);
     },
     [user, adminBookings, selectedEventId, notify, loadCatalog, loadAdminData]
   );
@@ -910,7 +969,7 @@ function JashnikaApp() {
       const tiers = await fetchEventTiers(event.id);
       await duplicateEvent(event, tiers, user.uid);
       notify(`Duplicated "${event.title}" as draft.`, 'success');
-      await loadAdminData(true);
+      void loadAdminData(true);
     },
     [user, notify, loadAdminData]
   );
@@ -919,8 +978,25 @@ function JashnikaApp() {
     async (event: EventRecord, status: EventStatus, statusNote?: string) => {
       if (!user) return;
       await updateEventStatus(event.id, status, statusNote);
+      const cleanNote = typeof statusNote === 'string' ? statusNote.trim().slice(0, 300) : undefined;
+      setAdminEvents((prev) =>
+        prev.map((ev) =>
+          ev.id === event.id
+            ? { ...ev, status, ...(cleanNote !== undefined ? { statusNote: cleanNote } : {}) }
+            : ev
+        )
+      );
+      setCloudEvents((prev) =>
+        status === 'published'
+          ? prev.map((ev) =>
+              ev.id === event.id
+                ? { ...ev, status, ...(cleanNote !== undefined ? { statusNote: cleanNote } : {}) }
+                : ev
+            )
+          : prev.filter((ev) => ev.id !== event.id)
+      );
       notify(`"${event.title}" marked ${status}.`, 'success');
-      await Promise.all([loadCatalog(true), loadAdminData(true)]);
+      void Promise.all([loadCatalog(true), loadAdminData(true)]);
     },
     [user, notify, loadCatalog, loadAdminData]
   );
@@ -928,8 +1004,11 @@ function JashnikaApp() {
   const handleCheckIn = useCallback(
     async (bookingId: string) => {
       await checkInBooking(bookingId);
+      setAdminBookings((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, status: 'checked_in' } : b))
+      );
       notify('Guest checked in.', 'success');
-      if (isAdmin) await loadAdminData(true);
+      if (isAdmin) void loadAdminData(true);
     },
     [notify, isAdmin, loadAdminData]
   );
@@ -937,8 +1016,13 @@ function JashnikaApp() {
   const handleUndoCheckIn = useCallback(
     async (bookingId: string) => {
       await undoCheckInBooking(bookingId);
+      setAdminBookings((prev) =>
+        prev.map((b) =>
+          b.id === bookingId ? { ...b, status: 'confirmed', checkedInAt: null, checkedInSlots: [] } : b
+        )
+      );
       notify('Check-in reverted.', 'info');
-      if (isAdmin) await loadAdminData(true);
+      if (isAdmin) void loadAdminData(true);
     },
     [notify, isAdmin, loadAdminData]
   );
@@ -946,8 +1030,15 @@ function JashnikaApp() {
   const handleCheckInSlot = useCallback(
     async (bookingId: string, slot: string) => {
       const updated = await checkInBookingSlot(bookingId, slot);
+      setAdminBookings((prev) =>
+        prev.map((b) =>
+          b.id === bookingId
+            ? { ...b, checkedInSlots: updated.checkedInSlots, status: updated.status }
+            : b
+        )
+      );
       notify(`Checked in pass ${slot} (${updated.checkedInSlots.length} entered).`, 'success');
-      if (isAdmin) await loadAdminData(true);
+      if (isAdmin) void loadAdminData(true);
       return updated;
     },
     [notify, isAdmin, loadAdminData]
@@ -956,8 +1047,15 @@ function JashnikaApp() {
   const handleUndoCheckInSlot = useCallback(
     async (bookingId: string, slot: string) => {
       const updated = await undoCheckInBookingSlot(bookingId, slot);
+      setAdminBookings((prev) =>
+        prev.map((b) =>
+          b.id === bookingId
+            ? { ...b, checkedInSlots: updated.checkedInSlots, status: updated.status, checkedInAt: null }
+            : b
+        )
+      );
       notify(`Reverted check-in for pass ${slot}.`, 'info');
-      if (isAdmin) await loadAdminData(true);
+      if (isAdmin) void loadAdminData(true);
       return updated;
     },
     [notify, isAdmin, loadAdminData]
@@ -966,8 +1064,25 @@ function JashnikaApp() {
   const handleDeleteBooking = useCallback(
     async (booking: BookingRecord) => {
       await deleteBookingRecord(booking);
+      setAdminBookings((prev) => prev.filter((b) => b.id !== booking.id));
+      if (booking.status === 'confirmed') {
+        setAdminEvents((prev) =>
+          prev.map((ev) =>
+            ev.id === booking.eventId
+              ? { ...ev, totalSold: Math.max(0, ev.totalSold - booking.quantity) }
+              : ev
+          )
+        );
+        setCloudEvents((prev) =>
+          prev.map((ev) =>
+            ev.id === booking.eventId
+              ? { ...ev, totalSold: Math.max(0, ev.totalSold - booking.quantity) }
+              : ev
+          )
+        );
+      }
       notify(`Deleted booking ${booking.bookingCode}.`, 'info');
-      await Promise.all([loadAdminData(true), loadCatalog(true)]);
+      void Promise.all([loadAdminData(true), loadCatalog(true)]);
     },
     [notify, loadAdminData, loadCatalog]
   );
@@ -983,8 +1098,9 @@ function JashnikaApp() {
   const handleDeleteQuery = useCallback(
     async (queryId: string) => {
       await deleteQueryRecord(queryId);
+      setQueries((prev) => prev.filter((q) => q.id !== queryId));
       notify('Query deleted.', 'info');
-      await loadAdminData(true);
+      void loadAdminData(true);
     },
     [notify, loadAdminData]
   );

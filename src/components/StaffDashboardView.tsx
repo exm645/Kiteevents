@@ -549,7 +549,21 @@ export function StaffDashboardView({
                           setBusyBookingId(b.id);
                           try {
                             await cancelBookingTransaction(b, 'organizer', reason);
-                            await writeAuditLog({
+                            setBookings((prev) =>
+                              prev.map((row) =>
+                                row.id === b.id
+                                  ? {
+                                      ...row,
+                                      status: 'cancelled',
+                                      refundStatus: 'refunded',
+                                      refundAmount: row.totalAmount,
+                                      cancelledBy: 'organizer',
+                                      ...(reason.trim() ? { refundNote: reason.trim() } : {}),
+                                    }
+                                  : row
+                              )
+                            );
+                            void writeAuditLog({
                               actorUid: user.uid,
                               actorEmail: user.email || '',
                               actorRole: isAdmin ? 'admin' : 'staff',
@@ -559,7 +573,7 @@ export function StaffDashboardView({
                               summary: `Cancelled & refunded ${b.bookingCode}${reason.trim() ? ` (${reason.trim()})` : ''}`,
                             });
                             notify(`Cancelled & refunded ${b.bookingCode}.`, 'info');
-                            await loadData();
+                            void loadData();
                           } catch (err) {
                             notify(parseFriendlyError(err, 'Could not cancel & refund booking.'), 'error');
                           } finally {
@@ -651,17 +665,32 @@ export function StaffDashboardView({
                   );
                   if (reason === null) return false;
                   await cancelBookingTransaction(b, 'organizer', reason);
-                  await writeAuditLog({
+                  const cleanNote = reason.trim().slice(0, 300);
+                  setBookings((prev) =>
+                    prev.map((row) =>
+                      row.id === b.id
+                        ? {
+                            ...row,
+                            status: 'cancelled',
+                            refundStatus: 'refunded',
+                            refundAmount: row.totalAmount,
+                            cancelledBy: 'organizer',
+                            ...(cleanNote ? { refundNote: cleanNote } : {}),
+                          }
+                        : row
+                    )
+                  );
+                  void writeAuditLog({
                     actorUid: user.uid,
                     actorEmail: user.email || '',
                     actorRole: isAdmin ? 'admin' : 'staff',
                     action: 'booking.cancel_refund',
                     entityType: 'booking',
                     entityId: b.id,
-                    summary: `Cancelled & refunded ${b.bookingCode} via QR scanner${reason.trim() ? ` (${reason.trim()})` : ''}`,
+                    summary: `Cancelled & refunded ${b.bookingCode} via QR scanner${cleanNote ? ` (${cleanNote})` : ''}`,
                   });
                   notify(`Cancelled & refunded ${b.bookingCode}.`, 'info');
-                  await loadData();
+                  void loadData();
                   return true;
                 }
               : undefined
